@@ -73,19 +73,19 @@
       <div id="picked" class="picked empty" data-i18n="pick.empty">No template picked. Click one of the cards on the left.</div>
       <div class="field-head">
         <label class="field" for="content" data-i18n="compose.label">Nội dung video</label>
+        <a id="scriptOpen" class="ghost script-open" href="/script">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h7"/></svg>
+          <span data-i18n="script.openStudio">Mở Script Studio</span>
+        </a>
         <button type="button" id="rewrite" class="ghost" disabled aria-describedby="rwHint">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
           <span data-i18n="rw.btn">Viết lại kịch bản</span>
-        </button>
-        <button type="button" id="story" class="ghost" disabled aria-describedby="stHint">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h7"/></svg>
-          <span data-i18n="st.btn">Tạo kịch bản</span>
         </button>
       </div>
       <textarea id="content" rows="7" maxlength="4000" data-i18n-placeholder="compose.ph" placeholder="Ví dụ: Mỗi tháng bỏ 3 triệu vào quỹ chỉ số, lãi giả định 10%/năm, sau 20 năm có bao nhiêu? Kênh: Lumfin. CTA: Theo dõi để biết thêm mẹo tiền"></textarea>
       <div class="hint"><span id="chars">0</span><span data-i18n="compose.charsTail">/4000 ký tự · ghi luôn tên kênh và CTA nếu có</span></div>
       <div class="hint" id="rwHint">Viết lại kịch bản: AI xếp nội dung vào đúng ô của mẫu đang chọn và thời lượng bên dưới, giữ nguyên số liệu, tên kênh, CTA.</div>
-      <div class="hint" id="stHint">Script: AI turns the idea into a story script (hook, scenes, narration, CTA) that fits the length below. For platform, hook and structure controls, open <a href="/script">Script Studio</a>.</div>
+      <div class="hint" id="stHint">Script Studio is the first step: write the script there, then <em>Send to video builder</em> and it lands here. You can also paste or edit the script by hand.</div>
       <div id="rwBox" class="rw" hidden aria-live="polite"></div>
       <div id="storyBox" class="rw" hidden aria-live="polite"></div>
 

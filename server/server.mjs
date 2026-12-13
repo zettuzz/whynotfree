@@ -280,7 +280,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/templates' && req.method === 'GET') return send(res, 200, templateList());
     if (p === '/api/version' && req.method === 'GET') return send(res, 200, { version: PKG_VERSION, update: updateState });
     if (p === '/api/config' && req.method === 'GET') {
-      return send(res, 200, { defaultMode: DEFAULT_MODE, autoResolves: resolveMode('auto'), opencodeAvailable: !!findOpencode(), apiAvailable: llmReady(), apiProvider: activeProviderId(), apiProviderLabel: ((c) => (c.id === 'custom' && c.origin ? new URL(c.origin).host : c.label))(providerConfig()), outputDir: !!config.outputDir(), rewriteEngine: resolveRewriteEngine(), storyEngine: resolveStoryEngine() });
+      return send(res, 200, { defaultMode: DEFAULT_MODE, autoResolves: resolveMode('auto'), opencodeAvailable: !!findOpencode(), apiAvailable: llmReady(), apiProvider: activeProviderId(), apiProviderLabel: ((c) => (c.id === 'custom' && c.origin ? new URL(c.origin).host : c.label))(providerConfig()), apiOfficial: providerConfig().kind === 'anthropic', outputDir: !!config.outputDir(), rewriteEngine: resolveRewriteEngine(), storyEngine: resolveStoryEngine() });
     }
     if (p === '/api/rewrite' && req.method === 'POST') {
       // Chống bấm liên tục: mỗi lúc 1 lượt, cách nhau ≥ 3 giây.

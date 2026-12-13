@@ -159,7 +159,7 @@ Trên web: điền nội dung, ô **Hẹn giờ dựng** chọn giờ, bấm **H
 
 Ô **Thời lượng** nhận số giây (`90`) hoặc phút:giây (`1:30`, `10:00`), từ 3 giây tới 10 phút; nút 8s/15s/30s/60s để chọn nhanh.
 
-Nút **Viết lại kịch bản** (cạnh ô Nội dung): AI xếp nội dung mày gõ vào đúng ô của mẫu đang chọn và thời lượng đang nhập, giữ nguyên số liệu, tên kênh, CTA. Xem trước rồi bấm **Dùng bản này** (bấm **Hoàn tác** để lấy lại bản cũ).
+Nút **Khớp kịch bản vào mẫu** (Fit script to template, cạnh ô Nội dung): AI xếp kịch bản vào đúng ô của mẫu đang chọn và thời lượng đang nhập, giữ nguyên số liệu, tên kênh, CTA. Kịch bản thường được viết trước ở Script Studio (`/script`), bấm **Send to video builder** để đưa sang đây. Xem trước rồi bấm **Dùng bản này** (bấm **Hoàn tác** để lấy lại bản cũ).
 
 ![Bản viết lại cho mẫu 009, 15 giây](img/ui-viet-lai.png)
 

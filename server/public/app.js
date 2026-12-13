@@ -328,10 +328,6 @@
     const hint = $('#rwHint');
     hint.classList.toggle('bad', many);
     hint.textContent = many ? t('rw.hintMany', { n: picks.length }) : t('rw.hint');
-    const st = $('#story');
-    st.disabled = !enough || stBusy;
-    st.title = stBusy ? t('st.busy') : !enough ? t('rw.needText') : '';
-    st.querySelector('span').textContent = t(stBusy ? 'st.btnBusy' : 'st.btn');
   }
 
   // ---------- thời lượng ----------
@@ -400,6 +396,7 @@
       rwUndo = $('#content').value;
       $('#content').value = rwResult.script.slice(0, 4000);
       rwResult = null;
+      appliedStory = null; // nội dung đã đổi: bỏ ràng buộc story cũ
       rwSet(() => rwShow('', `<div class="rw-h"><span>${esc(t('rw.replaced'))}</span></div><div class="rw-a"><button type="button" data-rw="undo">${esc(t('rw.undo'))}</button><button type="button" data-rw="close">${esc(t('rw.close'))}</button></div>`));
     } else if (a === 'undo' && rwUndo !== null) {
       $('#content').value = rwUndo; rwUndo = null;
@@ -408,64 +405,19 @@
     updateGo();
   });
 
-  // ---------- tạo kịch bản câu chuyện (generator/story.mjs, POST /api/story) ----------
-  let stBusy = false;
-  let stResult = null; // {story, content, engine, usage} chưa dùng
-  let stUndo = null;   // nội dung trước khi bấm "Dùng kịch bản"
+  // ---------- kịch bản gửi từ Script Studio (/script) ----------
+  let stUndo = null;   // nội dung trước khi nhận kịch bản từ Script Studio
   let stView = null;
   let appliedStory = null; // {story, content}: chỉ gửi kèm job khi ô nội dung vẫn đúng bản này
   function stShow(cls, html) { const b = $('#storyBox'); b.className = 'rw ' + cls; b.innerHTML = html; b.hidden = !html; }
   function stSet(fn) { stView = fn; if (fn) fn(); else stShow('', ''); }
-  async function story() {
-    if (stBusy) return;
-    const idea = $('#content').value.trim();
-    if (idea.length < 10) return;
-    stBusy = true; stResult = null;
-    const btn = $('#story');
-    btn.classList.add('busy');
-    updateGo();
-    stSet(() => stShow('load', esc(t('st.loading', { d: fmtDur(durS() || 30) }))));
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 130_000);
-    try {
-      const r = await fetch('/api/story', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-        body: JSON.stringify({ idea, durationS: durS() }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || t('err.status', { s: r.status }));
-      stResult = j;
-      const eng = j.engine === 'api' ? (j.usage?.provider || 'FreeLLMAPI') : 'OpenCode';
-      const cost = j.usage?.costUSD != null ? ` · ≈ $${Number(j.usage.costUSD).toFixed(3)}` : j.engine === 'api' && j.usage ? t('rw.costUnknown') : '';
-      stSet(() => stShow('', `<div class="rw-h"><span>${esc(t('st.title', { n: j.story.scenes.length, d: fmtDur(j.story.totalDurationS) }))}</span><span class="eng">${esc(eng)}${esc(cost)}</span></div>
-        <pre id="stScript">${esc(j.content)}</pre>
-        ${j.story.warnings?.length ? `<div class="rw-n">⚠ ${esc(j.story.warnings.map((w) => I.srv(w)).join(' · '))}</div>` : ''}
-        ${j.fallbackFrom ? `<div class="rw-n">${esc(t('rw.fallback', { why: j.fallbackFrom }))}</div>` : ''}
-        <div class="rw-a"><button type="button" class="use" data-st="use">${esc(t('st.use'))}</button><button type="button" data-st="drop">${esc(t('rw.drop'))}</button></div>`));
-    } catch (e) {
-      const msg = e.name === 'AbortError' ? null : e.message;
-      stSet(() => stShow('err-box', esc(msg ?? t('rw.timeout'))));
-    } finally {
-      clearTimeout(timer);
-      stBusy = false;
-      btn.classList.remove('busy');
-      updateGo();
-    }
-  }
-  $('#story').addEventListener('click', story);
   $('#storyBox').addEventListener('click', (e) => {
     const a = e.target.closest('[data-st]')?.dataset.st;
     if (!a) return;
-    if (a === 'use' && stResult) {
-      stUndo = $('#content').value;
-      appliedStory = { story: stResult.story, content: stResult.content };
-      $('#content').value = stResult.content.slice(0, 4000);
-      stResult = null;
-      stSet(() => stShow('', `<div class="rw-h"><span>${esc(t('st.replaced'))}</span></div><div class="rw-a"><button type="button" data-st="undo">${esc(t('rw.undo'))}</button><button type="button" data-st="close">${esc(t('rw.close'))}</button></div>`));
-    } else if (a === 'undo' && stUndo !== null) {
+    if (a === 'undo' && stUndo !== null) {
       $('#content').value = stUndo; stUndo = null; appliedStory = null;
-      stSet(null);
-    } else { stResult = null; stSet(null); }
+    }
+    stSet(null);
     updateGo();
   });
 
@@ -653,6 +605,9 @@
   // Model: tự chọn = Opus cho mẫu 3D/shader, Sonnet cho mẫu 2D (rẻ hơn, đủ tốt cho DOM/SVG/Canvas)
   const MODEL_NAME = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
   const heavy = (x) => (x?.technique || []).some((y) => /three|webgl|shader/i.test(y));
+  // Nhà cung cấp không phải Anthropic-compatible thì dùng model riêng của nó: ô Opus/Sonnet/Haiku không có tác dụng.
+  const providerNote = () => (cfg.apiOfficial === false
+    ? t('model.providerNote', { p: cfg.apiProviderLabel || cfg.apiProvider || 'FreeLLMAPI' }) : '');
   function modelHint() {
     if (picks.length > 1) return modelHintMany();
     const selected = one();
@@ -662,7 +617,7 @@
     const opt = $('#model').querySelector('[value=auto]');
     opt.textContent = rec ? t('model.autoRec', { m: MODEL_NAME[rec] }) : t('model.auto');
     const warn = m === 'haiku' && rec === 'opus' ? t('model.haikuWarn') : m !== 'auto' && rec && m !== rec ? t('model.override', { m: MODEL_NAME[m] }) : '';
-    $('#modelHint').textContent = recTxt + warn + t('model.agentNote');
+    $('#modelHint').textContent = recTxt + warn + t('model.agentNote') + providerNote();
   }
   // Nhiều mẫu: "3 mẫu 2D → Sonnet, 1 mẫu 3D/shader → Opus" (mỗi job tự chọn theo mẫu của nó).
   function modelHintMany() {
@@ -674,7 +629,7 @@
     if (nHeavy) parts.push(t('model.manyHeavy', { n: nHeavy, m: MODEL_NAME.opus }));
     const txt = m === 'auto' ? t('model.manyAuto', { parts: parts.join(', ') })
       : t('model.manyFixed', { n: picks.length, m: MODEL_NAME[m], parts: parts.join(', ') }) + (m === 'haiku' && nHeavy ? t('model.haikuWarnMany') : '');
-    $('#modelHint').textContent = txt + t('model.agentNote');
+    $('#modelHint').textContent = txt + t('model.agentNote') + providerNote();
   }
   $('#model').addEventListener('change', modelHint);
   window.addEventListener('lumreels:picked', modelHint);
@@ -689,6 +644,7 @@
       $('#mode').querySelector('[value=api]').textContent = 'API · ' + (c.apiProviderLabel || c.apiProvider || 'FreeLLMAPI');
       if ($('#mode').selectedOptions[0]?.disabled) $('#mode').value = 'auto';
       modeHint();
+      modelHint();
     }).catch(() => {});
   }
   loadConfig(true);
