@@ -38,3 +38,8 @@ It depends on the third-party software below. These packages are **not bundled i
 
 - Style guidance files (`templates/guidance/*.md`) are original written descriptions of visual styles. They contain no third-party footage or images.
 - Thumbnails (`templates/thumbs/`) and demo media are frames and renders produced by LumReels itself.
+
+## Fonts and reference footage
+
+- Fonts in `engine/fonts` are generated from @fontsource packages at install and stay under the SIL Open Font License 1.1; license texts are in `engine/fonts/licenses/`.
+- `templates/ref/` and `templates/private/` are local-only folders (git-ignored) for each user's own reference footage. No reference videos are distributed with this repository.
