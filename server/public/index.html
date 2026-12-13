@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -80,11 +80,17 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
           <span data-i18n="rw.btn">Viết lại kịch bản</span>
         </button>
+        <button type="button" id="story" class="ghost" disabled aria-describedby="stHint">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h7"/></svg>
+          <span data-i18n="st.btn">Tạo kịch bản</span>
+        </button>
       </div>
       <textarea id="content" rows="7" maxlength="4000" data-i18n-placeholder="compose.ph" placeholder="Ví dụ: Mỗi tháng bỏ 3 triệu vào quỹ chỉ số, lãi giả định 10%/năm, sau 20 năm có bao nhiêu? Kênh: Lumfin. CTA: Theo dõi để biết thêm mẹo tiền"></textarea>
       <div class="hint"><span id="chars">0</span><span data-i18n="compose.charsTail">/4000 ký tự · ghi luôn tên kênh và CTA nếu có</span></div>
       <div class="hint" id="rwHint">Viết lại kịch bản: AI xếp nội dung vào đúng ô của mẫu đang chọn và thời lượng bên dưới, giữ nguyên số liệu, tên kênh, CTA.</div>
+      <div class="hint" id="stHint">Tạo kịch bản: AI biến ý tưởng thành kịch bản câu chuyện (hook, cảnh, lời đọc, CTA) theo thời lượng bên dưới.</div>
       <div id="rwBox" class="rw" hidden aria-live="polite"></div>
+      <div id="storyBox" class="rw" hidden aria-live="polite"></div>
 
       <label class="field" for="duration"><span data-i18n="dur.label">Thời lượng</span> <span class="opt" data-i18n="dur.range">(3 giây – 10 phút)</span></label>
       <div class="dur">
@@ -120,8 +126,8 @@
           <label class="field" for="mode" data-i18n="mode.label">Ai dựng cảnh</label>
           <select id="mode">
             <option value="auto" data-i18n="mode.auto">Tự động</option>
-            <option value="api">Claude API</option>
-            <option value="claude">Claude Code</option>
+            <option value="api">FreeLLMAPI</option>
+            <option value="opencode">OpenCode</option>
             <option value="manual" data-i18n="mode.manual">Agent ngoài</option>
           </select>
         </div>

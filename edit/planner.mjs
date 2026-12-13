@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnClaude, findClaude } from '../generator/claude.mjs';
+import { findOpencode, runOpencode } from '../generator/opencode.mjs';
 import { MODEL_IDS } from '../generator/config.mjs';
 import { ROOT } from './env.mjs';
 import { EDL_VERSION, OUT, REMOVE_REASONS, toOutput, outputDuration, timelineOf, hookDur } from './edl.mjs';
@@ -142,30 +142,17 @@ function namesText(names) {
     : '(không có) — đừng tự đoán tên riêng.';
 }
 
-// ---- gọi Claude (không tool) -----------------------------------------------------------------------------------
-export function callClaude(prompt, { model = process.env.EDIT_MODEL || MODEL_IDS.sonnet, log = console.log } = {}) {
-  if (!findClaude()) return Promise.reject(new Error('Không tìm thấy lệnh claude (cài Claude Code hoặc đặt CLAUDE_BIN)'));
-  const args = ['-p', '--output-format', 'json', '--permission-mode', 'default', '--tools', '',
-    '--setting-sources', 'project', '--strict-mcp-config', '--no-session-persistence', '--max-turns', '2', '--model', model];
+// ---- gọi OpenCode (headless) ----------------------------------------------------------------------------------
+export function callOpencode(prompt, { model = process.env.OPENCODE_MODEL || undefined, log = console.log } = {}) {
+  if (!findOpencode()) return Promise.reject(new Error('Không tìm thấy lệnh opencode (cài OpenCode hoặc đặt OPENCODE_BIN)'));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-edit-'));
-  log(`LLM: ${model}`);
-  return new Promise((resolve, reject) => {
-    const p = spawnClaude(args, { cwd, windowsHide: true, env: (({ ANTHROPIC_API_KEY, ...e }) => e)(process.env) });
-    let out = ''; let err = '';
-    const timer = setTimeout(() => { p.kill(); reject(new Error(`Claude quá ${LLM_TIMEOUT_MS / 1000}s`)); }, LLM_TIMEOUT_MS);
-    p.stdout.on('data', (d) => { out += d; });
-    p.stderr.on('data', (d) => { err += d; });
-    p.on('error', (e) => { clearTimeout(timer); reject(new Error('spawn claude lỗi: ' + e.message)); });
-    p.on('close', (code) => {
-      clearTimeout(timer);
-      fs.rm(cwd, { recursive: true, force: true }, () => {});
-      let r = null;
-      try { r = JSON.parse(out.trim().split(/\r?\n/).pop()); } catch { /* không phải JSON */ }
-      if (code !== 0 || !r || r.is_error) return reject(new Error(`claude thoát mã ${code}: ${(r?.result || err || out).toString().trim().slice(-500)}`));
-      resolve({ text: String(r.result || ''), costUSD: r.total_cost_usd ?? null, usage: r.usage || {} });
-    });
-    p.stdin.end(prompt);
-  });
+  log(`LLM: opencode${model ? ' · ' + model : ''}`);
+  return runOpencode(cwd, prompt, log, { timeoutMs: LLM_TIMEOUT_MS, model })
+    .then((r) => {
+      if (!r.ok) throw new Error(r.error);
+      return { text: String(r.result || ''), costUSD: null, usage: {} };
+    })
+    .finally(() => fs.rm(cwd, { recursive: true, force: true }, () => {}));
 }
 
 export function parseProposal(text) {
@@ -281,7 +268,7 @@ export async function propose({ words, style, content, names, duration, llm = 'o
     const prompt = buildPrompt({ words, style, content, names, duration, errors: prev?.errors, previous: prev ? text.slice(0, 6000) : '', exclude, extra });
     let checked;
     try {
-      const r = await callClaude(prompt, { log });
+      const r = await callOpencode(prompt, { log });
       text = r.text; cost += r.costUSD || 0;
       checked = checkProposal(parseProposal(text), words, style, exclude);
     } catch (e) {
@@ -677,7 +664,7 @@ export async function proposeRevision({ words, edl, proposal, style, overrides =
     const prompt = buildRevisePrompt({ words, edl, proposal, style, overrides, instruction, names, errors: prev?.errors, previous: prev ? text.slice(0, 6000) : '' });
     let errors = []; let out = null;
     try {
-      const r = await callClaude(prompt, { log });
+      const r = await callOpencode(prompt, { log });
       text = r.text; cost += r.costUSD || 0;
       const j = parseProposal(text);
       // câu móc / trích dẫn / chữ móc: lời sửa không nhắc tới thì giữ như cũ

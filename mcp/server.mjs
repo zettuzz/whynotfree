@@ -15,6 +15,7 @@ import {
   readJob, listJobs, readLog, jobPaths, jobDir, resolveMode, jobActive,
 } from '../generator/jobs.mjs';
 import { rewriteScript } from '../generator/rewrite.mjs';
+import { generateStory, STORY_MAX_CHARS } from '../generator/story.mjs';
 import { reAudio, listVersions, saveAudioSpec } from '../generator/audio-job.mjs';
 import { MUSIC_STYLES } from '../engine/audio/music.mjs';
 import { audioOptions } from '../engine/audio/prefs.mjs';
@@ -124,7 +125,7 @@ server.registerTool('create_video', {
   description: [
     'Tạo job video từ mẫu + nội dung. Truyền templateId (1 mẫu) HOẶC templateIds (mảng, tối đa ' + MAX_BATCH + ' mẫu): mỗi mẫu 1 job, cùng nội dung/thời lượng/âm thanh/chế độ/model;',
     'kiểm cả lô trước, 1 id sai hoặc chưa có guidance thì không tạo job nào. Nhiều mẫu thì trả {jobs:[...]}, mỗi job có promptFile (đọc file đó thay vì PROMPT kèm theo).',
-    'mode "auto": app tự sinh cảnh (Claude API → Claude Code) rồi render, trả jobId ngay; theo dõi bằng get_job. model "auto" thì mỗi job tự chọn theo mẫu của nó.',
+    'mode "auto": app tự sinh cảnh (API nhà cung cấp → OpenCode) rồi render, trả jobId ngay; theo dõi bằng get_job. model "auto" thì mỗi job tự chọn theo mẫu của nó.',
     'mode "agent": trả về PROMPT; chính mày viết scene/index.html theo PROMPT rồi gọi submit_scene → preview_job → render_job.',
     'runAt (ISO, vd 2026-11-28T07:00:00+07:00): hẹn giờ; job ở trạng thái scheduled, chạy khi tới giờ (cần server app đang bật hoặc Task Scheduler gọi run-due).',
   ].join(' '),
@@ -141,11 +142,12 @@ server.registerTool('create_video', {
     runAt: z.string().optional(),
     guidanceLang: z.enum(['auto', 'vi', 'en']).optional().describe('Bản hướng dẫn mẫu AI đọc: auto (mặc định) = theo ngôn ngữ nội dung; vi; en (mẫu chưa dịch thì dùng bản Việt). Chữ trên video luôn theo ngôn ngữ nội dung.'),
     audio: audioSchema.optional().describe('Âm thanh. Mặc định {music:"auto", voice:"auto", sfx:true}: AI chọn nhạc/tiếng động theo mẫu, chỉ đọc lời khi mẫu có narration.'),
+    story: z.record(z.string(), z.any()).optional().describe('Kịch bản câu chuyện (kết quả generate_story.story): chia cảnh đúng from/to, lời đọc đúng mốc, lưu jobs/<id>/story.json.'),
   },
-}, async ({ templateId, templateIds, content, mode, model, durationS, ratio, runAt, audio, guidanceLang }) => {
+}, async ({ templateId, templateIds, content, mode, model, durationS, ratio, runAt, audio, guidanceLang, story }) => {
   if (templateId && templateIds) return fail('Chỉ truyền 1 trong 2: templateId hoặc templateIds');
   if (!templateId && !templateIds) return fail('Thiếu templateId (1 mẫu) hoặc templateIds (nhiều mẫu)');
-  const common = { content, durationS, aspect: ratio, mode: mode === 'agent' ? 'manual' : 'auto', model, runAt, source: 'mcp', audio, guidanceLang };
+  const common = { content, durationS, aspect: ratio, mode: mode === 'agent' ? 'manual' : 'auto', model, runAt, source: 'mcp', audio, guidanceLang, story };
   if (templateIds && templateIds.length > 1) {
     let jobs;
     try { jobs = createJobs({ ...common, templateIds }); } catch (e) { return fail(e.message); }
@@ -162,7 +164,7 @@ server.registerTool('create_video', {
 
 server.registerTool('rewrite_script', {
   title: 'Viết lại kịch bản',
-  description: 'Viết lại nội dung thô thành kịch bản hợp mẫu (theo §1–§3 và §10 của guidance: ô nội dung, giới hạn ký tự) và thời lượng. Giữ đúng ý, số liệu, thương hiệu, CTA; không bịa số liệu thật. Trả {script, notes, engine, usage}; dùng script làm content cho create_video. Mất 20–90 giây. Engine: Claude API (REWRITE_MODEL) → Claude Code headless.',
+  description: 'Viết lại nội dung thô thành kịch bản hợp mẫu (theo §1–§3 và §10 của guidance: ô nội dung, giới hạn ký tự) và thời lượng. Giữ đúng ý, số liệu, thương hiệu, CTA; không bịa số liệu thật. Trả {script, notes, engine, usage}; dùng script làm content cho create_video. Mất 20–90 giây. Engine: API nhà cung cấp đang chọn (REWRITE_MODEL) → OpenCode headless.',
   inputSchema: {
     templateId: z.string().regex(TPL_REF),
     content: z.string().min(10).max(4000),
@@ -172,6 +174,26 @@ server.registerTool('rewrite_script', {
 }, async ({ templateId, content, durationS, guidanceLang }) => {
   try {
     return { content: [json(await rewriteScript({ templateId, content, durationS, guidanceLang }))] };
+  } catch (e) { return fail(e.message); }
+});
+
+server.registerTool('generate_story', {
+  title: 'Viết kịch bản câu chuyện',
+  description: 'Ý tưởng → kịch bản câu chuyện có cấu trúc cho video dọc: JSON {title, logline, language, voiceLang, characters, scenes:[{index, from, to, beat, onScreen, narration, visual, shot}], cta, totalDurationS, warnings} + content (chữ dán được vào create_video). Có hook 2 giây, mạch hook→setup→turn→payoff→cta, cảnh 3–12 giây nối tiếp. Mất 20–120 giây. Engine: API nhà cung cấp đang chọn → OpenCode headless.',
+  inputSchema: {
+    idea: z.string().min(10).max(STORY_MAX_CHARS).describe('Ý tưởng/chủ đề/nội dung thô, ngôn ngữ bất kỳ'),
+    durationS: z.union([z.number().min(3).max(600), z.string().max(8)]).optional().describe('Thời lượng video đích (giây, hoặc "1:30"). Mặc định 30.'),
+    tone: z.string().max(60).optional().describe('Giọng điệu: vui, căng thẳng, cảm động, hài, truyền cảm hứng…'),
+    audience: z.string().max(120).optional(),
+    brand: z.string().max(60).optional().describe('Tên kênh/thương hiệu, giữ nguyên chữ'),
+    cta: z.string().max(160).optional(),
+    sceneLenS: z.number().min(3).max(10).optional().describe('Độ dài trung bình mỗi cảnh (giây). Mặc định 5.'),
+    lang: z.string().max(10).optional().describe('Mã ngôn ngữ cho kịch bản (en, vi…). Bỏ trống = theo ngôn ngữ ý tưởng.'),
+  },
+}, async ({ idea, durationS, tone, audience, brand, cta, sceneLenS, lang }) => {
+  try {
+    const r = await generateStory({ idea, durationS, tone, audience, brand, cta, sceneLenS, lang });
+    return { content: [json({ ...r, next: 'Dùng content làm content cho create_video (templateId hợp câu chuyện), và truyền story vào create_video nếu muốn chia cảnh đúng mốc.' })] };
   } catch (e) { return fail(e.message); }
 });
 

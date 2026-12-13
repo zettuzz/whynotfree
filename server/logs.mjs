@@ -59,7 +59,7 @@ const clip = (l) => (l.length > MAX_LINE ? l.slice(0, MAX_LINE) + ' …' : l);
 // ---- câu lỗi dễ hiểu ---------------------------------------------------------------------------------------------
 // Thứ tự = độ ưu tiên (cụ thể trước chung). UI: t('log.why.<code>') + t('log.fix.<code>').
 const WHY = [
-  ['claude_login', /please run \/login|not logged in|run `?claude login|invalid api key · please run|chưa đăng nhập claude|login required/i],
+  ['opencode_login', /not logged in|run `?opencode auth|invalid api key|chưa đăng nhập|login required/i],
   ['api_key', /API 401|Khoá Anthropic không (?:hợp lệ|có quyền)|\b401\b\s*(?:\{|unauthori|authentication)|authentication_error|invalid[ _-]?(?:x-)?api[ _-]?key|incorrect api key|unauthori[sz]ed|permission_error/i],
   ['quota', /insufficient_quota|credit balance is too low|quota|billing|rate[_ ]limit|API 429|\b429\b\s*(?:\{|too many)|usage limit|hết hạn mức|limit reached|resets? at/i],
   ['overloaded', /overloaded_error|API 529|\b529\b\s*\{|overloaded|\b503\b service unavailable/i],
@@ -67,7 +67,7 @@ const WHY = [
   ['cuda', /CUDA|cudnn|cublas|libcudnn|nvcuda|CUBLAS_STATUS|out of memory.*GPU|GPU.*out of memory|ctranslate2.*cuda/i],
   ['ffmpeg', /(?:spawn|ENOENT).*ff(?:mpeg|probe)|ff(?:mpeg|probe)['"]? (?:is not recognized|not found)|không thấy ff(?:mpeg|probe)|ffmpeg: command not found|cần ffmpeg/i],
   ['python', /(?:spawn|ENOENT).*python|python(?:3)?['"]? (?:is not recognized|not found)|No module named|ModuleNotFoundError|môi trường Python|chưa cài đủ phần Edit/i],
-  ['claude_missing', /không thấy lệnh claude|claude['"]? (?:is not recognized|not found)|(?:spawn|ENOENT).*claude/i],
+  ['opencode_missing', /không thấy lệnh opencode|opencode['"]? (?:is not recognized|not found)|(?:spawn|ENOENT).*opencode/i],
   ['timeout', /timed? ?out|ETIMEDOUT|quá giờ|quá thời gian|hết giờ|timeout|render bị dừng|dừng sau \d+ phút|SIGTERM/i],
   ['interrupted', /server khởi động lại|bị ngắt giữa chừng|tiến trình .* đã tắt/i],
   ['network', /ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|getaddrinfo|network error|fetch failed|socket hang up/i],

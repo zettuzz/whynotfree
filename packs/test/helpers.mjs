@@ -76,7 +76,7 @@ export function makeTestJob(prefix, html) {
   return { id, dir };
 }
 
-/** Đọc claude.stream.jsonl → {toolUses:[{id,name,input}], results:Map(id→{isError,text}), denials:[], final} */
+/** Đọc stream JSONL (Claude Code cũ hoặc OpenCode) → {toolUses:[{id,name,input}], results:Map(id→{isError,text}), denials:[], final} */
 export function readStream(file) {
   const toolUses = [];
   const results = new Map();
@@ -91,6 +91,12 @@ export function readStream(file) {
       results.set(c.tool_use_id, { isError: !!c.is_error, text });
     }
     if (ev.type === 'result') final = ev;
+    // OpenCode: mỗi sự kiện có part; part tool có state.input/output/status
+    if (ev.part?.type === 'tool') {
+      const st = ev.part.state || {};
+      toolUses.push({ id: ev.part.id, name: ev.part.tool || '', input: st.input || ev.part.input || {} });
+      results.set(ev.part.id, { isError: st.status === 'error', text: String(st.output ?? st.error ?? '') });
+    }
   }
   return { toolUses, results, denials: final?.permission_denials || [], final };
 }

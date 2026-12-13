@@ -2,12 +2,12 @@
 // Dùng chung cho CLI (`node cli.mjs audio`), REST (POST /api/jobs/:id/audio) và MCP (set_audio).
 //   out.mp4 luôn là bản mới nhất; bản trước chuyển sang versions/out-<n>.mp4 + versions/audio-<n>.json.
 //   out.silent.mp4 = hình gốc không tiếng (giữ nguyên).
-// Chưa có lời đọc mà chọn giọng → AI viết 1–3 câu ngắn từ brief.json/nội dung (api → claude headless, như "Viết lại kịch bản").
+// Chưa có lời đọc mà chọn giọng → AI viết 1–3 câu ngắn từ brief.json/nội dung (api → opencode, như "Viết lại kịch bản").
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { createLLM, isAuthError, errText, textOf } from './llm.mjs';
+import { findOpencode, runOpencode } from './opencode.mjs';
 import { readJob, jobDir, guidancePath, logTo, exportOutput } from './jobs.mjs';
 import { resolveRewriteEngine } from './rewrite.mjs';
 import { probe } from '../engine/lib.mjs';
@@ -60,14 +60,13 @@ ${String(job.content || '').slice(0, 3000)}
 """
 ${brief ? `\nbrief.json (ô nội dung trên màn hình):\n${brief}` : ''}`;
   const engine = resolveRewriteEngine();
-  if (!engine) throw new Error('Chưa có lời đọc và chưa cấu hình AI để viết lời (ANTHROPIC_API_KEY hoặc Claude Code). Thêm "voice.lines" vào scene/audio.json bằng tay.');
+  if (!engine) throw new Error('Chưa có lời đọc và chưa cấu hình AI để viết lời (nhà cung cấp API hoặc OpenCode). Thêm "voice.lines" vào scene/audio.json bằng tay.');
   log(`lời đọc: nhờ AI (${engine}) viết…`);
   let text;
-  try { text = engine === 'api' ? await viaApi(prompt) : await viaClaude(prompt); }
+  try { text = engine === 'api' ? await viaApi(prompt) : await viaOpencode(prompt); }
   catch (e) {
-    // khoá API sai (401/403) mà máy có Claude Code → thử claude, như "Viết lại kịch bản"
-    const { findClaude } = await import('./claude.mjs');
-    if (engine === 'api' && isAuthError(e) && findClaude()) { log(`lời đọc: API lỗi ${e.status}, chuyển Claude Code`); text = await viaClaude(prompt); }
+    // khoá API sai (401/403) mà máy có OpenCode → thử opencode, như "Viết lại kịch bản"
+    if (engine === 'api' && isAuthError(e) && findOpencode()) { log(`lời đọc: API lỗi ${e.status}, chuyển OpenCode`); text = await viaOpencode(prompt); }
     else throw new Error('AI viết lời đọc lỗi: ' + errText(e).slice(0, 200));
   }
   const m = text.match(/\{[\s\S]*\}/);
@@ -80,26 +79,18 @@ ${brief ? `\nbrief.json (ô nội dung trên màn hình):\n${brief}` : ''}`;
 }
 async function viaApi(prompt) {
   const llm = createLLM({ maxRetries: 1, timeoutMs: AI_TIMEOUT_MS });
-  const msg = await llm.message({ model: llm.models.rewrite, maxTokens: 1000, content: prompt }); // Anthropic: REWRITE_MODEL || claude-haiku-5-5 như cũ
+  const msg = await llm.message({ model: llm.models.rewrite, maxTokens: 1000, content: prompt });
   return textOf(msg);
 }
-async function viaClaude(prompt) {
-  const { spawnClaude } = await import('./claude.mjs');
+async function viaOpencode(prompt) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-voice-'));
-  const args = ['-p', '--output-format', 'json', '--permission-mode', 'default', '--tools', '', '--setting-sources', 'project', '--strict-mcp-config', '--no-session-persistence', '--max-turns', '2'];
-  return new Promise((resolve, reject) => {
-    const p = spawnClaude(args, { cwd, windowsHide: true, env: (({ ANTHROPIC_API_KEY, ...e }) => e)(process.env) });
-    let out = '';
-    const timer = setTimeout(() => { p.kill(); reject(new Error('Claude Code quá giờ khi viết lời đọc')); }, AI_TIMEOUT_MS);
-    p.stdout.on('data', (d) => { out += d; });
-    p.on('error', (e) => { clearTimeout(timer); reject(e); });
-    p.on('close', (code) => {
-      clearTimeout(timer); fs.rm(cwd, { recursive: true, force: true }, () => {});
-      try { const r = JSON.parse(out.trim().split(/\r?\n/).pop()); if (code === 0 && !r.is_error) return resolve(String(r.result || '')); } catch { /* rơi xuống lỗi */ }
-      reject(new Error(`claude thoát mã ${code} khi viết lời đọc`));
-    });
-    p.stdin.end(prompt);
-  });
+  try {
+    const r = await runOpencode(cwd, prompt, () => {}, { timeoutMs: AI_TIMEOUT_MS, model: process.env.OPENCODE_MODEL || undefined });
+    if (!r.ok) throw new Error(r.error);
+    return String(r.result || '');
+  } finally {
+    fs.rm(cwd, { recursive: true, force: true }, () => {});
+  }
 }
 
 /**

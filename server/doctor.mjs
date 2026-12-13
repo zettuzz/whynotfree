@@ -6,12 +6,12 @@
 //   DELETE /api/doctor/key                  → xoá khoá đã nhập trong app (quay về biến môi trường / .env nếu có)
 // Mỗi mục: { id, level: required|optional, status: ok|missing|warn|off|bad (khoá sai), value, fix: { cmd | url | action } }.
 // Chữ hiển thị (tên mục, giải thích, cách sửa) nằm ở client (i18n), server chỉ trả dữ liệu + lệnh copy được.
-// KHÔNG trả khoá: chỉ 4 ký tự cuối. Không đọc file token của Claude Code: chỉ chạy `claude --version` và `claude auth status`.
+// KHÔNG trả khoá: chỉ 4 ký tự cuối. Không đọc file token của công cụ khác: chỉ chạy `opencode --version`.
 import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { ROOT, JOBS, listJobs } from '../generator/jobs.mjs';
-import { findClaude, spawnClaude } from '../generator/claude.mjs';
+import { findOpencode, spawnOpencode } from '../generator/opencode.mjs';
 import { applyKeyPriority, keyInfo } from '../generator/config.mjs';
 import { saveUserKey, removeUserKey, checkKey, cachedCheck, keyShapeOk, readUserKey, credFileRestricted } from '../generator/user-key.mjs';
 import { publicLlm, saveProvider, removeProviderKey, testConnection, activeProviderId, LLMError, isProvider } from '../generator/llm.mjs';
@@ -39,8 +39,7 @@ const FIX = {
   node: WIN ? { cmd: 'winget install --id OpenJS.NodeJS.LTS -e', url: 'https://nodejs.org' } : MAC ? { cmd: 'brew install node', url: 'https://nodejs.org' } : { url: 'https://nodejs.org' },
   ffmpeg: WIN ? { cmd: 'winget install --id Gyan.FFmpeg -e' } : MAC ? { cmd: 'brew install ffmpeg' } : { cmd: 'sudo apt install ffmpeg' },
   chrome: WIN ? { cmd: 'winget install --id Google.Chrome -e', url: 'https://www.google.com/chrome/' } : { url: 'https://www.google.com/chrome/' },
-  claudeInstall: WIN ? { cmd: 'irm https://claude.ai/install.ps1 | iex', url: 'https://claude.com/claude-code' } : { cmd: 'curl -fsSL https://claude.ai/install.sh | bash', url: 'https://claude.com/claude-code' },
-  claudeLogin: { cmd: 'claude auth login' },
+  opencodeInstall: WIN ? { cmd: 'npm i -g opencode-ai', url: 'https://opencode.ai' } : { cmd: 'curl -fsSL https://opencode.ai/install | bash', url: 'https://opencode.ai' },
   voice: { cmd: 'pip install vieneu edge-tts' },
   voiceEn: { cmd: 'pip install kokoro soundfile' },
   ollama: WIN ? { cmd: 'winget install --id Ollama.Ollama -e', url: 'https://ollama.com/download' } : { url: 'https://ollama.com/download' },
@@ -87,27 +86,21 @@ function checkDisk() {
   }
 }
 
-async function checkClaude() {
-  const bin = findClaude();
-  if (!bin) return { id: 'claude', level: 'optional', status: 'off', installed: false, loggedIn: false, value: null, fix: FIX.claudeInstall };
-  const env = stripSecrets(process.env, { keep: ['CLAUDE_CODE_OAUTH_TOKEN'] }); // không mang ANTHROPIC_API_KEY: chỉ hỏi phiên đăng nhập
-  const run = (args) => new Promise((resolve) => {
-    let out = '';
+async function checkOpencode() {
+  const bin = findOpencode();
+  if (!bin) return { id: 'opencode', level: 'optional', status: 'off', installed: false, value: null, fix: FIX.opencodeInstall };
+  const out = await new Promise((resolve) => {
+    let buf = '';
     let p;
-    try { p = spawnClaude(args, { windowsHide: true, env }); } catch { return resolve({ code: -1, out: '' }); }
-    const timer = setTimeout(() => { try { p.kill(); } catch { /* bỏ qua */ } }, 15000);
-    p.stdout.on('data', (d) => { out += d; });
-    p.on('error', () => { clearTimeout(timer); resolve({ code: -1, out }); });
-    p.on('close', (code) => { clearTimeout(timer); resolve({ code, out }); });
+    try { p = spawnOpencode(['--version'], { windowsHide: true, env: stripSecrets(process.env) }); } catch { return resolve(''); }
+    const timer = setTimeout(() => { try { p.kill(); } catch { /* bỏ qua */ } resolve(buf); }, 15000);
+    p.stdout.on('data', (d) => { buf += d; });
+    p.on('error', () => { clearTimeout(timer); resolve(buf); });
+    p.on('close', () => { clearTimeout(timer); resolve(buf); });
     p.stdin?.end();
   });
-  const [ver, st] = await Promise.all([run(['--version']), run(['auth', 'status', '--json'])]);
-  const version = (/(\d+\.\d+\.\d+)/.exec(ver.out) || [])[1] || null;
-  let loggedIn = null; let authMethod = null;
-  try { const j = JSON.parse(st.out.trim()); if (typeof j.loggedIn === 'boolean') loggedIn = j.loggedIn; authMethod = typeof j.authMethod === 'string' ? j.authMethod.slice(0, 40) : null; } catch { /* bản cũ không có `auth status` */ }
-  // không đọc được trạng thái (bản cũ / lỗi) → "Chưa rõ", KHÔNG coi là đã đăng nhập
-  const status = loggedIn === true ? 'ok' : 'warn';
-  return { id: 'claude', level: 'optional', status, installed: true, loggedIn, authMethod, value: version, fix: loggedIn === true ? null : FIX.claudeLogin };
+  const version = (/(\d+\.\d+\.\d+)/.exec(out) || [])[1] || null;
+  return { id: 'opencode', level: 'optional', status: 'ok', installed: true, value: version, fix: null };
 }
 
 async function checkKeyItem({ deep = true } = {}) {
@@ -122,11 +115,10 @@ async function checkKeyItem({ deep = true } = {}) {
   return { id: 'apikey', level: 'optional', status, ...info, check, fileRestricted, fix: check?.valid === true ? null : { action: 'key', url: 'https://console.anthropic.com/settings/keys' } };
 }
 
-/** Nhà cung cấp AI qua API (Anthropic mặc định, hoặc OpenRouter/DeepSeek/Gemini/Ollama/LM Studio/tuỳ chỉnh). Không có khoá trong kết quả. */
+/** Nhà cung cấp AI qua API (FreeLLMAPI mặc định, hoặc OpenRouter/DeepSeek/Gemini/Ollama/LM Studio/tuỳ chỉnh). Không có khoá trong kết quả. */
 function llmItem() {
   const pub = publicLlm();
   const cur = pub.providers.find((p) => p.id === pub.active);
-  if (pub.active === 'anthropic') return { id: 'llm', level: 'optional', status: 'off', value: 'Anthropic', active: 'anthropic', label: 'Anthropic', ready: pub.ready, cur, fix: null };
   const t = cur.lastTest;
   const status = !pub.ready ? 'warn' : t && !t.ok && ['invalid', 'forbidden'].includes(t.code) ? 'bad' : t?.ok ? 'ok' : 'warn';
   return { id: 'llm', level: 'optional', status, value: cur.label, active: pub.active, label: cur.label, kind: cur.kind, ready: pub.ready, missing: cur.missing, lastTest: t, cur, fix: null };
@@ -158,24 +150,22 @@ async function checkGit() {
 
 /** Toàn bộ kết quả kiểm. */
 export async function doctor({ refresh = false, deep = true } = {}) {
-  const [ffmpeg, claude, apikey, ollama, git] = await Promise.all([checkFfmpeg(), checkClaude(), checkKeyItem({ deep }), checkOllama(), checkGit()]);
+  const [ffmpeg, opencode, ollama, git] = await Promise.all([checkFfmpeg(), checkOpencode(), checkOllama(), checkGit()]);
   const node = checkNode(); const chrome = checkChrome(); const disk = checkDisk(); const voice = checkVoice(refresh);
   const llm = llmItem();
-  const third = llm.active !== 'anthropic';
-  // AI dựng cảnh (bắt buộc): khoá hợp lệ (hoặc chưa kiểm được) hoặc Claude Code đã đăng nhập.
-  // Đang dùng nhà cung cấp khác Anthropic: cấu hình đủ và chưa bị từ chối khoá.
-  const keyUsable = third ? llm.ready && !['invalid', 'forbidden'].includes(llm.cur.lastTest?.code) : apikey.present && apikey.check?.valid !== false;
-  const claudeUsable = claude.installed && claude.loggedIn === true;
+  // AI dựng cảnh (bắt buộc): nhà cung cấp API đã cấu hình đủ và chưa bị từ chối khoá, hoặc OpenCode đã cài.
+  const keyUsable = llm.ready && !['invalid', 'forbidden'].includes(llm.cur.lastTest?.code);
+  const opencodeUsable = opencode.installed;
   const ai = {
-    id: 'ai', level: 'required', status: keyUsable || claudeUsable ? 'ok' : 'missing',
-    value: keyUsable ? 'api' : claudeUsable ? 'claude' : null,
-    via: [keyUsable && 'api', claudeUsable && 'claude'].filter(Boolean),
-    provider: keyUsable && third ? llm.label : null,
-    reason: !keyUsable && !claudeUsable ? (third ? 'llm_unready' : apikey.present ? 'key_invalid' : claude.installed ? (claude.loggedIn === null ? 'claude_unknown' : 'claude_logged_out') : 'none') : null,
-    fix: keyUsable || claudeUsable ? null : { action: 'key', ...(claude.installed ? FIX.claudeLogin : FIX.claudeInstall) },
+    id: 'ai', level: 'required', status: keyUsable || opencodeUsable ? 'ok' : 'missing',
+    value: keyUsable ? 'api' : opencodeUsable ? 'opencode' : null,
+    via: [keyUsable && 'api', opencodeUsable && 'opencode'].filter(Boolean),
+    provider: keyUsable ? llm.label : null,
+    reason: !keyUsable && !opencodeUsable ? (llm.ready ? 'llm_rejected' : 'llm_unready') : null,
+    fix: keyUsable || opencodeUsable ? null : opencode.installed ? null : FIX.opencodeInstall,
   };
   const { cur: _cur, ...llmRow } = llm;
-  const items = [node, ffmpeg, chrome, disk, ai, llmRow, apikey, claude, voice, git, ollama];
+  const items = [node, ffmpeg, chrome, disk, ai, llmRow, opencode, voice, git, ollama];
   let jobsCount = 0; let videosCount = 0;
   try {
     const jobs = listJobs();
@@ -186,7 +176,7 @@ export async function doctor({ refresh = false, deep = true } = {}) {
     platform: process.platform,
     requiredOk: items.filter((i) => i.level === 'required').every((i) => i.status !== 'missing'),
     items,
-    key: { ...keyInfo(), check: apikey.check || null },
+    key: { ...keyInfo(), check: null },
     llm: publicLlm(),
     jobsCount,
     videosCount,

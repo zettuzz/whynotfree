@@ -135,13 +135,13 @@ function trimSelection(segs, words, target, pause) {
 }
 
 /** --target: LLM chọn đoạn → {exclude:Set(chỉ số chữ không dùng), segments, seconds, warnings}. */
-export async function selectSegments({ words, target, style, content, names, duration, callClaude, parse, log = console.log }) {
+export async function selectSegments({ words, target, style, content, names, duration, callOpencode, parse, log = console.log }) {
   const pause = Math.min(style.pause ?? 0.3, 0.3);
   let text = ''; let prev = null; const warnings = [];
   for (let round = 1; round <= 2; round++) {
     let checked;
     try {
-      const r = await callClaude(buildSelectPrompt({ words, target, style, content, names, duration, errors: prev?.errors, previous: prev ? text.slice(0, 4000) : '' }), { log });
+      const r = await callOpencode(buildSelectPrompt({ words, target, style, content, names, duration, errors: prev?.errors, previous: prev ? text.slice(0, 4000) : '' }), { log });
       text = r.text;
       checked = checkSelection(parse(text), words, target, pause);
     } catch (e) { checked = { errors: [`không đọc được JSON: ${e.message}`], clean: { segments: [] }, seconds: 0 }; }
@@ -533,14 +533,14 @@ export function dropLowFigures(plan, low) {
 }
 
 /** LLM lập kế hoạch đồ hoạ; sai → sửa 1 vòng; vẫn sai → bỏ mục hỏng. */
-export async function planGraphics({ words, dropped, style, content, names, callClaude, parse, log = console.log }) {
+export async function planGraphics({ words, dropped, style, content, names, callOpencode, parse, log = console.log }) {
   const usable = (i) => !dropped.has(i);
   const spoken = spokenNumbers(words, names);
   let text = ''; let prev = null; const warnings = [];
   for (let round = 1; round <= 2; round++) {
     let checked;
     try {
-      const r = await callClaude(buildGraphicsPrompt({ words, exclude: dropped, style, content, names, errors: prev?.errors, previous: prev ? text.slice(0, 6000) : '' }), { log });
+      const r = await callOpencode(buildGraphicsPrompt({ words, exclude: dropped, style, content, names, errors: prev?.errors, previous: prev ? text.slice(0, 6000) : '' }), { log });
       text = r.text;
       checked = checkGraphics(parse(text), words, usable, spoken, allowedTypes(style));
     } catch (e) { checked = { errors: [`không đọc được JSON: ${e.message}`], clean: prev?.clean || [] }; }

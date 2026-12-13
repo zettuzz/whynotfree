@@ -91,7 +91,7 @@ function melody(ctx, { scale, base, step = 0.5, density = 0.5, play, maxLen = 1 
 // ---------- 8 kiểu ----------
 const C = (root, ...iv) => iv.map((x) => root + x);
 const STYLES = {
-  chill: { desc: 'lofi ấm, chậm, có tiếng đĩa than (78 BPM)', bpm: 78, chordBeats: 2, swing: 0.12, lp: 5200,
+  chill: { desc: 'lofi ấm, chậm, có tiếng đĩa than (78 BPM)', descEn: 'warm lofi, slow, vinyl crackle (78 BPM)', bpm: 78, chordBeats: 2, swing: 0.12, lp: 5200,
     chords: [C(50, 0, 3, 7, 10), C(55, 0, 4, 7, 10), C(48, 0, 4, 7, 11), C(57, 0, 3, 7, 10)], // Dm7 G7 Cmaj7 Am7
     play(x) {
       for (let b = 0; b < x.nBeats; b += x.chordBeats) {
@@ -110,7 +110,7 @@ const STYLES = {
       const crk = new Float32Array(ns(x.dur)); for (let i = 0; i < crk.length; i++) if (x.r() < 0.0004) crk[i] = (x.r() * 2 - 1);
       x.add(filt(crk, 'bp', 2500, 0.7), 0, 0.5, 0);
     } },
-  upbeat: { desc: 'pop sáng, 4 phách đều, vui tươi (118 BPM)', bpm: 118, chordBeats: 4,
+  upbeat: { desc: 'pop sáng, 4 phách đều, vui tươi (118 BPM)', descEn: 'bright pop, steady 4/4, cheerful (118 BPM)', bpm: 118, chordBeats: 4,
     chords: [C(55, 0, 4, 7), C(50, 0, 4, 7), C(52, 0, 3, 7), C(48, 0, 4, 7)], // G D Em C
     play(x) {
       for (let b = 0; b < x.nBeats; b += x.chordBeats) {
@@ -126,7 +126,7 @@ const STYLES = {
       }
       melody(x, { scale: PENTA_MAJ, base: 67, step: 0.5, density: 0.5, maxLen: 1, play: (m, b, d) => x.add(tone(m, d * 0.9, 'tri', { s: 0.6, r: 0.08 }), b, 0.17, 0.15, 0.3) });
     } },
-  tense: { desc: 'drone căng, nhịp tim, tích tắc (70 BPM)', bpm: 70, chordBeats: 4, lp: 4000,
+  tense: { desc: 'drone căng, nhịp tim, tích tắc (70 BPM)', descEn: 'tense drone, heartbeat, ticking (70 BPM)', bpm: 70, chordBeats: 4, lp: 4000,
     chords: [C(50, 0, 3, 7), C(46, 0, 4, 7), C(50, 0, 3, 7), C(51, 0, 4, 7)], // Dm Bb Dm Eb
     play(x) {
       x.add(pad(38, x.dur, { cut: 500, att: 1.2, rel: 0.5, wave: 'saw' }), 0, 0.25, 0, 0.2);
@@ -141,7 +141,7 @@ const STYLES = {
         x.add(pluck(x.r, 50, 0.3, 0.2), b + 0.5, 0.12, -0.3, 0.3);
       }
     } },
-  playful: { desc: 'tung tăng, marimba + pizzicato (112 BPM)', bpm: 112, chordBeats: 4,
+  playful: { desc: 'tung tăng, marimba + pizzicato (112 BPM)', descEn: 'bouncy marimba + pizzicato (112 BPM)', bpm: 112, chordBeats: 4,
     chords: [C(53, 0, 4, 7), C(50, 0, 3, 7), C(46, 0, 4, 7), C(48, 0, 4, 7)], // F Dm Bb C
     play(x) {
       for (let b = 0; b < x.nBeats; b += x.chordBeats) {
@@ -157,7 +157,7 @@ const STYLES = {
       }
       melody(x, { scale: PENTA_MAJ, base: 77, step: 0.5, density: 0.6, maxLen: 0.5, play: (m, b) => x.add(marimba(m, 0.4), b, 0.24, -0.1, 0.3) });
     } },
-  epic: { desc: 'điện ảnh: dàn dây + trống trận (90 BPM)', bpm: 90, chordBeats: 2,
+  epic: { desc: 'điện ảnh: dàn dây + trống trận (90 BPM)', descEn: 'cinematic: strings + war drums (90 BPM)', bpm: 90, chordBeats: 2,
     chords: [C(50, 0, 3, 7), C(46, 0, 4, 7), C(53, 0, 4, 7), C(48, 0, 4, 7)], // Dm Bb F C
     play(x) {
       for (let b = 0; b < x.nBeats; b += x.chordBeats) {
@@ -172,7 +172,7 @@ const STYLES = {
       }
       melody(x, { scale: PENTA_MIN, base: 62, step: 1, density: 0.7, maxLen: 2, play: (m, b, d) => x.add(pad(m + 12, d, { cut: 2200, att: 0.08, rel: 0.3 }), b, 0.12, 0, 0.5) });
     } },
-  'retro-8bit': { desc: 'game 8-bit: xung vuông + trống nhiễu (132 BPM)', bpm: 132, chordBeats: 4,
+  'retro-8bit': { desc: 'game 8-bit: xung vuông + trống nhiễu (132 BPM)', descEn: '8-bit game: square waves + noise drums (132 BPM)', bpm: 132, chordBeats: 4,
     chords: [C(48, 0, 4, 7), C(55, 0, 4, 7), C(57, 0, 3, 7), C(53, 0, 4, 7)], // C G Am F
     play(x) {
       for (let b = 0; b < x.nBeats; b += x.chordBeats) {
@@ -186,7 +186,7 @@ const STYLES = {
       }
       melody(x, { scale: PENTA_MAJ, base: 72, step: 0.5, density: 0.65, maxLen: 1, play: (m, b, d) => x.add(tone(m, d * 0.85, 'square', { a: 0.001, s: 0.8, r: 0.02 }), b, 0.09, 0.2) });
     } },
-  piano: { desc: 'piano chậm, cảm hứng, không trống (70 BPM)', bpm: 70, chordBeats: 4, lp: 6000,
+  piano: { desc: 'piano chậm, cảm hứng, không trống (70 BPM)', descEn: 'slow, emotional piano, no drums (70 BPM)', bpm: 70, chordBeats: 4, lp: 6000,
     chords: [C(48, 0, 4, 7, 11), C(45, 0, 3, 7, 10), C(41, 0, 4, 7, 11), C(43, 0, 5, 7, 10)], // Cmaj7 Am7 Fmaj7 G7sus
     play(x) {
       for (let b = 0; b < x.nBeats; b += x.chordBeats) {
@@ -197,7 +197,7 @@ const STYLES = {
       }
       melody(x, { scale: PENTA_MAJ, base: 76, step: 1, density: 0.4, maxLen: 3, play: (m, b, d) => x.add(ep(m, d * 1.2), b, 0.15, 0.15, 0.6) });
     } },
-  news: { desc: 'nền bản tin: nhịp đều, pad + tiếng tích (120 BPM)', bpm: 120, chordBeats: 4,
+  news: { desc: 'nền bản tin: nhịp đều, pad + tiếng tích (120 BPM)', descEn: 'news bed: steady pulse, pad + ticks (120 BPM)', bpm: 120, chordBeats: 4,
     chords: [C(57, 0, 3, 7), C(53, 0, 4, 7), C(48, 0, 4, 7), C(55, 0, 4, 7)], // Am F C G
     play(x) {
       for (let b = 0; b < x.nBeats; b += x.chordBeats) {
@@ -214,7 +214,7 @@ const STYLES = {
     } },
 };
 export const MUSIC_STYLES = Object.keys(STYLES);
-export const MUSIC_LIST = MUSIC_STYLES.map((s) => ({ name: s, desc: STYLES[s].desc }));
+export const MUSIC_LIST = MUSIC_STYLES.map((s) => ({ name: s, desc: STYLES[s].desc, descEn: STYLES[s].descEn || STYLES[s].desc }));
 
 /** Tổng hợp nhạc nền → [L, R] dài đúng `dur` giây, RMS ≈ −16 dBFS, đỉnh ≤ −1 dBFS, fade vào/ra. */
 export function synthMusic(style, dur = 8, seed = 1) {

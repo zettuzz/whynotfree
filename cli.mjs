@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // CLI cho người và AI agent.
-//   node cli.mjs make --template 009[,045,062] --content <file|chuỗi> [--duration 8] [--ratio 9:16|16:9|4:3|3:4] [--mode manual|agent|claude|api|auto] [--at 2026-11-28T07:00] [--json]
-//   node cli.mjs rewrite --template 009 --content <file|chuỗi> [--duration 30] [--engine auto|api|claude] [--json]
+//   node cli.mjs make --template 009[,045,062] --content <file|chuỗi> [--duration 8] [--ratio 9:16|16:9|4:3|3:4] [--mode manual|agent|opencode|api|auto] [--at 2026-11-28T07:00] [--json]
+//   node cli.mjs story --idea <file|chuỗi> [--duration 30] [--tone …] [--audience …] [--brand …] [--cta …] [--scene-len 8] [--lang en|vi] [--engine auto|api|opencode] [--out story.json] [--json]
+//   node cli.mjs rewrite --template 009 --content <file|chuỗi> [--duration 30] [--engine auto|api|opencode] [--json]
 //   node cli.mjs run-due            (chạy các job hẹn giờ đã tới giờ — cho Windows Task Scheduler)
 //   node cli.mjs render <jobId> [--quality draft|looks|delivery] [--audio file]
 //   node cli.mjs audio <jobId> [--export]   (trộn + ghép tiếng theo scene/audio.json, không render lại hình)
@@ -21,6 +22,7 @@ import path from 'node:path';
 import { createJob, createJobs, parseTemplateIds, MAX_BATCH, runJob, renderJob, runDue, listJobs, readJob, readLog, jobPaths, loadCatalog, hasGuidance, exportOutput } from './generator/jobs.mjs';
 import { parseArgs, probe } from './engine/lib.mjs';
 import { rewriteScript } from './generator/rewrite.mjs';
+import { generateStory } from './generator/story.mjs';
 
 const [cmd, ...rest] = process.argv.slice(2);
 const { pos, opt } = parseArgs(rest);
@@ -30,7 +32,7 @@ const audioOpts = () => ({ music: opt.music === true ? undefined : opt.music, vo
 
 function usage() {
   console.log(`LumReels CLI
-  make --template <id>[,<id>…] --content <file|chuỗi> [--duration 8] [--ratio 9:16] [--mode manual|claude|api|auto] [--model auto|opus|sonnet|haiku] [--guidance-lang auto|vi|en] [--at <giờ>] [--json]
+  make --template <id>[,<id>…] --content <file|chuỗi> [--duration 8] [--ratio 9:16] [--mode manual|opencode|api|auto] [--model auto|opus|sonnet|haiku] [--guidance-lang auto|vi|en] [--at <giờ>] [--json]
        --template 009,045,062 : nhiều mẫu (tối đa ${MAX_BATCH}) → 1 job mỗi mẫu, cùng nội dung + tuỳ chọn, chạy lần lượt.
                                 Kiểm hết trước: 1 id sai / chưa có guidance thì không tạo job nào.
        --music <style|auto|none> --voice <tên giọng|vc-…|auto|none> --no-sfx : âm thanh (mặc định auto, auto, có sfx)
@@ -41,11 +43,14 @@ function usage() {
                         Chữ trên video luôn theo ngôn ngữ nội dung.
        manual (mặc định): ghi jobs/<id>/PROMPT.md, job ở trạng thái waiting_agent. Agent viết
                           jobs/<id>/brief.json + scene/index.html rồi gọi: node cli.mjs render <id>
-       claude: chạy Claude Code headless sinh cảnh, rồi tự render.
-       api: gọi Anthropic API (ANTHROPIC_API_KEY trong .env). auto: api → claude → manual.
+       opencode: chạy OpenCode headless sinh cảnh, rồi tự render.
+       api: gọi API của nhà cung cấp đang chọn (mặc định FreeLLMAPI). auto: api → opencode → manual.
        --at 2026-11-28T07:00 : hẹn giờ (giờ máy). Job ở trạng thái scheduled; server đang bật tự chạy,
                               hoặc Task Scheduler gọi: node cli.mjs run-due
-  rewrite --template <id> --content <file|chuỗi> [--duration 8] [--engine auto|api|claude] [--guidance-lang auto|vi|en] [--json]
+  story --idea <file|chuỗi> [--duration 30] [--tone …] [--audience …] [--brand …] [--cta …] [--scene-len 8] [--lang en|vi] [--engine auto|api|opencode] [--out story.json] [--json]
+                       ý tưởng → kịch bản câu chuyện có cấu trúc (cảnh, chữ trên màn, lời đọc, CTA).
+                       In ra bản đọc được; --out ghi JSON đầy đủ. Dùng nội dung đó cho: node cli.mjs make --content …
+  rewrite --template <id> --content <file|chuỗi> [--duration 8] [--engine auto|api|opencode] [--guidance-lang auto|vi|en] [--json]
                        viết lại nội dung thành kịch bản hợp mẫu + thời lượng (in ra, không tạo job)
   run-due              chạy mọi job hẹn giờ đã tới giờ
   run <jobId>          chạy trọn 1 job (sinh cảnh + render), bỏ qua giờ hẹn
@@ -279,7 +284,28 @@ async function packCmd() {
 const readContent = (c) => (fs.existsSync(c) && fs.statSync(c).isFile() ? fs.readFileSync(c, 'utf8') : c);
 
 try {
-  if (cmd === 'rewrite') {
+  if (cmd === 'story') {
+    if (!opt.idea) { usage(); process.exit(2); }
+    const sv = (k) => (typeof opt[k] === 'string' ? opt[k] : undefined);
+    const r = await generateStory({ idea: readContent(String(opt.idea)), durationS: opt.duration === true ? undefined : opt.duration, tone: sv('tone'), audience: sv('audience'), brand: sv('brand'), cta: sv('cta'), sceneLenS: opt['scene-len'] === true ? undefined : opt['scene-len'], lang: sv('lang'), engine: typeof opt.engine === 'string' ? opt.engine : undefined });
+    const outFile = typeof opt.out === 'string' ? opt.out : null;
+    if (outFile) fs.writeFileSync(outFile, JSON.stringify(r, null, 2));
+    if (opt.json) out(r);
+    else {
+      console.log(`# ${r.story.title}${r.story.logline ? `\n${r.story.logline}` : ''}\n`);
+      for (const s of r.story.scenes) console.log(`[${s.from}–${s.to}s · ${s.beat}] ${s.onScreen.join(' / ')}${s.narration ? `\n  🗣 ${s.narration}` : ''}${s.visual ? `\n  🎨 ${s.visual}` : ''}`);
+      if (r.story.cta) console.log(`\nCTA: ${r.story.cta}`);
+      console.error(`\n(engine ${r.engine}${r.fallbackFrom ? ', sau khi ' + r.fallbackFrom : ''}${r.usage ? `, ${r.usage.inputTokens} token vào / ${r.usage.outputTokens} ra${r.usage.costUSD != null ? ` ≈ $${r.usage.costUSD}` : ''}` : ''}${outFile ? `; đã ghi ${outFile}` : ''})`);
+    }
+    // --make --template 009: dùng luôn kịch bản để tạo job (--run để dựng ngay)
+    if (opt.make) {
+      if (!opt.template || opt.template === true) { console.error('--make cần --template <id>'); process.exit(2); }
+      const job = createJob({ templateId: String(opt.template), content: r.content, durationS: r.story.totalDurationS, mode: typeof opt.mode === 'string' ? opt.mode : 'manual', model: typeof opt.model === 'string' ? opt.model : undefined, story: r.story, source: 'cli' });
+      console.log(`\njob ${job.id} · mẫu ${job.templateId} · ${job.durationS}s · ${job.mode}`);
+      if (opt.run) { const done = await runJob(job.id); console.log(`xong: ${done.status}${done.error ? ' — ' + done.error : ''}`); }
+    }
+    process.exit(0);
+  } else if (cmd === 'rewrite') {
     if (!opt.template || !opt.content) { usage(); process.exit(2); }
     const r = await rewriteScript({ templateId: String(opt.template), content: readContent(String(opt.content)), durationS: opt.duration === true ? undefined : opt.duration, engine: typeof opt.engine === 'string' ? opt.engine : undefined, guidanceLang: typeof opt['guidance-lang'] === 'string' ? opt['guidance-lang'] : undefined });
     if (opt.json) out(r);

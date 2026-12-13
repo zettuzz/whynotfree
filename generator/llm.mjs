@@ -31,7 +31,9 @@ export const KINDS = ['anthropic', 'anthropic-compatible', 'openai-compatible'];
 // maxTokens = trần token ra mặc định mỗi lượt (dựng cảnh xin 64000; nhiều máy chủ OpenAI-compatible từ chối số đó).
 // Máy chủ vẫn báo vượt trần thì llm.mjs tự hạ và thử lại (xem openaiMessage), nên số này chỉ là điểm xuất phát an toàn.
 export const PRESETS = {
-  anthropic: { label: 'Anthropic', kind: 'anthropic', baseURL: 'https://api.anthropic.com', docs: 'https://console.anthropic.com/settings/keys' },
+  // FreeLLMAPI: router miễn phí chạy trên máy này (OpenAI-compatible), cần khoá riêng.
+  // Mặc định http://127.0.0.1:31415/v1; model "auto" / "free-router" / tên model bất kỳ trong danh mục của nó.
+  freellmapi: { label: 'FreeLLMAPI', kind: 'openai-compatible', baseURL: 'http://127.0.0.1:31415/v1', vision: true, maxTokens: 8192, modelHint: 'auto', defaultModel: 'auto', keyRequired: true, docs: 'https://freellmapi.co' },
   // https://openrouter.ai/docs/quickstart + /docs/api/reference/overview: baseURL https://openrouter.ai/api/v1, POST /api/v1/chat/completions
   openrouter: { label: 'OpenRouter', kind: 'openai-compatible', baseURL: 'https://openrouter.ai/api/v1', vision: true, maxTokens: 32000, docs: 'https://openrouter.ai/keys' },
   // https://api-docs.deepseek.com/: base_url https://api.deepseek.com (OpenAI). Model hiện tại: deepseek-v4-pro, deepseek-flash (không nhận ảnh).
@@ -106,11 +108,11 @@ function numOrNull(v, max = 1e6) {
 }
 const given = (v) => v !== undefined && v !== null && String(v).trim() !== '';
 
-/** Id nhà cung cấp đang dùng: cài trong app > LLM_PROVIDER > anthropic. Id lạ trong file → anthropic. */
+/** Id nhà cung cấp đang dùng: cài trong app > LLM_PROVIDER > freellmapi. Id lạ trong file → freellmapi. */
 export function activeProviderId() {
   const s = readLlmSettings();
   if (isProvider(s.active)) return s.active;
-  return envProviderId() || 'anthropic';
+  return envProviderId() || 'freellmapi';
 }
 
 /** Nhãn hiện cho người dùng: Custom → host; preset bị đổi base URL sang host khác → host (không mạo danh tên preset). */
@@ -126,7 +128,7 @@ function labelFor(id, base) {
  * { id, label, kind, baseURL, origin, local, models:{gen,review,rewrite}, price:{in,out}|null, vision, maxTokens, key, keySource, keyOtherHost }
  */
 export function providerConfig(id = activeProviderId()) {
-  if (!isProvider(id)) id = 'anthropic';
+  if (!isProvider(id)) id = 'freellmapi';
   const p = PRESETS[id];
   if (p.kind === 'anthropic') {
     const base = anthropicBaseURL(); // ANTHROPIC_BASE_URL qua cùng luật; sai luật → null (không gửi khoá)
@@ -145,7 +147,7 @@ export function providerConfig(id = activeProviderId()) {
   let base = null;
   try { base = baseRaw ? validateBaseURL(baseRaw) : null; } catch { base = null; }
   const m = s.models && typeof s.models === 'object' ? s.models : {};
-  const gen = m.gen || E('LLM_GEN_MODEL') || '';
+  const gen = m.gen || E('LLM_GEN_MODEL') || p.defaultModel || '';
   const raw = { gen, review: m.review || E('LLM_REVIEW_MODEL') || '', rewrite: m.rewrite || E('LLM_REWRITE_MODEL') || '' };
   const models = { gen, review: raw.review || gen, rewrite: raw.rewrite || gen };
   const pIn = s.price ? numOrNull(s.price.in) : numOrNull(E('LLM_PRICE_IN'));
@@ -176,7 +178,8 @@ export function missingFor(cfg) {
   const miss = [];
   if (!cfg.baseURL) miss.push('base_url');
   if (!cfg.models.gen) miss.push('model');
-  if (!cfg.key && !cfg.local) miss.push('key');
+  // máy local thường không cần khoá (Ollama, LM Studio), trừ khi preset ghi keyRequired (FreeLLMAPI)
+  if (!cfg.key && (!cfg.local || PRESETS[cfg.id]?.keyRequired)) miss.push('key');
   return miss;
 }
 /** Chế độ api dùng được không (thay cho config.hasApiKey ở chỗ chọn engine). */

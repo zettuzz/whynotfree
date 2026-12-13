@@ -1,4 +1,4 @@
-// Kho job + pipeline: tạo job → (hẹn giờ) → sinh cảnh (api | claude | manual) → preview → render → chép ra OUTPUT_DIR.
+// Kho job + pipeline: tạo job → (hẹn giờ) → sinh cảnh (api | opencode | manual) → preview → render → chép ra OUTPUT_DIR.
 // Dùng chung cho CLI, REST server và MCP server.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { config, resolveModel } from './config.mjs';
 import { buildPrompt, pickGuidance, normGuidanceLang } from './prompt.mjs';
-import { runClaude, findClaude } from './claude.mjs';
+import { runOpencode, findOpencode } from './opencode.mjs';
 import { runApi, authMessage } from './api.mjs';
 import { llmReady, llmKnownRejected } from './llm.mjs';
 import { preview } from '../engine/preview.mjs';
@@ -23,8 +23,10 @@ export const TEMPLATES = path.join(ROOT, 'templates');
 
 // Trạng thái: scheduled → queued → generating → (waiting_agent) → previewing → rendering → done | error
 export const STATUS = ['scheduled', 'queued', 'generating', 'waiting_agent', 'previewing', 'rendering', 'done', 'error'];
-// Chế độ: auto (api → claude → manual) | api | claude | manual (= agent: agent bên ngoài tự viết cảnh)
-export const MODES = ['auto', 'api', 'claude', 'manual'];
+// Chế độ: auto (api → opencode → manual) | api | opencode | manual (= agent: agent bên ngoài tự viết cảnh)
+export const MODES = ['auto', 'api', 'opencode', 'manual'];
+/** Chế độ cũ 'claude' (Claude Code) đổi thành 'opencode' để job.json cũ vẫn chạy. */
+export const normMode = (m) => (m === 'claude' ? 'opencode' : m === 'agent' ? 'manual' : m);
 
 /** Danh mục mẫu công khai: [{id, name, blurb, category, genre, technique[], difficulty, narration}]. */
 export function loadCatalog() {
@@ -134,8 +136,8 @@ export function createJob(input) {
   const durationS = parseDuration(input.durationS);
   const aspect = normRatio(input.aspect ?? input.ratio);
   const { width, height } = dimsOf(aspect);
-  let mode = input.mode === 'agent' ? 'manual' : (input.mode || 'manual');
-  if (!MODES.includes(mode)) throw new Error(`Chế độ không hợp lệ: ${mode} (auto|api|claude|manual|agent)`);
+  let mode = normMode(input.mode || 'manual');
+  if (!MODES.includes(mode)) throw new Error(`Chế độ không hợp lệ: ${mode} (auto|api|opencode|manual|agent)`);
   const runAt = parseRunAt(input.runAt);
   const audio = normalizeAudioPrefs(input.audio); // {music, voice, sfx} — xem engine/audio/prefs.mjs
   const guidanceLang = normGuidanceLang(input.guidanceLang); // bản guidance AI đọc: auto (theo ngôn ngữ nội dung) | vi | en
@@ -152,10 +154,12 @@ export function createJob(input) {
   const job = {
     id, templateId, templateTitle: tpl.name, templateSource: t.source, ...(t.packId ? { packId: t.packId } : {}), restricted: isRestrictedSource(t.source),
     content, durationS, aspect, width, height, mode, hasRef, audio, model, guidanceLang,
+    ...(input.story && typeof input.story === 'object' && JSON.stringify(input.story).length <= 100_000 ? { story: input.story } : {}),
     status: runAt && new Date(runAt) > new Date() ? 'scheduled' : 'queued',
     runAt, source: input.source || 'api', createdAt: new Date().toISOString(),
   };
   fs.writeFileSync(path.join(dir, 'PROMPT.md'), buildPrompt(job));
+  if (job.story) fs.writeFileSync(path.join(dir, 'story.json'), JSON.stringify(job.story, null, 2));
   writeJob(job);
   const gl = pickGuidance(job);
   logTo(job)(`tạo job: mẫu ${templateId} "${tpl.name}", ${durationS}s, khung ${aspect} (${width}×${height}), chế độ ${mode}, model ${model.alias} (${model.why})${runAt ? ', hẹn ' + runAt : ''} (từ ${job.source}); chữ trên màn ${gl?.screen}, guidance bản ${gl?.lang}${guidanceLang !== 'auto' ? ` (người dùng chọn ${guidanceLang}${gl?.lang !== guidanceLang ? ', mẫu chưa có bản này' : ''})` : ''}`);
@@ -200,8 +204,8 @@ export function validateBatch(input) {
   if (content.length > 4000) throw new Error('Nội dung quá dài (tối đa 4000 ký tự)');
   parseDuration(input.durationS);
   normRatio(input.aspect ?? input.ratio);
-  const mode = input.mode === 'agent' ? 'manual' : (input.mode || 'manual');
-  if (!MODES.includes(mode)) throw new Error(`Chế độ không hợp lệ: ${mode} (auto|api|claude|manual|agent)`);
+  const mode = normMode(input.mode || 'manual');
+  if (!MODES.includes(mode)) throw new Error(`Chế độ không hợp lệ: ${mode} (auto|api|opencode|manual|agent)`);
   parseRunAt(input.runAt);
   normGuidanceLang(input.guidanceLang);
   normalizeAudioPrefs(input.audio && typeof input.audio === 'object' ? { ...input.audio } : input.audio);
@@ -223,17 +227,18 @@ export function jobRestricted(job) {
   return isRestrictedSource(job?.templateSource || 'builtin');
 }
 
-/** auto → api (khoá Anthropic, hoặc nhà cung cấp khác đã cấu hình đủ, xem llm.mjs) → claude (có lệnh claude) → manual. */
+/** auto → api (khoá Anthropic, hoặc nhà cung cấp khác đã cấu hình đủ, xem llm.mjs) → opencode (có lệnh opencode) → manual. */
 export function resolveMode(mode) {
+  mode = normMode(mode);
   if (mode !== 'auto') return mode;
-  // khoá đã biết là sai (401/403 gần đây) mà máy có Claude Code → đi thẳng Claude Code, khỏi gọi API ăn 401 trước
-  if (llmReady() && !(llmKnownRejected() && findClaude())) return 'api';
-  if (findClaude()) return 'claude';
+  // khoá đã biết là sai (401/403 gần đây) mà máy có OpenCode → đi thẳng OpenCode, khỏi gọi API ăn 401 trước
+  if (llmReady() && !(llmKnownRejected() && findOpencode())) return 'api';
+  if (findOpencode()) return 'opencode';
   return 'manual';
 }
 
-/** Thời gian tối đa cho Claude Code viết cảnh: 25 phút, video dài thêm 5 phút mỗi phút video (trần 90 phút). */
-function claudeTimeoutMs(durationS = 8) {
+/** Thời gian tối đa cho OpenCode viết cảnh: 25 phút, video dài thêm 5 phút mỗi phút video (trần 90 phút). */
+function opencodeTimeoutMs(durationS = 8) {
   return Math.min(90, 25 + Math.ceil(Math.max(0, durationS - 60) / 60) * 5) * 60 * 1000;
 }
 
@@ -278,17 +283,18 @@ export async function runJob(id, { force = false } = {}) {
     job = setStatus(job, 'generating', { engine, restricted });
     const log = logTo(job);
     const prompt = fs.readFileSync(path.join(jobDir(id), 'PROMPT.md'), 'utf8');
-    const viaClaude = () => runClaude(jobDir(id), prompt, log, { timeoutMs: claudeTimeoutMs(job.durationS), model: job.model?.alias || job.model?.id, restricted }); // Claude Code nhận alias (opus/sonnet/haiku = bản mới nhất)
-    let r = engine === 'api' ? await runApi(job, jobDir(id), prompt, log, (usage) => update(id, { usage })) : await viaClaude();
+    const viaOpencode = () => runOpencode(jobDir(id), prompt, log, { timeoutMs: opencodeTimeoutMs(job.durationS), model: process.env.OPENCODE_MODEL || undefined, restricted });
+    let r = engine === 'api' ? await runApi(job, jobDir(id), prompt, log, (usage) => update(id, { usage })) : await viaOpencode();
     if (!r.ok && r.authError) {
-      // Khoá sai/thu hồi (401/403): chế độ Tự động + máy có Claude Code → dựng bằng Claude Code (giống rewrite.mjs)
-      const claudeOk = !!findClaude();
-      if (job.mode === 'auto' && claudeOk) {
-        log(`api lỗi ${r.status} (khoá ${r.provider || 'Anthropic'} không hợp lệ) → chuyển sang Claude Code`);
-        job = setStatus(readJob(id), 'generating', { engine: 'claude', fallbackFrom: `api lỗi ${r.status}` });
-        r = await viaClaude();
-      } else r = { ...r, error: authMessage(r.status, { claudeAvailable: claudeOk, provider: r.provider || 'Anthropic' }) };
+      // Khoá sai/thu hồi (401/403): chế độ Tự động + máy có OpenCode → dựng bằng OpenCode (giống rewrite.mjs)
+      const opencodeOk = !!findOpencode();
+      if (job.mode === 'auto' && opencodeOk) {
+        log(`api lỗi ${r.status} (khoá ${r.provider || 'Anthropic'} không hợp lệ) → chuyển sang OpenCode`);
+        job = setStatus(readJob(id), 'generating', { engine: 'opencode', fallbackFrom: `api lỗi ${r.status}` });
+        r = await viaOpencode();
+      } else r = { ...r, error: authMessage(r.status, { opencodeAvailable: opencodeOk, provider: r.provider || 'Anthropic' }) };
     }
+    if (r.ok && engine === 'opencode' && !fs.existsSync(path.join(jobDir(id), 'scene', 'index.html'))) r = { ok: false, error: 'opencode chạy xong nhưng không có scene/index.html' };
     if (!r.ok) return setStatus(job, 'error', { error: r.error });
     return await renderJob(id, { claimed: true });
   } finally {

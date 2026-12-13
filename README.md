@@ -82,14 +82,14 @@ npm start        # opens http://127.0.0.1:4400
 
 `npm start` checks GitHub for a newer version first and offers to update (`git pull` + `npm install` when dependencies changed). The UI also shows a banner when an update is available. Skip with `LUMREELS_SKIP_UPDATE=1`, auto-accept with `LUMREELS_AUTO_UPDATE=1`.
 
-Pick a style, type your content, choose length, music and voice, then hit **Create video**. The web UI is in Vietnamese for now; the API, CLI and MCP tools work with content in any language.
+Pick a style, type your content, choose length, music and voice, then hit **Create video**. The web UI is English by default (switch VI/EN in the header); the API, CLI and MCP tools work with content in any language.
 
 <p align="center"><img src="docs/img/ui-luoi-mau.png" alt="LumReels UI: style grid on the left; content, length and audio on the right" width="88%"></p>
 
 **Which AI writes the scenes?** LumReels picks the first one available:
 
-1. `api`: an Anthropic key (see below).
-2. `claude`: [Claude Code](https://claude.com/claude-code) installed and signed in (`claude auth login`).
+1. `api`: an AI provider configured under System check (FreeLLMAPI by default, running on this computer).
+2. `opencode`: [OpenCode](https://opencode.ai) installed and signed in to a model provider.
 3. `agent`: neither, so the job waits for an outside agent to submit the scene over MCP/REST, then renders it.
 
 If the Anthropic key is wrong or revoked (401/403) and Claude Code is available, an *Auto* job switches to Claude Code; otherwise the job fails with a plain message on how to fix it.

@@ -41,7 +41,7 @@
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 32).replace(/-+$/, '');
 
   // ---------- trạng thái ----------
-  let info = { drafts: [], limits: { maxBytes: 200 * 1024 * 1024, minS: 4, maxS: 180, segS: 8, ext: ['.mp4', '.mov', '.webm', '.m4v'], consent: '' }, engine: 'claude' };
+  let info = { drafts: [], limits: { maxBytes: 200 * 1024 * 1024, minS: 4, maxS: 180, segS: 8, ext: ['.mp4', '.mov', '.webm', '.m4v'], consent: '' }, engine: 'opencode' };
   let view = 'list'; // list | form | draft
   let cur = null; // nháp đang xem (draftView từ server)
   let pollTimer = null;

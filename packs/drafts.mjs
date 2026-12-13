@@ -4,8 +4,7 @@
 // (vào gói local.mine, "Của tôi") hoặc Bỏ.
 //   Nơi lưu: ~/.lumreels/drafts/<draftId>/ (đổi bằng LUMREELS_HOME). Video tham khảo, khung hình KHÔNG BAO GIỜ vào gói,
 //   tự xoá khi Lưu/Bỏ (giữ draft.json + study.json + guidance).
-//   AI viết guidance: Claude Code chỉ có tool Read + Write, quyền Read(./**) + Edit(./**) (không Bash), cwd = thư mục work/ của nháp;
-//   hoặc Anthropic API (không tool) nếu chế độ là api.
+//   AI viết guidance: OpenCode trong thư mục work/ của nháp; hoặc API nhà cung cấp đang chọn (không tool) nếu chế độ là api.
 // Trạng thái: uploaded → measuring → writing → testing → comparing → revising → ready | error; sau ready: saved | discarded.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { lintGuidance, lintWebp, parseFrontmatter, CATEGORIES } from './lint.mjs';
 import { home, draftsDir, DRAFT_ID_RE, packDir, validSlug, readPackManifest, itemFile } from './registry.mjs';
 import { ENGINE_VERSION } from './pack.mjs';
-import { spawnClaude, claudeEnv, findClaude } from '../generator/claude.mjs';
+import { findOpencode, runOpencode } from '../generator/opencode.mjs';
 import { createLLM, llmReady, errText, textOf, activeProviderId, providerConfig } from '../generator/llm.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -180,56 +179,20 @@ function resultOf(streamFile) {
     return lines.length ? JSON.parse(lines.at(-1)) : null;
   } catch { return null; }
 }
-/** Claude Code chỉ Read/Write trong cwd (không Bash, không mạng). → {ok, costUSD, outTokens, error} */
-function claudeWriter(cwd, prompt, { model, log, timeoutMs = 12 * 60 * 1000, tag }) {
+/** OpenCode chạy trong cwd. → {ok, costUSD, outTokens, error} */
+function opencodeWriter(cwd, prompt, { model, log, timeoutMs = 12 * 60 * 1000 }) {
   return new Promise((resolve) => {
-    if (!findClaude()) return resolve({ ok: false, error: 'Không tìm thấy lệnh claude (cài Claude Code hoặc đặt CLAUDE_BIN)' });
-    const args = [
-      ...(model ? ['--model', model] : []), '-p', '--output-format', 'stream-json', '--verbose',
-      '--permission-mode', 'default', '--tools', 'Read,Write',
-      // luật Edit(...) của Claude Code phủ mọi tool sửa file (cả Write); tool Edit không nạp (--tools Read,Write)
-      '--allowedTools', 'Read(./**)', 'Edit(./**)',
-      '--disallowedTools', 'Bash', 'Edit', 'WebFetch', 'WebSearch', 'Agent', 'NotebookEdit',
-      '--setting-sources', 'project', '--strict-mcp-config', '--no-session-persistence', '--max-turns', '30',
-    ];
-    const streamFile = path.join(path.dirname(cwd), `${tag}.stream.jsonl`); // ngoài work/: AI không đọc lại được
-    const raw = fs.createWriteStream(streamFile);
-    let p;
-    try { p = spawnClaude(args, { cwd, windowsHide: true, env: claudeEnv() }); } catch (e) { return resolve({ ok: false, error: e.message }); }
-    let buf = ''; let errText = '';
-    const timer = setTimeout(() => { log('claude: quá thời gian, dừng'); p.kill(); }, timeoutMs);
-    p.stdout.on('data', (d) => {
-      raw.write(d); buf += d.toString();
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i); buf = buf.slice(i + 1);
-        try {
-          const ev = JSON.parse(line);
-          if (ev.type === 'assistant') for (const c of ev.message?.content || []) if (c.type === 'tool_use') log(`claude → ${c.name} ${String(c.input?.file_path || '').split(/[\\/]/).pop()}`);
-        } catch { /* không phải JSON */ }
-      }
-    });
-    p.stderr.on('data', (d) => { errText += d; });
-    p.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, error: 'spawn claude lỗi: ' + e.message }); });
-    p.on('close', (code) => {
-      clearTimeout(timer);
-      raw.end(() => {
-        const r = resultOf(streamFile);
-        for (const d of r?.permission_denials || []) log(`claude: bị từ chối ${d.tool_name} ${JSON.stringify(d.tool_input || {}).slice(0, 160)}`);
-        const costUSD = Number(r?.total_cost_usd) || 0;
-        const outTokens = Number(r?.usage?.output_tokens) || 0;
-        if (code !== 0 || r?.is_error) return resolve({ ok: false, costUSD, outTokens, error: `claude thoát mã ${code}: ${String(r?.result || errText).trim().slice(-400)}` });
-        resolve({ ok: true, costUSD, outTokens });
-      });
-    });
-    p.stdin.end(prompt);
+    if (!findOpencode()) return resolve({ ok: false, error: 'Không tìm thấy lệnh opencode (cài OpenCode hoặc đặt OPENCODE_BIN)' });
+    runOpencode(cwd, prompt, log, { timeoutMs, model })
+      .then((r) => resolve({ ok: r.ok, costUSD: 0, outTokens: 0, ...(r.ok ? {} : { error: r.error }) }))
+      .catch((e) => resolve({ ok: false, error: e.message }));
   });
 }
 /** Chế độ API: ảnh là khối ảnh, không tool; AI trả các file trong khối ```file:<tên> … ```. */
 async function apiWriter(cwd, prompt, { images, files, model, log }) {
   const llm = createLLM({ maxRetries: 2 });
   const img = (f) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: fs.readFileSync(path.join(cwd, f)).toString('base64') } });
-  const id = model || 'claude-sonnet-5-5';
+  const id = model || providerConfig().models.gen;
   const text = `${prompt}\n\n---\n# Chế độ API (thay cho việc đọc/ghi file)\nCác file mày cần đọc nằm ngay dưới, ảnh đính kèm theo thứ tự: ${images.join(', ')}.\n${files.map((f) => `\n## File ${f}\n${fs.readFileSync(path.join(cwd, f), 'utf8')}`).join('\n')}\n\nTrả lời CHỈ gồm các khối, mỗi file 1 khối, dạng:\n~~~file:<tên file>\n…nội dung…\n~~~`;
   const msg = await llm.message({ model: id, maxTokens: 16000, content: [...images.map(img), { type: 'text', text }], stream: true }).catch((e) => { throw new Error(errText(e)); });
   const out = textOf(msg);
@@ -240,11 +203,12 @@ async function apiWriter(cwd, prompt, { images, files, model, log }) {
   log(`api ${llm.official ? '' : llm.label + ' · '}${id}: in ${msg.usage.input_tokens} out ${msg.usage.output_tokens} ${c === null ? 'chi phí không rõ' : `≈ $${c.toFixed(4)}`}`);
   return { ok: true, costUSD: c ?? 0, ...(c === null ? { costUnknown: true } : {}), outTokens: msg.usage.output_tokens };
 }
-/** Chế độ AI cho nháp: giống job (auto → api nếu có khoá / nhà cung cấp đã cấu hình → claude). */
+/** Chế độ AI cho nháp: giống job (auto → api nếu có khoá / nhà cung cấp đã cấu hình → opencode). */
 export function learnEngine(mode = process.env.LUMREELS_LEARN_MODE || 'auto') {
-  if (mode === 'api' || mode === 'claude') return mode;
+  if (mode === 'api') return mode;
+  if (mode === 'claude' || mode === 'opencode') return 'opencode';
   if (llmReady()) return 'api';
-  if (findClaude()) return 'claude';
+  if (findOpencode()) return 'opencode';
   return null;
 }
 /** LUMREELS_LEARN_MODEL: tên model Claude (claude-…, opus/sonnet/haiku) không gửi sang nhà cung cấp khác Anthropic. */
@@ -256,13 +220,13 @@ function learnModelOverride(engine) {
 }
 async function callWriter(id, tag, prompt, { images, files, log }) {
   const engine = learnEngine();
-  if (!engine) throw new Error('Chưa có AI để viết guidance (cài Claude Code hoặc đặt ANTHROPIC_API_KEY)');
-  // nhà cung cấp khác Anthropic: dùng model "soát" (thường là model mạnh hơn) trong cài đặt
-  const model = learnModelOverride(engine) || (engine === 'api' ? (activeProviderId() === 'anthropic' ? 'claude-sonnet-5-5' : providerConfig().models.review) : 'sonnet');
-  log(`AI ${tag}: ${engine} · ${model}`);
+  if (!engine) throw new Error('Chưa có AI để viết guidance (cài OpenCode hoặc cấu hình nhà cung cấp API)');
+  // model "soát" (thường là model mạnh hơn) trong cài đặt nhà cung cấp
+  const model = learnModelOverride(engine) || (engine === 'api' ? providerConfig().models.review : undefined);
+  log(`AI ${tag}: ${engine}${model ? ' · ' + model : ''}`);
   const r = engine === 'api'
     ? await apiWriter(workDir(id), prompt, { images, files, model, log }).catch((e) => ({ ok: false, error: e.message, costUSD: 0 }))
-    : await claudeWriter(workDir(id), prompt, { model, log, tag });
+    : await opencodeWriter(workDir(id), prompt, { model, log });
   return { ...r, engine, model };
 }
 
@@ -416,11 +380,11 @@ function totals(d) {
   // costUnknown: có bước dùng nhà cung cấp chưa nhập giá → tổng chỉ là phần biết giá, UI ghi "không rõ"
   return { ms: s.reduce((a, x) => a + (x.ms || 0), 0), costUSD: +s.reduce((a, x) => a + (x.costUSD || 0), 0).toFixed(4), ...(s.some((x) => x.costUnknown) ? { costUnknown: true } : {}) };
 }
-/** Chi phí thật của job dựng thử: Claude Code → total_cost_usd trong claude.stream.jsonl; API → job.usage.costUSD. */
+/** Chi phí thật của job dựng thử: API → job.usage.costUSD (OpenCode không báo giá → "không rõ"). */
 function jobCost(jobDirPath, job) {
   if (job?.usage?.costUSD) return { costUSD: job.usage.costUSD, outTokens: job.usage.outputTokens };
   if (job?.usage && job.usage.costUSD === null) return { costUSD: 0, costUnknown: true, outTokens: job.usage.outputTokens };
-  const r = resultOf(path.join(jobDirPath, 'claude.stream.jsonl'));
+  const r = resultOf(path.join(jobDirPath, 'opencode.stream.jsonl'));
   return { costUSD: Number(r?.total_cost_usd) || 0, outTokens: Number(r?.usage?.output_tokens) || 0 };
 }
 
@@ -576,7 +540,7 @@ async function testAndCompare(id, { log, runTest }) {
   const jc = jobCost(jd(job.id), j);
   if (!j || j.status !== 'done') {
     done({ ...jc, note: 'lỗi' });
-    throw new Error(`dựng thử lỗi: ${j?.error || j?.status || 'không rõ'}${j?.status === 'waiting_agent' ? ' (máy chưa có Claude Code / API để dựng cảnh)' : ''}`);
+    throw new Error(`dựng thử lỗi: ${j?.error || j?.status || 'không rõ'}${j?.status === 'waiting_agent' ? ' (máy chưa có OpenCode / API để dựng cảnh)' : ''}`);
   }
   done({ ...jc, note: `job ${job.id}` });
   done = step(id, 'comparing');

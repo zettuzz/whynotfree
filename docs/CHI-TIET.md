@@ -139,7 +139,7 @@ node engine/fontcheck.mjs <sceneDir> [--readonly]                  # FONT_FALLBA
 ```
 engine/      AUTHORING.md (contract viết cảnh), preview.mjs, render.mjs, fontcheck.mjs, lib.mjs, setup.mjs
              runtime/scene.js (VideoScene + cầu nối seek HyperFrames + __fontReport), vendor/ & fonts/ (sinh)
-generator/   jobs.mjs (lõi dùng chung), rewrite.mjs (viết lại kịch bản), prompt.mjs, api.mjs, claude.mjs, config.mjs
+generator/   jobs.mjs (lõi dùng chung), rewrite.mjs (viết lại kịch bản), prompt.mjs, api.mjs, opencode.mjs, config.mjs
 mcp/         server.mjs (MCP stdio)
 server/      server.mjs, public/ (UI 1 trang, không framework)
 scripts/     sync-catalog.mjs, make-thumbs.mjs, mcp-smoke.mjs, font-audit.mjs, scan-guidance-fonts.mjs, docs-shots.mjs

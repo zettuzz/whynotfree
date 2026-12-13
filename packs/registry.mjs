@@ -162,10 +162,11 @@ export function readGuidanceLang(ref, lang = 'vi') {
   }
   return { md: fs.readFileSync(t.file, 'utf8'), lang: 'vi' };
 }
-/** Gốc + gói: [{ref, id, name, blurb, category, genre, technique, difficulty, narration, source, packId?, restricted, hasGuidance, hasEn?}] (hasEn: có bản Anh guidance-en) */
+/** Gốc + gói: [{ref, id, name, nameEn?, blurb, blurbEn?, category, genre, genreEn?, technique, difficulty, narration, source, packId?, restricted, hasGuidance, hasEn?}] (hasEn: có bản Anh guidance-en) */
 export function listTemplates() {
   const out = loadCatalog().map((t) => ({
-    ref: t.id, id: t.id, name: t.name, blurb: t.blurb || '', category: t.category, genre: t.genre, technique: t.technique, difficulty: t.difficulty,
+    ref: t.id, id: t.id, name: t.name, ...(t.nameEn ? { nameEn: t.nameEn } : {}), blurb: t.blurb || '', ...(t.blurbEn ? { blurbEn: t.blurbEn } : {}),
+    category: t.category, genre: t.genre, ...(t.genreEn ? { genreEn: t.genreEn } : {}), technique: t.technique, difficulty: t.difficulty,
     narration: t.narration, source: 'builtin', restricted: isRestrictedSource('builtin'), hasGuidance: fs.existsSync(path.join(GUIDANCE_DIR, `${t.id}.md`)),
     hasEn: fs.existsSync(path.join(GUIDANCE_EN_DIR, `${t.id}.md`)),
   }));

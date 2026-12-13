@@ -175,7 +175,7 @@ export function buildPrompt(job) {
     ? 'Thời lượng 8 giây: bám đúng bảng §6 Dòng thời gian của guidance.'
     : `Thời lượng ${D} giây (guidance viết cho 8 giây): nếu ${D} < 8 thì co các mốc §6 theo tỉ lệ ${D}/8; nếu ${D} > 8 thì làm theo §10 "Khi nội dung dài hơn 8 giây".`;
   const scenes = Math.max(2, Math.round(D / 8));
-  const longNote = D > 12 ? `
+  let longNote = D > 12 ? `
 
 ## Video dài ${D} giây (${fmt(D)}): nhiều cảnh nối nhau
 Guidance viết cho 1 màn 8 giây. Với ${D} giây, làm theo §10 "Khi nội dung dài hơn 8 giây" của guidance:
@@ -189,6 +189,16 @@ Guidance viết cho 1 màn 8 giây. Với ${D} giây, làm theo §10 "Khi nội 
 ${wrapUntrusted(guidance, crypto.randomBytes(8).toString('hex'), `GUIDANCE mẫu ${job.templateId}`)}
 `
     : '';
+  const story = job.story && Array.isArray(job.story.scenes) && job.story.scenes.length ? job.story : null;
+  const storyBlock = story ? `
+## Kịch bản câu chuyện đã chốt (KỊCH BẢN THẮNG: chia cảnh đúng các mốc này, bỏ qua ước lượng "mỗi cảnh ~8 giây" ở mục Video dài)
+${story.title ? `Chủ đề: ${story.title}\n` : ''}${story.logline ? `Tóm tắt: ${story.logline}\n` : ''}${story.characters?.length ? `Nhân vật (giữ nguyên ngoại hình qua mọi cảnh): ${story.characters.join('; ')}\n` : ''}${story.scenes.map((s) => `- Cảnh ${s.index} (${s.from}–${s.to}s, ${s.beat}): trên màn ${JSON.stringify(s.onScreen)}; lời đọc ${JSON.stringify(s.narration)}; hình: ${s.visual}${s.shot ? `; cỡ cảnh: ${s.shot}` : ''}`).join('\n')}
+- \`brief.json\`: trường \`scenes\` dùng ĐÚNG from/to của từng cảnh trên (không tự chia lại, không đổi mốc).
+- \`scene/audio.json\`: voice.lines đặt \`t = from + 0.15\` cho đúng câu narration của cảnh đó (cảnh không có lời thì bỏ), cùng 1 \`speaker\` hợp ngôn ngữ lời đọc.
+` : '';
+  // có kịch bản thì mốc cảnh do kịch bản quyết, không theo ước lượng 8 giây mỗi cảnh
+  if (story) longNote = longNote.replace(/^- Chia nội dung thành khoảng \d+ cảnh nối nhau, mỗi cảnh 6–10 giây \(không cảnh nào < 5s hay > 12s\)\./m,
+    '- Chia cảnh ĐÚNG như mục "Kịch bản câu chuyện đã chốt" ở trên: dùng đúng from/to của từng cảnh, KHÔNG tự chia lại.');
   return `# Việc: dựng 1 cảnh video từ mẫu ${job.templateId} "${job.templateTitle}"
 
 Mày là AI dựng cảnh. Thư mục làm việc hiện tại là thư mục job \`${job.id}\`.
@@ -198,7 +208,7 @@ Mày là AI dựng cảnh. Thư mục làm việc hiện tại là thư mục jo
 """
 ${job.content}
 """
-${screenLangRule(lang, picked.lang)}
+${storyBlock}${screenLangRule(lang, picked.lang)}
 ## Các bước (làm đúng thứ tự)
 1. Đọc kỹ GUIDANCE (dưới) và AUTHORING (dưới).
 2. Rút "ô nội dung" theo §3 của guidance từ nội dung người dùng. ${lang === 'en' ? 'Viết TIẾNG ANH (xem mục "Ngôn ngữ chữ trên màn").' : 'Viết tiếng Việt đủ dấu.'} Ô nào cần số thì TÍNH THẬT (ghi công thức + giả định). Ghi \`brief.json\`:

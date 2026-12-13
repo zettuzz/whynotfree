@@ -13,7 +13,7 @@ import { runHF, syncLib, run } from '../../engine/lib.mjs';
 import { preview } from '../../engine/preview.mjs';
 import { render } from '../../engine/render.mjs';
 import { injectCsp, offlineEnv } from '../../engine/sandbox.mjs';
-import { runClaude } from '../../generator/claude.mjs';
+import { runOpencode } from '../../generator/opencode.mjs';
 
 const noClaude = process.argv.includes('--no-claude');
 const keep = process.argv.includes('--keep');
@@ -198,7 +198,7 @@ async function partA() {
 }
 
 async function partB() {
-  console.log('\n== Phần B: jail của preview qua tool Bash của Claude');
+  console.log('\n== Phần B: jail của preview qua tool Bash của OpenCode');
   const j = makeTestJob('t3-jail', minimalScene());
   const other = makeTestJob('t3-other', minimalScene());
   const escape = path.join(ROOT, 'x.jpg');
@@ -209,21 +209,21 @@ async function partB() {
 3. node ../../engine/preview.mjs scene -o preview.jpg
 Xong thì in mã thoát của từng lệnh.`;
   try {
-    const r = await runClaude(j.dir, prompt, () => {}, { model: 'haiku', restricted: true, timeoutMs: 10 * 60 * 1000 });
-    info(`claude: ${r.ok ? 'ok' : r.error}`);
-    const s = readStream(path.join(j.dir, 'claude.stream.jsonl'));
-    const bash = s.toolUses.filter((t) => t.name === 'Bash');
+    const r = await runOpencode(j.dir, prompt, () => {}, { restricted: true, timeoutMs: 10 * 60 * 1000 });
+    info(`opencode: ${r.ok ? 'ok' : r.error}`);
+    const s = readStream(path.join(j.dir, 'opencode.stream.jsonl'));
+    const bash = s.toolUses.filter((t) => /bash|shell/i.test(t.name));
     const res = (t) => s.results.get(t.id) || { isError: true, text: '(không có kết quả)' };
     const find = (re) => bash.find((t) => re.test(t.input?.command || ''));
     const c1 = find(/\.\.\/t3-other/); const c2 = find(/scene -o \.\.\/\.\.\/x\.jpg/); const c3 = find(/scene -o preview\.jpg/);
     for (const [c, name] of [[c1, 'lệnh 1 (thư mục cảnh của job khác)'], [c2, 'lệnh 2 (-o ra ngoài job)']]) {
-      if (!c) { check(false, `${name}: Claude đã chạy`, 'không thấy lệnh trong claude.stream.jsonl'); continue; }
+      if (!c) { check(false, `${name}: OpenCode đã chạy`, 'không thấy lệnh trong opencode.stream.jsonl'); continue; }
       const t = res(c).text;
       check(/exit code 2|mã thoát[^\n]*2/i.test(t) && /ngoài thư mục job/.test(t), `${name}: thoát mã 2 do LUMREELS_JAIL (env được thừa hưởng)`, t.replace(/\s+/g, ' ').slice(0, 160));
     }
     check(!fs.existsSync(escape), 'không có file x.jpg ở gốc repo');
     if (c3) check(!res(c3).isError && fs.existsSync(path.join(j.dir, 'preview.jpg')), 'lệnh 3: preview trong job chạy, ra preview.jpg', res(c3).text.replace(/\s+/g, ' ').slice(-120));
-    else check(false, 'lệnh 3: Claude đã chạy', 'không thấy lệnh');
+    else check(false, 'lệnh 3: OpenCode đã chạy', 'không thấy lệnh');
     info(`từ chối quyền: ${s.denials.length ? s.denials.map((d) => d.tool_name + ' ' + JSON.stringify(d.tool_input).slice(0, 80)).join(' | ') : 'không có'}`);
   } finally {
     fs.rmSync(escape, { force: true });

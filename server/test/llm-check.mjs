@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Kiểm nhà cung cấp AI bên thứ 3 (generator/llm.mjs) bằng máy chủ GIẢ chạy trên máy, không gọi mạng thật, không đụng .env:
-//   A. Anthropic mặc định (ANTHROPIC_BASE_URL → máy giả /v1/messages): viết lại kịch bản như cũ, giá theo bảng Anthropic
-//   B. OpenAI-compatible (máy giả /v1/chat/completions): dựng cảnh (sinh + preview + 1 vòng soát có ảnh) + viết lại kịch bản
+//   A. FreeLLMAPI mặc định (OpenAI-compatible, router chạy trên máy): Base URL mặc định, preset keyRequired đòi khoá dù host local,
+//      viết lại kịch bản qua POST /v1/chat/completions, thử kết nối
+//   B. OpenAI-compatible tuỳ chỉnh (máy giả /v1/chat/completions): dựng cảnh (sinh + preview + 1 vòng soát có ảnh) + viết lại kịch bản
 //   C. Anthropic-compatible (máy giả /anthropic/v1/messages, có stream SSE): dựng cảnh + viết lại kịch bản
 //   D. Thử kết nối: 401 / 404 đường dẫn / model sai / hết giờ / không kết nối; URL chỉ http(s), http chỉ localhost
 //   E. Khoá: mỗi nhà 1 khoá, đổi host thì bỏ khoá cũ, không response/log/lỗi nào chứa khoá, LLM_API_KEY không lọt sang tiến trình con
-//   F. Server: POST/DELETE /api/doctor/llm*, chặn Origin lạ, GET /api/doctor có mục llm, không lộ khoá
+//   F. Server: POST/DELETE /api/doctor/llm*, chặn Origin lạ, GET /api/doctor có mục llm + mục AI dùng OpenCode, không lộ khoá
 //   node server/test/llm-check.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = 4474;
 const K = {
-  ant: 'sk-ant-api03-LLMCHECKofficial0000000000000000000000-aaA1',
+  fl: 'sk-fl-LLMCHECKfreeLlmApi00000000000000000000-eeE5',
   oai: 'sk-or-v1-LLMCHECKopenaiCompat1111111111111111111-bbB2',
   cmp: 'sk-cmp-LLMCHECKanthropicCompat22222222222222222-ccC3',
   env: 'sk-env-LLMCHECKfromEnv3333333333333333333333333-ddD4',
@@ -48,11 +49,12 @@ const replyFor = (text) => (/Việc của mày bây giờ: DUYỆT/.test(text) ?
 const seen = []; // { kind, path, model, hasImage, contentType, maxTokens, auth }
 const readJSON = (req) => new Promise((resolve) => { let s = ''; req.on('data', (c) => { s += c; }); req.on('end', () => { try { resolve(JSON.parse(s)); } catch { resolve(null); } }); });
 const jsonRes = (res, status, obj) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
-const OAI_MODELS = new Set(['mock-gen', 'mock-review', 'mock-rewrite', 'slow-model', 'cap-model', 'mct-model', 'cap-hard', 'flaky429']);
+const OAI_MODELS = new Set(['auto', 'free-router', 'mock-gen', 'mock-review', 'mock-rewrite', 'slow-model', 'cap-model', 'mct-model', 'cap-hard', 'flaky429']);
+const OAI_KEYS = new Set([K.fl, K.oai]); // khoá hợp lệ: FreeLLMAPI và Tuỳ chỉnh (mỗi nhà 1 khoá riêng)
 let flaky = 0; // lượt gọi flaky429
 const evilSeen = []; // host đích của chuyển hướng: không được nhận khoá
-const ANT_MODELS = new Set(['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'cmp-gen', 'cmp-review']);
-const textOfAnt = (content) => (typeof content === 'string' ? content : (content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
+const CMP_MODELS = new Set(['cmp-gen', 'cmp-review']);
+const textOfBlocks = (content) => (typeof content === 'string' ? content : (content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
 
 const mock = http.createServer(async (req, res) => {
   const body = req.method === 'POST' ? await readJSON(req) : null;
@@ -62,13 +64,14 @@ const mock = http.createServer(async (req, res) => {
     res.writeHead(307, { location: `${EVIL}${url.slice('/redir'.length)}` });
     return res.end();
   }
-  // --- OpenAI-compatible ---
+  // --- OpenAI-compatible (FreeLLMAPI, tuỳ chỉnh, ...) ---
   if (url.startsWith('/v1/chat/completions') || url.startsWith('/wrong/chat/completions')) {
     if (url.startsWith('/wrong')) return jsonRes(res, 404, { error: { message: 'Not Found' } });
     const auth = req.headers.authorization || '';
+    const bearerKey = (auth.match(/^Bearer (.*)$/) || [])[1] || '';
     const msg = body?.messages?.[0]?.content;
-    seen.push({ kind: 'oai', path: url, model: body?.model, hasImage: Array.isArray(msg) && msg.some((p) => p.type === 'image_url' && /^data:image\/jpeg;base64,/.test(p.image_url?.url || '')), contentType: Array.isArray(msg) ? 'array' : typeof msg, maxTokens: body?.max_tokens, maxCompletion: body?.max_completion_tokens, auth: auth === `Bearer ${K.oai}`, hasAuth: !!auth });
-    if (auth !== `Bearer ${K.oai}`) return jsonRes(res, 401, { error: { message: 'Incorrect API key provided: ' + auth.slice(7, 20) + '…', type: 'invalid_request_error' } });
+    seen.push({ kind: 'oai', path: url, model: body?.model, hasImage: Array.isArray(msg) && msg.some((p) => p.type === 'image_url' && /^data:image\/jpeg;base64,/.test(p.image_url?.url || '')), contentType: Array.isArray(msg) ? 'array' : typeof msg, maxTokens: body?.max_tokens, maxCompletion: body?.max_completion_tokens, auth: OAI_KEYS.has(bearerKey), hasAuth: !!auth });
+    if (!OAI_KEYS.has(bearerKey)) return jsonRes(res, 401, { error: { message: 'Incorrect API key provided: ' + auth.slice(7, 20) + '…', type: 'invalid_request_error' } });
     if (!OAI_MODELS.has(body?.model)) return jsonRes(res, 404, { error: { message: `The model \`${body?.model}\` does not exist` } });
     if (body.model === 'slow-model') await sleep(3000);
     // trần token ra 8192 (kiểu DeepSeek/vLLM)
@@ -80,17 +83,15 @@ const mock = http.createServer(async (req, res) => {
     const text = Array.isArray(msg) ? msg.filter((p) => p.type === 'text').map((p) => p.text).join('\n') : String(msg || '');
     return jsonRes(res, 200, { id: 'c1', object: 'chat.completion', model: body.model, choices: [{ index: 0, message: { role: 'assistant', content: replyFor(text) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1200, completion_tokens: 800, total_tokens: 2000 } });
   }
-  // --- Anthropic (chính thức qua ANTHROPIC_BASE_URL) + Anthropic-compatible (/anthropic/v1/messages) ---
-  if (url === '/v1/messages' || url === '/anthropic/v1/messages') {
-    const compat = url.startsWith('/anthropic');
-    const want = compat ? K.cmp : K.ant;
-    const xk = req.headers['x-api-key'] === want; const bearer = req.headers.authorization === `Bearer ${want}`;
+  // --- Anthropic-compatible (/anthropic/v1/messages) ---
+  if (url === '/anthropic/v1/messages') {
+    const xk = req.headers['x-api-key'] === K.cmp; const bearer = req.headers.authorization === `Bearer ${K.cmp}`;
     const hasImage = Array.isArray(body?.messages?.[0]?.content) && body.messages[0].content.some((b) => b.type === 'image');
-    seen.push({ kind: compat ? 'cmp' : 'ant', path: url, model: body?.model, hasImage, stream: !!body?.stream, auth: xk || bearer, xk, bearer, customHdr: 'x-secret-hdr' in req.headers, maxTokens: body?.max_tokens });
+    seen.push({ kind: 'cmp', path: url, model: body?.model, hasImage, stream: !!body?.stream, auth: xk || bearer, xk, bearer, customHdr: 'x-secret-hdr' in req.headers, maxTokens: body?.max_tokens });
     if (!xk && !bearer) return jsonRes(res, 401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
     if (body?.model === 'cmp-cap' && body.max_tokens > 4096) return jsonRes(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: `max_tokens: ${body.max_tokens} > 4096, which is the maximum allowed number of output tokens for cmp-cap` } });
-    if (!ANT_MODELS.has(body?.model) && body?.model !== 'cmp-cap') return jsonRes(res, 404, { type: 'error', error: { type: 'not_found_error', message: `model: ${body?.model}` } });
-    const text = replyFor(textOfAnt(body.messages[0].content));
+    if (!CMP_MODELS.has(body?.model) && body?.model !== 'cmp-cap') return jsonRes(res, 404, { type: 'error', error: { type: 'not_found_error', message: `model: ${body?.model}` } });
+    const text = replyFor(textOfBlocks(body.messages[0].content));
     const usage = { input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
     if (!body.stream) return jsonRes(res, 200, { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage });
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -121,11 +122,18 @@ const ENV_BEFORE = envStamp();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-llm-'));
 const lrHome = path.join(tmp, 'lumreels');
 process.env.LUMREELS_HOME = lrHome;
-process.env.ANTHROPIC_API_KEY = K.ant;
-process.env.ANTHROPIC_BASE_URL = MOCK;
 process.env.REVIEW_ROUNDS = '1';
-process.env.CLAUDE_BIN = path.join(tmp, 'khong-co-claude.exe'); // không có Claude Code: không rơi sang engine khác
-delete process.env.LLM_PROVIDER; delete process.env.LLM_API_KEY;
+// Cài đặt từ môi trường ngoài (máy chạy test) không được ảnh hưởng kết quả: xoá hết biến LLM_* / engine.
+for (const k of ['LLM_PROVIDER', 'LLM_API_KEY', 'LLM_BASE_URL', 'LLM_GEN_MODEL', 'LLM_REVIEW_MODEL', 'LLM_REWRITE_MODEL', 'LLM_KIND', 'LLM_MAX_TOKENS', 'LLM_PRICE_IN', 'LLM_PRICE_OUT', 'LLM_VISION', 'REWRITE_ENGINE', 'OPENCODE_MODEL', 'REWRITE_OPENCODE_MODEL']) delete process.env[k];
+// OpenCode giả (không chạy OpenCode thật trên máy): Windows = file .cmd gọi .js, nền khác = script sh.
+const fakeOpencode = path.join(tmp, process.platform === 'win32' ? 'fake-opencode.cmd' : 'fake-opencode');
+if (process.platform === 'win32') {
+  fs.writeFileSync(path.join(tmp, 'fake-opencode.js'), "console.log('9.9.9');\n");
+  fs.writeFileSync(fakeOpencode, '@echo off\r\nnode "%~dp0\\fake-opencode.js" %*\r\n');
+} else {
+  fs.writeFileSync(fakeOpencode, '#!/bin/sh\necho 9.9.9\n', { mode: 0o755 });
+}
+process.env.OPENCODE_BIN = fakeOpencode;
 
 const L = await import('../../generator/llm.mjs');
 const { runApi } = await import('../../generator/api.mjs');
@@ -137,20 +145,33 @@ const keep = (x) => { allOut.push(typeof x === 'string' ? x : JSON.stringify(x))
 async function build(label) {
   const dir = path.join(tmp, 'job-' + label); fs.mkdirSync(dir, { recursive: true });
   const logs = [];
-  const r = await runApi({ id: 'x-' + label, templateId: '009', model: { id: 'claude-haiku-5-5' } }, dir, 'Dựng cảnh thử: chữ "Xin chào".', (l) => logs.push(l));
+  const r = await runApi({ id: 'x-' + label, templateId: '009', model: { id: 'mock-gen' } }, dir, 'Dựng cảnh thử: chữ "Xin chào".', (l) => logs.push(l));
   keep(r); keep(logs.join('\n'));
   return { r, dir, logs };
 }
 const REWRITE_IN = { templateId: '009', content: 'Mỗi tháng để dành 2 triệu, lãi giả định 6%/năm. Kênh: LumReels.', durationS: 8, engine: 'api' };
 
-// ===== A. Anthropic mặc định =====
-ok(L.activeProviderId() === 'anthropic' && L.providerConfig().kind === 'anthropic', 'A: chưa cài gì → Anthropic mặc định');
-ok(resolveMode('auto') === 'api' && resolveRewriteEngine() === 'api', 'A: có ANTHROPIC_API_KEY → chế độ Tự động = api (như cũ)');
+// ===== A. FreeLLMAPI mặc định =====
+const def = L.providerConfig();
+ok(L.activeProviderId() === 'freellmapi' && def.kind === 'openai-compatible', 'A: chưa cài gì → FreeLLMAPI mặc định (OpenAI-compatible)');
+ok(def.baseURL === 'http://127.0.0.1:31415/v1' && def.local === true && def.origin === 'http://127.0.0.1:31415', 'A: Base URL mặc định http://127.0.0.1:31415/v1 (máy này)', def.baseURL);
+ok(def.models.gen === 'auto' && def.models.review === 'auto' && def.models.rewrite === 'auto' && def.maxTokens === 8192, 'A: model mặc định "auto", trần token 8192', JSON.stringify({ models: def.models, maxTokens: def.maxTokens }));
+ok(L.missingFor(def).join(',') === 'key', 'A: host local nhưng preset keyRequired → vẫn thiếu khoá', JSON.stringify(L.missingFor(def)));
+ok(L.missingFor({ ...def, key: 'k-12345678' }).length === 0 && L.llmReady() === false, 'A: có khoá mới đủ; chưa khoá thì API chưa sẵn sàng');
+ok(resolveMode('auto') === 'opencode' && resolveRewriteEngine() === 'opencode', 'A: chưa khoá, có OpenCode → Tự động = OpenCode');
+const sA = L.saveProvider({ provider: 'freellmapi', baseURL: `${MOCK}/v1`, models: { gen: 'auto' }, key: K.fl });
+keep(sA);
+ok(sA.keySaved && L.activeProviderId() === 'freellmapi' && L.providerConfig().keySource === 'app', 'A: lưu khoá FreeLLMAPI trong app (LUMREELS_HOME)');
+ok(resolveMode('auto') === 'api' && resolveRewriteEngine() === 'api', 'A: có khoá FreeLLMAPI → Tự động = api');
 seen.length = 0;
 const ra = keep(await rewriteScript(REWRITE_IN));
-ok(/Tiết kiệm 2 triệu/.test(ra.script) && ra.engine === 'api', 'A: viết lại kịch bản qua Anthropic', JSON.stringify(ra));
-ok(seen.length === 1 && seen[0].kind === 'ant' && seen[0].auth && seen[0].model === 'claude-haiku-5-5', 'A: gọi đúng /v1/messages, x-api-key, model mặc định claude-haiku-5-5', JSON.stringify(seen));
-ok(typeof ra.usage.costUSD === 'number' && Math.abs(ra.usage.costUSD - (1000 * 0.10 + 500 * 0.50) / 1e6) < 1e-9 && !ra.usage.provider, 'A: chi phí theo bảng giá Anthropic (không đổi)', JSON.stringify(ra.usage));
+ok(/Tiết kiệm 2 triệu/.test(ra.script) && ra.engine === 'api', 'A: viết lại kịch bản qua FreeLLMAPI', JSON.stringify(ra));
+ok(seen.length === 1 && seen[0].kind === 'oai' && seen[0].auth && seen[0].model === 'auto' && seen[0].path === '/v1/chat/completions', 'A: gửi đúng POST /v1/chat/completions, Bearer, model mặc định auto', JSON.stringify(seen));
+ok(ra.usage.costUSD === null && ra.usage.provider === `127.0.0.1:${MP}`, 'A: không nhập giá → chi phí không rõ, provider = host đang dùng', JSON.stringify(ra.usage));
+const tA = keep(await L.testConnection({ provider: 'freellmapi' }));
+ok(tA.ok && tA.code === 'ok' && tA.model === 'auto', 'A: thử kết nối FreeLLMAPI (máy giả) OK', JSON.stringify(tA));
+const tA401 = keep(await L.testConnection({ provider: 'freellmapi', key: 'sk-wrong-key-1234567890' }));
+ok(!tA401.ok && tA401.code === 'invalid' && tA401.status === 401 && !tA401.message.includes('sk-wrong-key-1234567890'), 'A: khoá FreeLLMAPI sai → invalid 401, câu lỗi không chứa khoá', JSON.stringify(tA401));
 
 // ===== B. OpenAI-compatible =====
 const sB = L.saveProvider({ provider: 'custom', kind: 'openai-compatible', baseURL: `${MOCK}/v1/`, models: { gen: 'mock-gen', review: 'mock-review', rewrite: 'mock-rewrite' }, vision: true, key: K.oai });
@@ -221,19 +242,15 @@ ok(thrown && thrown.code === 'bad_url', 'D: URL có user:pass bị chặn');
 thrown = null; try { L.validateBaseURL('https://x.example/v1?key=abc'); } catch (e) { thrown = e; }
 ok(thrown && thrown.code === 'bad_url', 'D: URL có ?query bị chặn');
 ok(L.validateBaseURL('http://localhost:11434/v1').local && L.validateBaseURL('http://127.0.0.1:1234/v1').local && L.validateBaseURL('http://[::1]:1234/v1').local, 'D: http://localhost / 127.0.0.1 / [::1] được phép');
-const tAnt = keep(await L.testConnection({ provider: 'anthropic' }));
-ok(tAnt.ok && tAnt.models.includes('claude-haiku-5-5') && tAnt.models.length === new Set(tAnt.models).size, 'D: thử kết nối Anthropic (khoá env, máy giả), thử từng model khác nhau', JSON.stringify(tAnt));
-const tAnt401 = keep(await L.testConnection({ provider: 'anthropic', key: 'sk-ant-api03-wrongwrongwrongwrong' }));
-ok(!tAnt401.ok && tAnt401.code === 'invalid', 'D: Anthropic khoá sai → invalid', JSON.stringify(tAnt401));
 // runApi gặp 401 ở nhà cung cấp khác → authError + câu có tên nhà cung cấp
 L.saveProvider({ provider: 'openrouter', baseURL: `${MOCK}/v1`, models: { gen: 'mock-gen' }, key: 'sk-or-v1-definitelyWRONGkey000000000' });
 const b401 = await build('oai-401');
 ok(b401.r.ok === false && b401.r.authError === true && b401.r.error.includes(`127.0.0.1:${MP}`) && !/OpenRouter/.test(b401.r.error) && /Kiểm tra máy/.test(b401.r.error), 'D: dựng cảnh khoá sai → authError, câu lỗi nêu host thật (preset OpenRouter trỏ host khác thì không mạo danh tên) + "Kiểm tra máy"', JSON.stringify(b401.r));
-ok(L.llmKnownRejected() === true, 'D: khoá bị 401 lúc dựng → ghi nhận (Tự động sẽ chuyển Claude Code nếu có)');
+ok(L.llmKnownRejected() === true, 'D: khoá bị 401 lúc dựng → ghi nhận (Tự động sẽ chuyển OpenCode nếu có)');
 
 // ===== E. Khoá =====
 const credTxt = fs.readFileSync(path.join(lrHome, 'credentials.json'), 'utf8');
-ok(credTxt.includes(K.oai) && credTxt.includes(K.cmp) === false, 'E: Tuỳ chỉnh chỉ giữ 1 khoá (khoá mới thay khoá cũ), lưu trong LUMREELS_HOME/credentials.json');
+ok(credTxt.includes(K.oai) && credTxt.includes(K.fl) && credTxt.includes(K.cmp) === false, 'E: mỗi nhà giữ khoá riêng, khoá mới thay khoá cũ của cùng nhà, lưu trong LUMREELS_HOME/credentials.json');
 const pub = JSON.stringify(L.publicLlm());
 ok(!leaks(pub) && !pub.includes('definitelyWRONG') && /…bbB2/.test(pub), 'E: publicLlm không có khoá, chỉ 4 ký tự cuối');
 // đổi base URL sang host khác, không dán khoá mới → khoá cũ bị bỏ
@@ -295,7 +312,7 @@ const LLM_URL = JSON.stringify(new URL('../../generator/llm.mjs', import.meta.ur
   let e1 = null; try { L.saveProvider({ provider: 'constructor', baseURL: 'https://x.example/v1', models: { gen: 'a' } }); } catch (e) { e1 = e; }
   let e2 = null; try { L.saveProvider({ provider: '__proto__', baseURL: 'https://x.example/v1', models: { gen: 'a' } }); } catch (e) { e2 = e; }
   ok(e1?.code === 'bad_provider' && e2?.code === 'bad_provider', 'G2: saveProvider("constructor"/"__proto__") → bad_provider', `${e1?.code} ${e2?.code}`);
-  ok(L.providerConfig('constructor').id === 'anthropic' && L.providerConfig('__proto__').id === 'anthropic', 'G2: providerConfig với id lạ → anthropic');
+  ok(L.providerConfig('constructor').id === 'freellmapi' && L.providerConfig('__proto__').id === 'freellmapi', 'G2: providerConfig với id lạ → freellmapi');
   const home = path.join(tmp, 'g2-home'); fs.mkdirSync(home, { recursive: true });
   for (const bad of ['constructor', '__proto__']) {
     fs.writeFileSync(path.join(home, 'credentials.json'), `{"llm":{"active":"${bad}","providers":{"${bad}":{"baseURL":"https://x.example/v1"}}}}`);
@@ -304,14 +321,14 @@ const LLM_URL = JSON.stringify(new URL('../../generator/llm.mjs', import.meta.ur
       const pub = L.publicLlm();
       console.log(JSON.stringify({ active: L.activeProviderId(), kind: L.providerConfig().kind, pubActive: pub.active }));
     `, [], { LUMREELS_HOME: home, LLM_PROVIDER: '' });
-    ok(r.j && r.j.active === 'anthropic' && r.j.kind === 'anthropic' && r.j.pubActive === 'anthropic', `G2: credentials có active="${bad}" → quay về anthropic, không lỗi`, r.out);
+    ok(r.j && r.j.active === 'freellmapi' && r.j.kind === 'openai-compatible' && r.j.pubActive === 'freellmapi', `G2: credentials có active="${bad}" → quay về freellmapi, không lỗi`, r.out);
   }
 }
 
 // G3 (Chặn 3). credentials.json hỏng: dời sang .corrupt-<ts>, không ghi đè mất khoá, báo lên UI
 {
   const home = path.join(tmp, 'g3-home'); fs.mkdirSync(home, { recursive: true });
-  const broken = '{"apiKey":"sk-ant-api03-OLDKEYmustSURVIVE000000000000000000-xx", "llm": {  <<hỏng';
+  const broken = '{"apiKey":"sk-old-OLDKEYmustSURVIVE000000000000000000-xx", "llm": {  <<hỏng';
   fs.writeFileSync(path.join(home, 'credentials.json'), broken);
   const r = await runChild(`
     const L = await import(${LLM_URL});
@@ -382,7 +399,7 @@ const LLM_URL = JSON.stringify(new URL('../../generator/llm.mjs', import.meta.ur
 }
 
 // ===== F. Server =====
-const env = { ...process.env, PORT: String(PORT), LUMREELS_SKIP_UPDATE: '1', LUMREELS_HOME: path.join(tmp, 'srv-home'), ANTHROPIC_API_KEY: '', ANTHROPIC_BASE_URL: MOCK };
+const env = { ...process.env, PORT: String(PORT), LUMREELS_SKIP_UPDATE: '1', LUMREELS_HOME: path.join(tmp, 'srv-home'), ANTHROPIC_API_KEY: '', OPENCODE_BIN: fakeOpencode };
 const srv = spawn(process.execPath, ['server/server.mjs'], { cwd: ROOT, env, windowsHide: true });
 let srvLog = '';
 srv.stdout.on('data', (d) => { srvLog += d; }); srv.stderr.on('data', (d) => { srvLog += d; });
@@ -399,7 +416,10 @@ try {
   for (let i = 0; i < 60; i++) { try { if ((await req('GET', '/api/version')).status === 200) break; } catch { /* chưa lên */ } await sleep(500); }
   const d0 = await req('GET', '/api/doctor');
   const llmItem = d0.json?.items?.find((i) => i.id === 'llm');
-  ok(d0.status === 200 && llmItem?.status === 'off' && d0.json.llm?.active === 'anthropic' && d0.json.llm.providers.length === 7, 'F: GET /api/doctor có mục llm (Anthropic mặc định) + 7 nhà cung cấp', JSON.stringify(llmItem));
+  const ai0 = d0.json?.items?.find((i) => i.id === 'ai');
+  const oc0 = d0.json?.items?.find((i) => i.id === 'opencode');
+  ok(d0.status === 200 && llmItem?.status === 'warn' && d0.json.llm?.active === 'freellmapi' && d0.json.llm.providers.length === 7, 'F: GET /api/doctor có mục llm (FreeLLMAPI mặc định, chưa khoá = cảnh báo) + 7 nhà cung cấp', JSON.stringify(llmItem));
+  ok(ai0?.status === 'ok' && ai0.value === 'opencode' && oc0?.installed === true && oc0.value === '9.9.9', 'F: mục AI dựng cảnh đạt nhờ OpenCode (máy giả), không cần khoá', JSON.stringify({ ai0, oc0 }));
   const evil = await req('POST', '/api/doctor/llm', { provider: 'custom', baseURL: `${MOCK}/v1`, models: { gen: 'mock-gen' }, key: K.oai }, { Origin: 'https://evil.example' });
   ok(evil.status === 403, 'F: Origin lạ → 403, không lưu', evil.status);
   const badUrl = await req('POST', '/api/doctor/llm', { provider: 'custom', baseURL: 'http://evil.example/v1', models: { gen: 'mock-gen' } });
@@ -425,8 +445,10 @@ try {
   const rm = await req('DELETE', '/api/doctor/llm/key', { provider: 'custom' });
   ok(rm.status === 200 && rm.json.removed === true && rm.json.llm.providers.find((p) => p.id === 'custom').hasKey === false, 'F: DELETE /api/doctor/llm/key xoá khoá', rm.text.slice(0, 200));
   await sleep(900);
-  const back = await req('POST', '/api/doctor/llm', { provider: 'anthropic' });
-  ok(back.status === 200 && back.json.llm.active === 'anthropic', 'F: chuyển lại Anthropic');
+  const back = await req('POST', '/api/doctor/llm', { provider: 'freellmapi' });
+  ok(back.status === 200 && back.json.llm.active === 'freellmapi', 'F: chuyển lại FreeLLMAPI');
+  const d2 = await req('GET', '/api/doctor');
+  ok(d2.json?.items?.find((i) => i.id === 'ai')?.value === 'opencode', 'F: FreeLLMAPI chưa khoá → AI quay về OpenCode', JSON.stringify(d2.json?.items?.find((i) => i.id === 'ai')));
   ok(!leaks(srvLog), 'F: log server không chứa khoá');
   keep(srvLog);
 } finally {

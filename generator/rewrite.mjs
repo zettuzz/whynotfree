@@ -1,13 +1,12 @@
 // Viết lại nội dung người dùng thành kịch bản hợp với 1 mẫu + thời lượng.
 // Dùng chung cho REST (POST /api/rewrite), CLI (node cli.mjs rewrite) và MCP (rewrite_script).
-// Engine: api (Anthropic API, REWRITE_MODEL) → claude (Claude Code headless, không tool) → lỗi "chưa cấu hình AI".
+// Engine: api (nhà cung cấp đang chọn, REWRITE_MODEL) → opencode (OpenCode headless) → lỗi "chưa cấu hình AI".
 // Không bao giờ ghi khoá API ra log/file.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { createLLM, llmReady, isAuthError, errText, textOf } from './llm.mjs';
-import { findClaude, spawnClaude } from './claude.mjs';
+import { findOpencode, runOpencode } from './opencode.mjs';
 import crypto from 'node:crypto';
 import { parseDuration, fmtDuration } from './jobs.mjs';
 import { resolveTemplate, readGuidanceLang, wrapUntrusted } from '../packs/registry.mjs';
@@ -16,7 +15,7 @@ import { normGuidanceLang } from './prompt.mjs';
 
 export const REWRITE_MAX_CHARS = 4000;
 export const REWRITE_TIMEOUT_MS = 90_000;
-export const REWRITE_ENGINES = ['auto', 'api', 'claude'];
+export const REWRITE_ENGINES = ['auto', 'api', 'opencode'];
 
 /** Lấy frontmatter title + các mục §1, §2, §3, §10 của guidance (bỏ phần còn lại để prompt gọn). lang 'en' → bản Anh nếu mẫu gốc có. */
 export function guidanceForRewrite(id, lang = 'vi') {
@@ -86,21 +85,21 @@ function validate(input) {
   return { templateId, content, durationS: parseDuration(input.durationS), guidanceLang: normGuidanceLang(input.guidanceLang) };
 }
 
-/** auto → api (có ANTHROPIC_API_KEY) → claude (có lệnh claude) → null (chưa cấu hình). */
+/** auto → api (nhà cung cấp đã cấu hình đủ) → opencode (có lệnh opencode) → null (chưa cấu hình). */
 export function resolveRewriteEngine(engine = process.env.REWRITE_ENGINE || 'auto') {
-  if (!REWRITE_ENGINES.includes(engine)) throw new Error(`engine không hợp lệ: ${engine} (auto|api|claude)`);
+  if (!REWRITE_ENGINES.includes(engine)) throw new Error(`engine không hợp lệ: ${engine} (auto|api|opencode)`);
   if (engine === 'api') return llmReady() ? 'api' : null;
-  if (engine === 'claude') return findClaude() ? 'claude' : null;
+  if (engine === 'opencode') return findOpencode() ? 'opencode' : null;
   if (llmReady()) return 'api';
-  if (findClaude()) return 'claude';
+  if (findOpencode()) return 'opencode';
   return null;
 }
 
-const NO_AI = 'Chưa cấu hình AI: mở "Kiểm tra máy" để dán khoá Anthropic, hoặc cài Claude Code (lệnh claude / CLAUDE_BIN).';
+const NO_AI = 'Chưa cấu hình AI: mở "Kiểm tra máy" để chọn nhà cung cấp API (FreeLLMAPI…), hoặc cài OpenCode (lệnh opencode / OPENCODE_BIN).';
 
 async function viaApi(prompt) {
   const llm = createLLM({ maxRetries: 1, timeoutMs: REWRITE_TIMEOUT_MS });
-  const model = llm.models.rewrite; // Anthropic: REWRITE_MODEL || claude-haiku-5-5 (như cũ); nhà khác: model "viết lại" trong cài đặt
+  const model = llm.models.rewrite; // model "viết lại" trong cài đặt nhà cung cấp (mặc định = model dựng cảnh)
   const msg = await llm.message({ model, maxTokens: 4000, content: prompt }); // 401/403: llm.mjs ghi nhận để Kiểm tra máy báo đúng ngay
   if (msg.stop_reason === 'refusal') throw new Error(`${model} từ chối viết lại`);
   const text = textOf(msg);
@@ -109,51 +108,22 @@ async function viaApi(prompt) {
   return { text, usage: { model, ...(llm.official ? {} : { provider: llm.label }), inputTokens: u.input_tokens || 0, outputTokens: u.output_tokens || 0, costUSD: c === null ? null : +c.toFixed(5) } };
 }
 
-/** Claude Code headless: không tool nào (--tools ""), không MCP, không lưu phiên, prompt qua stdin, chỉ lấy text. */
-function viaClaude(prompt) {
-  const bin = findClaude();
-  const args = [
-    '-p', '--output-format', 'json',
-    '--permission-mode', 'default',
-    '--tools', '',
-    '--setting-sources', 'project',
-    '--strict-mcp-config',
-    '--no-session-persistence',
-    '--max-turns', '2',
-  ];
-  if (process.env.REWRITE_CLAUDE_MODEL) args.push('--model', process.env.REWRITE_CLAUDE_MODEL);
-  // Thư mục trống riêng: không đọc CLAUDE.md / cấu hình dự án nào.
+/** OpenCode headless trong thư mục trống riêng: không đọc cấu hình dự án nào, chỉ lấy câu trả lời. */
+async function viaOpencode(prompt) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-rewrite-'));
-  return new Promise((resolve, reject) => {
-    const p = spawnClaude(args, { cwd, windowsHide: true, env: (({ ANTHROPIC_API_KEY, ...e }) => e)(process.env) });
-    let out = ''; let err = '';
-    const timer = setTimeout(() => { p.kill(); reject(new Error(`Claude Code quá ${REWRITE_TIMEOUT_MS / 1000}s, đã dừng`)); }, REWRITE_TIMEOUT_MS);
-    p.stdout.on('data', (d) => { out += d; });
-    p.stderr.on('data', (d) => { err += d; });
-    p.on('error', (e) => { clearTimeout(timer); reject(new Error('spawn claude lỗi: ' + e.message)); });
-    p.on('close', (code) => {
-      clearTimeout(timer);
-      fs.rm(cwd, { recursive: true, force: true }, () => {});
-      let r = null;
-      try { r = JSON.parse(out.trim().split(/\r?\n/).pop()); } catch { /* không phải JSON */ }
-      if (code !== 0 || !r || r.is_error) {
-        const why = (r?.result || err || out || '').toString().trim().slice(-600);
-        return reject(new Error(`claude thoát mã ${code}: ${why || 'không có thông báo'}`));
-      }
-      const u = r.usage || {};
-      resolve({ text: String(r.result || ''), usage: {
-        model: 'claude-code', inputTokens: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
-        outputTokens: u.output_tokens || 0, costUSD: typeof r.total_cost_usd === 'number' ? +r.total_cost_usd.toFixed(5) : null,
-      } });
-    });
-    p.stdin.end(prompt);
-  });
+  try {
+    const r = await runOpencode(cwd, prompt, () => {}, { timeoutMs: REWRITE_TIMEOUT_MS, model: process.env.REWRITE_OPENCODE_MODEL || process.env.OPENCODE_MODEL || undefined });
+    if (!r.ok) throw new Error(r.error);
+    return { text: String(r.result || ''), usage: { model: 'opencode', inputTokens: 0, outputTokens: 0, costUSD: null } };
+  } finally {
+    fs.rm(cwd, { recursive: true, force: true }, () => {});
+  }
 }
 
 /**
- * Viết lại kịch bản. input = {templateId, content, durationS?, engine?: auto|api|claude}
+ * Viết lại kịch bản. input = {templateId, content, durationS?, engine?: auto|api|opencode}
  * Trả {script, notes, engine, usage, templateId, durationS}. Lỗi → throw Error (thông báo tiếng Việt).
- * auto: api lỗi xác thực (401/403) mà máy có Claude Code → thử claude, ghi lại trong fallbackFrom.
+ * auto: api lỗi xác thực (401/403) mà máy có OpenCode → thử opencode, ghi lại trong fallbackFrom.
  */
 export async function rewriteScript(input) {
   const v = validate(input);
@@ -163,12 +133,12 @@ export async function rewriteScript(input) {
   const prompt = buildRewritePrompt(v);
   let used = engine; let fallbackFrom = null; let r;
   try {
-    r = engine === 'api' ? await viaApi(prompt) : await viaClaude(prompt);
+    r = engine === 'api' ? await viaApi(prompt) : await viaOpencode(prompt);
   } catch (e) {
-    if (engine === 'api' && want === 'auto' && isAuthError(e) && findClaude()) {
-      fallbackFrom = `api lỗi ${e.status} (khoá ${e.provider && e.provider !== 'anthropic' ? 'API' : 'Anthropic'} không hợp lệ)`;
-      used = 'claude';
-      r = await viaClaude(prompt);
+    if (engine === 'api' && want === 'auto' && isAuthError(e) && findOpencode()) {
+      fallbackFrom = `api lỗi ${e.status} (khoá API không hợp lệ)`;
+      used = 'opencode';
+      r = await viaOpencode(prompt);
     } else if (engine === 'api') {
       throw new Error(errText(e));
     } else throw e;

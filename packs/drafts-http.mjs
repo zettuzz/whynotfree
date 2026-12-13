@@ -93,7 +93,7 @@ async function createFromUpload(req, res, send, runTest) {
   if (!Number.isFinite(len) || len <= 0) { sendAndClose(res, req, send, 411, { error: 'cần Content-Length (trình duyệt tự gửi)' }); return; }
   if (len > maxBody) { sendAndClose(res, req, send, 413, { error: 'Video quá nặng (tối đa 200 MB)' }); return; }
   if (D.activeDraft()) { sendAndClose(res, req, send, 429, { error: 'Đang tạo 1 mẫu khác, chờ xong rồi thử tiếp' }); return; }
-  if (!D.learnEngine()) { sendAndClose(res, req, send, 503, { error: 'Chưa có AI để viết guidance (cài Claude Code hoặc đặt ANTHROPIC_API_KEY)' }); return; }
+  if (!D.learnEngine()) { sendAndClose(res, req, send, 503, { error: 'Chưa có AI để viết guidance (cài OpenCode hoặc cấu hình nhà cung cấp API)' }); return; }
   if (uploading) { sendAndClose(res, req, send, 429, { error: 'Đang nhận 1 video khác, chờ xong rồi gửi tiếp' }); return; }
   uploading = true;
   const tmp = path.join(draftsDir(), '_upload-' + crypto.randomBytes(4).toString('hex'));

@@ -56,7 +56,7 @@ for (const p of [path.join(home, 'Videos', 'a.mp4'), home.replace(/\\/g, '/') + 
 // ---- 2. câu lỗi dễ hiểu ----
 const WHY = {
   'API 401 AuthenticationError: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}': 'api_key',
-  'Invalid API key · Please run /login': 'claude_login',
+  'Invalid API key · Please run /login': 'opencode_login',
   'API 429 {"type":"error","error":{"type":"rate_limit_error"}}': 'quota',
   'Your credit balance is too low to access the Anthropic API': 'quota',
   'spawn ffmpeg ENOENT': 'ffmpeg',

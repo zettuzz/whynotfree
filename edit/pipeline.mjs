@@ -18,7 +18,7 @@ import { ROOT, runLumedit } from './env.mjs';
 import { ingest, makeProxy } from './ingest.mjs';
 import {
   loadStyle, wordList, propose, compileEdl, parseNames, proposeRevision, applyOverrides, applyExtraCuts, outputCutToSource,
-  callClaude, parseProposal, repairCuts, maxSecRequest,
+  callOpencode, parseProposal, repairCuts, maxSecRequest,
 } from './planner.mjs';
 import { selectSegments, planGraphics, layoutGraphics, fillUnits, figureList, checkFigures, dropLowFigures } from './graphics.mjs';
 import { fmtVi } from './numbers.mjs';
@@ -128,7 +128,7 @@ async function editVideoIn(video, opts) {
       else if (target && ing.source.duration < target * 1.15) log(`  nguồn ${ing.source.duration.toFixed(0)} s đã gần ${target} s: không chọn đoạn`);
       else if (target) {
         pg(5, 'chọn đoạn hay');
-        selection = await selectSegments({ words, target, style, content: opts.content, names, duration: ing.source.duration, callClaude, parse: parseProposal, log });
+        selection = await selectSegments({ words, target, style, content: opts.content, names, duration: ing.source.duration, callOpencode, parse: parseProposal, log });
         warnings.push(...selection.warnings);
         log(`  chọn ${selection.segments.length} đoạn ≈ ${selection.seconds.toFixed(1)} s nói: ${selection.segments.map((x) => `${x.role} ${words[x.from].s.toFixed(1)}–${words[x.to].e.toFixed(1)} s`).join(', ')}`);
       }
@@ -139,7 +139,7 @@ async function editVideoIn(video, opts) {
         const dropped = new Set(selection?.exclude || []);
         for (const d of p.proposal.drop) for (let i = d.from; i <= d.to; i++) dropped.add(i);
         if (style.cutFillers) for (const w of words) if (style.hesitations.has(wordKey(w.w))) dropped.add(w.i);
-        const gp = await planGraphics({ words, dropped, style, content: opts.content, names, callClaude, parse: parseProposal, log });
+        const gp = await planGraphics({ words, dropped, style, content: opts.content, names, callOpencode, parse: parseProposal, log });
         p.warnings.push(...gp.warnings);
         log(`  đồ hoạ (vòng ${gp.rounds}): ${gp.graphics.map((g) => `${g.type}@${words[g.at].s.toFixed(1)}s`).join(', ') || 'không có'}`);
         pg(85, 'đơn vị + nghe lại số');

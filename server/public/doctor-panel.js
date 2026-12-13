@@ -27,20 +27,19 @@
     'dr.ffmpeg.n': 'ffmpeg', 'dr.ffmpeg.ok': 'Ghép hình, nhạc và giọng thành MP4.', 'dr.ffmpeg.missing': 'Thiếu ffmpeg thì không xuất được MP4. Cài xong, tắt app rồi mở lại.',
     'dr.chrome.n': 'Google Chrome', 'dr.chrome.ok': 'Mở cảnh trong Chrome ẩn để chụp từng khung hình.', 'dr.chrome.missing': 'Thiếu Chrome thì không dựng được khung hình. Cài Chrome, hoặc đặt biến CHROME_PATH.', 'dr.chrome.warn': 'Đang dùng Microsoft Edge thay Chrome. Thường vẫn chạy; khung hình lỗi thì cài Chrome.',
     'dr.disk.n': 'Ổ đĩa trống', 'dr.disk.ok': 'Mỗi video cần khoảng 50–300 MB.', 'dr.disk.warn': 'Còn ít chỗ. Video dài có thể hết chỗ giữa chừng.', 'dr.disk.missing': 'Dưới {min} GB: dọn bớt file hoặc xoá video cũ trước khi dựng.',
-    'dr.ai.n': 'AI dựng cảnh', 'dr.ai.ok.api': 'Dùng khoá Anthropic để viết cảnh.', 'dr.ai.ok.claude': 'Dùng Claude Code trên máy để viết cảnh.',
-    'dr.ai.none': 'Cần một trong hai: khoá Anthropic (dán ở mục dưới) hoặc Claude Code đã đăng nhập.',
-    'dr.ai.key_invalid': 'Khoá Anthropic bị từ chối và chưa có Claude Code đăng nhập. Dán khoá mới ở mục dưới.',
-    'dr.ai.claude_logged_out': 'Claude Code chưa đăng nhập. Chạy lệnh dưới, hoặc dán khoá Anthropic.',
-    'dr.ai.claude_unknown': 'Chưa rõ Claude Code đã đăng nhập chưa (bản cũ hoặc lệnh kiểm lỗi). Chạy lệnh dưới để đăng nhập, hoặc dán khoá Anthropic.',
+    'dr.ai.n': 'AI dựng cảnh', 'dr.ai.ok.api': 'Dùng nhà cung cấp API đang chọn để viết cảnh.', 'dr.ai.ok.opencode': 'Dùng OpenCode trên máy để viết cảnh.',
+    'dr.ai.none': 'Cần một trong hai: nhà cung cấp API đã cấu hình (mục dưới) hoặc cài OpenCode.',
+    'dr.ai.llm_unready': 'Nhà cung cấp AI đang chọn chưa đủ cài đặt. Sửa ở mục "Nhà cung cấp AI" bên dưới, hoặc cài OpenCode.',
+    'dr.ai.llm_rejected': 'Khoá của nhà cung cấp AI đang chọn bị từ chối. Dán khoá mới ở mục "Nhà cung cấp AI" bên dưới.',
     'dr.apikey.n': 'Khoá Anthropic API', 'dr.apikey.off': 'Trả theo lượt dùng, dựng nhanh nhất. Không có khoá thì dùng Claude Code.',
     'dr.apikey.ok': 'Khoá {hint} hợp lệ ({src}).', 'dr.apikey.bad': 'Khoá {hint} ({src}) bị từ chối: sai, hết hạn hoặc đã thu hồi.', 'dr.apikey.warn': 'Chưa kiểm được khoá {hint} ({src}): mất mạng hoặc máy chủ bận.',
-    'dr.claude.n': 'Claude Code', 'dr.claude.off': 'Dùng gói Claude Pro/Max thay khoá API. Cài xong chạy claude auth login.', 'dr.claude.ok': 'Đã cài, đã đăng nhập.', 'dr.claude.okNoAuth': 'Đã cài.', 'dr.claude.warn': 'Đã cài nhưng chưa đăng nhập.', 'dr.claude.unknown': 'Đã cài, chưa rõ đã đăng nhập chưa. Chạy lệnh dưới để chắc chắn.',
+    'dr.opencode.n': 'OpenCode', 'dr.opencode.off': 'Agent chạy trên máy, dùng model/cấu hình của OpenCode. Cài rồi chạy opencode để đăng nhập.', 'dr.opencode.ok': 'Đã cài.',
     'dr.apikey.unsafe': 'Khoá {hint} hợp lệ nhưng file khoá CHƯA được khoá quyền: tài khoản khác trên máy có thể đọc được. Xoá khoá trong app và dùng biến môi trường, hoặc tự chỉnh quyền file ~/.lumreels/credentials.json.',
     'dr.key.unsafe': ' Lưu ý: không khoá được quyền file khoá, tài khoản khác trên máy có thể đọc được.',
     'dr.key.shape': 'Khoá không đúng dạng: dán nguyên khoá bắt đầu bằng sk-ant-, không có dấu cách.',
     'dr.voice.n': 'Giọng đọc', 'dr.voice.ok': 'Có giọng đọc chạy trên máy ({list}).', 'dr.voice.warn': 'Chỉ có edge-tts (cần mạng). Cài VieNeu để đọc tiếng Việt ngay trên máy.', 'dr.voice.off': 'Chưa có giọng đọc. Video vẫn có nhạc và tiếng động.',
     'dr.git.n': 'Git', 'dr.git.ok': 'Để app tự cập nhật bản mới.', 'dr.git.off': 'Không có Git thì app không tự cập nhật được.',
-    'dr.ollama.n': 'Ollama', 'dr.ollama.ok': 'Đang chạy. Dành cho chế độ dựng không cần Claude (sắp có).', 'dr.ollama.warn': 'Đã cài nhưng chưa chạy.', 'dr.ollama.off': 'Chưa cần. Dành cho chế độ dựng không cần Claude (sắp có).',
+    'dr.ollama.n': 'Ollama', 'dr.ollama.ok': 'Đang chạy. Có thể chọn làm nhà cung cấp AI.', 'dr.ollama.warn': 'Đã cài nhưng chưa chạy.', 'dr.ollama.off': 'Chưa cần.',
     'dr.key.label': 'Dán khoá Anthropic', 'dr.key.ph': 'sk-ant-…', 'dr.key.save': 'Lưu và kiểm tra', 'dr.key.test': 'Kiểm tra khoá đang dùng', 'dr.key.remove': 'Xoá khoá trong app',
     'dr.key.where': 'Lấy khoá ở console.anthropic.com',
     'dr.key.note': 'Khoá chỉ lưu trên máy này (~/.lumreels/credentials.json, chỉ tài khoản của bạn đọc được) và chỉ gửi tới Anthropic. Khoá nhập ở đây được ưu tiên hơn khoá trong biến môi trường hoặc .env.',
@@ -81,20 +80,19 @@
     'dr.ffmpeg.n': 'ffmpeg', 'dr.ffmpeg.ok': 'Joins picture, music and voice into an MP4.', 'dr.ffmpeg.missing': 'Without ffmpeg there is no MP4 export. Install it, then close and reopen the app.',
     'dr.chrome.n': 'Google Chrome', 'dr.chrome.ok': 'Opens each scene in a hidden Chrome to capture every frame.', 'dr.chrome.missing': 'Without Chrome no frames can be rendered. Install Chrome or set CHROME_PATH.', 'dr.chrome.warn': 'Using Microsoft Edge instead of Chrome. Usually fine; install Chrome if frames break.',
     'dr.disk.n': 'Free disk space', 'dr.disk.ok': 'Each video needs about 50–300 MB.', 'dr.disk.warn': 'Running low. Long videos may run out of space halfway.', 'dr.disk.missing': 'Under {min} GB: free up space or delete old videos before building.',
-    'dr.ai.n': 'AI scene writer', 'dr.ai.ok.api': 'Uses your Anthropic key to write scenes.', 'dr.ai.ok.claude': 'Uses Claude Code on this computer to write scenes.',
-    'dr.ai.none': 'You need one of these: an Anthropic key (paste it below) or Claude Code signed in.',
-    'dr.ai.key_invalid': 'The Anthropic key was rejected and Claude Code is not signed in. Paste a new key below.',
-    'dr.ai.claude_logged_out': 'Claude Code is not signed in. Run the command below, or paste an Anthropic key.',
-    'dr.ai.claude_unknown': 'Not sure whether Claude Code is signed in (old version or the check failed). Run the command below to sign in, or paste an Anthropic key.',
+    'dr.ai.n': 'AI scene writer', 'dr.ai.ok.api': 'Uses the selected AI provider to write scenes.', 'dr.ai.ok.opencode': 'Uses OpenCode on this computer to write scenes.',
+    'dr.ai.none': 'You need one of these: a configured AI provider (section below) or OpenCode installed.',
+    'dr.ai.llm_unready': 'The selected AI provider is not fully set up. Fix it under "AI provider" below, or install OpenCode.',
+    'dr.ai.llm_rejected': 'The selected AI provider\'s key was rejected. Paste a new key under "AI provider" below.',
     'dr.apikey.n': 'Anthropic API key', 'dr.apikey.off': 'Pay per use, fastest builds. Without a key, Claude Code is used.',
     'dr.apikey.ok': 'Key {hint} is valid ({src}).', 'dr.apikey.bad': 'Key {hint} ({src}) was rejected: wrong, expired or revoked.', 'dr.apikey.warn': 'Could not check key {hint} ({src}): offline or the server is busy.',
-    'dr.claude.n': 'Claude Code', 'dr.claude.off': 'Use a Claude Pro/Max plan instead of an API key. After installing, run claude auth login.', 'dr.claude.ok': 'Installed and signed in.', 'dr.claude.okNoAuth': 'Installed.', 'dr.claude.warn': 'Installed but not signed in.', 'dr.claude.unknown': 'Installed; sign-in status unknown. Run the command below to make sure.',
+    'dr.opencode.n': 'OpenCode', 'dr.opencode.off': 'On-machine agent that uses OpenCode\'s own models and config. Install it, then run opencode to sign in.', 'dr.opencode.ok': 'Installed.',
     'dr.apikey.unsafe': 'Key {hint} is valid but the key file could NOT be locked down: other accounts on this computer may read it. Remove the key from the app and use an environment variable, or fix the permissions of ~/.lumreels/credentials.json yourself.',
     'dr.key.unsafe': ' Warning: the key file could not be locked down; other accounts on this computer may read it.',
     'dr.key.shape': 'That does not look like a key: paste the whole key starting with sk-ant-, no spaces.',
     'dr.voice.n': 'Voice-over', 'dr.voice.ok': 'Local voices available ({list}).', 'dr.voice.warn': 'Only edge-tts (needs internet). Install VieNeu for offline Vietnamese voices.', 'dr.voice.off': 'No voices yet. Videos still get music and sound effects.',
     'dr.git.n': 'Git', 'dr.git.ok': 'Lets the app update itself.', 'dr.git.off': 'Without Git the app cannot update itself.',
-    'dr.ollama.n': 'Ollama', 'dr.ollama.ok': 'Running. For the upcoming no-Claude build mode.', 'dr.ollama.warn': 'Installed but not running.', 'dr.ollama.off': 'Not needed yet. For the upcoming no-Claude build mode.',
+    'dr.ollama.n': 'Ollama', 'dr.ollama.ok': 'Running. Can be picked as an AI provider.', 'dr.ollama.warn': 'Installed but not running.', 'dr.ollama.off': 'Not needed yet.',
     'dr.key.label': 'Paste your Anthropic key', 'dr.key.ph': 'sk-ant-…', 'dr.key.save': 'Save and check', 'dr.key.test': 'Check current key', 'dr.key.remove': 'Remove key from app',
     'dr.key.where': 'Get a key at console.anthropic.com',
     'dr.key.note': 'The key stays on this computer (~/.lumreels/credentials.json, readable only by your account) and is only sent to Anthropic. A key set here wins over one in an environment variable or .env.',
@@ -185,7 +183,7 @@
         const lv = { label: plabel(it.label), list: (it.missing || []).map((m) => t('llm.miss.' + m)).join(', ') };
         return !it.ready ? t('dr.llm.missing', lv) : t('dr.llm.' + (it.status === 'bad' ? 'bad' : it.status === 'ok' ? 'ok' : 'warn'), lv);
       }
-      case 'claude': return it.status === 'off' ? t('dr.claude.off') : it.loggedIn === true ? t('dr.claude.ok') : it.loggedIn === false ? t('dr.claude.warn') : t('dr.claude.unknown');
+      case 'opencode': return t('dr.opencode.' + (it.status === 'off' ? 'off' : 'ok'));
       case 'apikey': return it.fileRestricted === false && it.check?.valid === true ? t('dr.apikey.unsafe', v) : t(`dr.apikey.${it.status}`, v);
       default: return t(`dr.${it.id}.${it.status}`, v);
     }
@@ -193,7 +191,7 @@
   function valueText(it) {
     if (it.id === 'apikey') return it.present ? it.hint : '';
     if (it.id === 'llm') return plabel(it.value) || '';
-    if (it.id === 'ai') return it.value === 'api' ? (plabel(it.provider) || 'Claude API') : it.value === 'claude' ? 'Claude Code' : '';
+    if (it.id === 'ai') return it.value === 'api' ? (plabel(it.provider) || 'API') : it.value === 'opencode' ? 'OpenCode' : '';
     return it.value || '';
   }
 
@@ -332,25 +330,6 @@
     if (L.credCorrupt) wrap.append(h('p.dr-key-msg.warn', { role: 'alert' }, t('llm.credCorrupt', { file: L.credCorrupt.file })));
 
     const acts = h('div.dr-key-act');
-    if (d.provider === 'anthropic') {
-      wrap.append(h('p.llm-help', {}, t('llm.anthNote')));
-      if (L.active !== 'anthropic') {
-        const use = h('button.dr-pri', { type: 'button' }, t('llm.useAnth'));
-        use.addEventListener('click', async () => {
-          setBusy(true, use, t('llm.saving'));
-          try {
-            const { r, j } = await call('POST', '/api/doctor/llm', { provider: 'anthropic' });
-            llmMsg = r.ok ? { cls: 'ok', text: t('llm.saved', { label: 'Anthropic' }) } : { cls: 'bad', text: llmErrText(j) };
-            if (r.ok) { llmCur = null; window.dispatchEvent(new Event('lumreels:config')); }
-          } catch { llmMsg = { cls: 'bad', text: t('dr.loadErr') }; }
-          await load({ quiet: true });
-        });
-        acts.append(use);
-      }
-      wrap.append(acts, msg);
-      return wrap;
-    }
-
     const grid = h('div.llm-grid');
     if (d.provider === 'custom') {
       const kind = h('select.llm-sel', { id: 'llmKind' }, ['openai-compatible', 'anthropic-compatible'].map((k) => h('option', { value: k, selected: k === d.kind }, t('llm.kind.' + k))));

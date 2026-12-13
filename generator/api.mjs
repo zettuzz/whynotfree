@@ -39,19 +39,18 @@ function block(text, lang) {
 }
 
 /** Câu báo lỗi khoá dễ hiểu (không chứa khoá). */
-export function authMessage(status, { claudeAvailable = false, provider = 'Anthropic' } = {}) {
+export function authMessage(status, { opencodeAvailable = false, provider = 'API' } = {}) {
   const what = status === 403
     ? `Khoá ${provider} không có quyền dùng model này (lỗi 403).`
     : `Khoá ${provider} không hợp lệ hoặc đã bị thu hồi (lỗi 401).`;
-  const where = provider === 'Anthropic' ? ' (lấy ở console.anthropic.com)' : '';
-  const fix = claudeAvailable
-    ? ' Máy có Claude Code: chọn "Ai dựng cảnh: Claude Code" rồi dựng lại, hoặc mở "Kiểm tra máy" để dán khoá mới.'
-    : ` Mở "Kiểm tra máy" để dán khoá mới${where}, hoặc cài Claude Code để dựng không cần khoá.`;
+  const fix = opencodeAvailable
+    ? ' Máy có OpenCode: chọn "Ai dựng cảnh: OpenCode" rồi dựng lại, hoặc mở "Kiểm tra máy" để dán khoá mới.'
+    : ' Mở "Kiểm tra máy" để dán khoá mới, hoặc cài OpenCode để dựng không cần khoá.';
   return what + fix;
 }
 
 export async function runApi(job, dir, prompt, log, saveUsage = () => {}) {
-  if (!llmReady()) return { ok: false, error: 'Chưa cấu hình AI qua API (khoá / nhà cung cấp). Mở "Kiểm tra máy" để dán khoá, hoặc chọn Ai dựng cảnh: Claude Code.' };
+  if (!llmReady()) return { ok: false, error: 'Chưa cấu hình AI qua API (khoá / nhà cung cấp). Mở "Kiểm tra máy" để chọn nhà cung cấp, hoặc chọn Ai dựng cảnh: OpenCode.' };
   const llm = createLLM({ maxRetries: 2 }); // giữ client + khoá của lượt này (đổi khoá giữa job không đánh dấu nhầm khoá mới)
   // chi phí: Anthropic chính thức theo bảng giá; nhà khác chỉ khi người dùng nhập giá, không thì null = "không rõ"
   const usage = { calls: [], inputTokens: 0, outputTokens: 0, costUSD: 0, ...(llm.official ? {} : { provider: llm.label }) };

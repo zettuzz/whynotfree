@@ -23,7 +23,9 @@
     return el;
   }
   const srcBadge = (x) => h('span', { class: 'src src-' + srcOf(x), text: srcLabel(x) });
-  const modeLabel = (m) => ({ auto: t('modeLabel.auto'), api: 'Claude API', claude: 'Claude Code', manual: t('modeLabel.manual') }[m]);
+  // Tên/mô tả mẫu: bản tiếng Anh (nameEn, genreEn, blurbEn trong templates/catalog.json) khi giao diện đang EN.
+  const loc = (x, f) => ((I.lang === 'en' && x[f + 'En']) || x[f] || '');
+  const modeLabel = (m) => ({ auto: t('modeLabel.auto'), api: 'FreeLLMAPI', opencode: 'OpenCode', manual: t('modeLabel.manual') }[m]);
   const fmtTime = (iso) => new Date(iso).toLocaleString(I.locale, { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
   // datetime-local trả giờ máy không múi giờ → đổi sang ISO có múi giờ để server hiểu đúng.
   const runAtValue = () => { const v = $('#runAt').value; return v ? new Date(v).toISOString() : undefined; };
@@ -181,7 +183,7 @@
     const card = h('div', {
       class: `tpl${x.hasGuidance ? '' : ' off'}${k >= 0 ? ' sel' : ''}`, data: { id: x.id },
       attrs: { role: 'button', tabindex: 0, 'aria-disabled': String(!x.hasGuidance), 'aria-pressed': String(k >= 0),
-        'aria-label': t('tpl.aria', { id: x.id, name: x.name, ready: x.hasGuidance, order: multi && k >= 0 ? k + 1 : 0 }) + ' · ' + srcLabel(x) },
+        'aria-label': t('tpl.aria', { id: x.id, name: loc(x, 'name'), ready: x.hasGuidance, order: multi && k >= 0 ? k + 1 : 0 }) + ' · ' + srcLabel(x) },
     });
     if (multi && k >= 0) card.append(h('span', { class: 'order', text: k + 1, attrs: { 'aria-hidden': 'true' } }));
     // x.thumb do server ghép từ id/slug đã kiểm (/thumbs/045.webp, /pack-thumbs/<gói>/template-<slug>.webp, /poster/…)
@@ -196,7 +198,7 @@
     card.append(h('div', { class: 'meta' },
       h('div', { class: 'id' }, srcBadge(x), h('span', { text: `${shortId(x)} · ${catName(x.category)}` }),
         x.hasEn ? h('span', { class: 'en-tag', text: 'EN', attrs: { title: t('glang.cardEn'), 'aria-label': t('glang.cardEn') } }) : false),
-      h('div', { class: 't', text: x.name })));
+      h('div', { class: 't', text: loc(x, 'name') })));
     if (srcOf(x) !== 'builtin') card.title = x.id;
     return card;
   }
@@ -209,7 +211,7 @@
     const q = $('#q').value.trim().toLowerCase();
     const readyOnly = $('#readyOnly').checked;
     const list = templates.filter((x) => (!cat || x.category === cat) && (!srcFilter || srcOf(x) === srcFilter) && (!readyOnly || x.hasGuidance) &&
-      (!q || `${x.name} ${x.genre} ${x.blurb}`.toLowerCase().includes(q) || String(x.id).includes(q)));
+      (!q || `${x.name} ${x.nameEn || ''} ${x.genre} ${x.genreEn || ''} ${x.blurb} ${x.blurbEn || ''}`.toLowerCase().includes(q) || String(x.id).includes(q)));
     const ready = templates.filter((x) => x.hasGuidance).length;
     $('#tplCount').textContent = t('pick.count', { ready, total: templates.length });
     if (!list.length) {
@@ -274,16 +276,16 @@
     if (!multi) {
       const x = picks[0];
       box.className = 'picked';
-      const info = h('div', {}, h('div', { class: 't' }, srcBadge(x), ` ${shortId(x)} · ${x.name}`), h('div', { class: 'd', text: x.blurb || x.genre || '' }));
+      const info = h('div', {}, h('div', { class: 't' }, srcBadge(x), ` ${shortId(x)} · ${loc(x, 'name')}`), h('div', { class: 'd', text: loc(x, 'blurb') || loc(x, 'genre') || '' }));
       if (srcOf(x) !== 'builtin') info.append(h('div', { class: 'd lock', text: t('pack.lockedNote') }));
       box.replaceChildren(...(x.thumb ? [h('img', { attrs: { src: x.thumb, alt: '' } })] : []), info);
       return;
     }
     box.className = 'picked multi';
-    const strip = h('ul', { class: 'strip', attrs: { 'aria-label': t('picked.strip') } }, picks.map((x, i) => h('li', { class: 'pk', attrs: { title: `${x.id} · ${x.name}` } },
+    const strip = h('ul', { class: 'strip', attrs: { 'aria-label': t('picked.strip') } }, picks.map((x, i) => h('li', { class: 'pk', attrs: { title: `${x.id} · ${loc(x, 'name')}` } },
       x.thumb ? h('img', { attrs: { src: x.thumb, alt: '' } }) : h('span', { class: 'ph' }),
       h('span', { class: 'n', text: i + 1, attrs: { 'aria-hidden': 'true' } }),
-      h('button', { class: 'rm', text: '×', data: { unpick: x.id }, attrs: { type: 'button', 'aria-label': t('picked.remove', { id: x.id, name: x.name }) } }))));
+      h('button', { class: 'rm', text: '×', data: { unpick: x.id }, attrs: { type: 'button', 'aria-label': t('picked.remove', { id: x.id, name: loc(x, 'name') }) } }))));
     box.replaceChildren(
       h('div', { class: 'pm-head' }, h('span', { class: 't', text: t('picked.count', { n: picks.length }) }),
         h('button', { class: 'mini', text: t('picked.clear'), data: { clear: 1 }, attrs: { type: 'button' } })),
@@ -292,13 +294,13 @@
 
   let viewing = null;
   function viewerDesc(x) {
-    return (x.videoKind === 'demo' ? t('viewer.demo') : x.videoKind === 'ref' ? t('viewer.ref') : '') + (x.blurb || '');
+    return (x.videoKind === 'demo' ? t('viewer.demo') : x.videoKind === 'ref' ? t('viewer.ref') : '') + (loc(x, 'blurb') || '');
   }
   function openViewer(id) {
     const x = templates.find((y) => y.id === id);
     if (!x) return;
     viewing = x;
-    $('#vTitle').textContent = `${x.id} · ${x.name}`;
+    $('#vTitle').textContent = `${x.id} · ${loc(x, 'name')}`;
     $('#vDesc').textContent = viewerDesc(x);
     const v = $('#vVideo');
     v.hidden = !x.video;
@@ -324,6 +326,10 @@
     const hint = $('#rwHint');
     hint.classList.toggle('bad', many);
     hint.textContent = many ? t('rw.hintMany', { n: picks.length }) : t('rw.hint');
+    const st = $('#story');
+    st.disabled = !enough || stBusy;
+    st.title = stBusy ? t('st.busy') : !enough ? t('rw.needText') : '';
+    st.querySelector('span').textContent = t(stBusy ? 'st.btnBusy' : 'st.btn');
   }
 
   // ---------- thời lượng ----------
@@ -368,7 +374,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || t('err.status', { s: r.status }));
       rwResult = j;
-      const eng = j.engine === 'api' ? (j.usage?.provider || 'Claude API') : 'Claude Code';
+      const eng = j.engine === 'api' ? (j.usage?.provider || 'FreeLLMAPI') : 'OpenCode';
       const cost = j.usage?.costUSD != null ? ` · ≈ $${Number(j.usage.costUSD).toFixed(3)}` : j.engine === 'api' && j.usage ? t('rw.costUnknown') : '';
       rwSet(() => rwShow('', `<div class="rw-h"><span>${esc(t('rw.title', { id: j.templateId, d: fmtDur(j.durationS) }))}</span><span class="eng">${esc(eng)}${esc(cost)}</span></div>
         <pre id="rwScript">${esc(j.script)}</pre>
@@ -400,13 +406,74 @@
     updateGo();
   });
 
+  // ---------- tạo kịch bản câu chuyện (generator/story.mjs, POST /api/story) ----------
+  let stBusy = false;
+  let stResult = null; // {story, content, engine, usage} chưa dùng
+  let stUndo = null;   // nội dung trước khi bấm "Dùng kịch bản"
+  let stView = null;
+  let appliedStory = null; // {story, content}: chỉ gửi kèm job khi ô nội dung vẫn đúng bản này
+  function stShow(cls, html) { const b = $('#storyBox'); b.className = 'rw ' + cls; b.innerHTML = html; b.hidden = !html; }
+  function stSet(fn) { stView = fn; if (fn) fn(); else stShow('', ''); }
+  async function story() {
+    if (stBusy) return;
+    const idea = $('#content').value.trim();
+    if (idea.length < 10) return;
+    stBusy = true; stResult = null;
+    const btn = $('#story');
+    btn.classList.add('busy');
+    updateGo();
+    stSet(() => stShow('load', esc(t('st.loading', { d: fmtDur(durS() || 30) }))));
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 130_000);
+    try {
+      const r = await fetch('/api/story', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+        body: JSON.stringify({ idea, durationS: durS() }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || t('err.status', { s: r.status }));
+      stResult = j;
+      const eng = j.engine === 'api' ? (j.usage?.provider || 'FreeLLMAPI') : 'OpenCode';
+      const cost = j.usage?.costUSD != null ? ` · ≈ $${Number(j.usage.costUSD).toFixed(3)}` : j.engine === 'api' && j.usage ? t('rw.costUnknown') : '';
+      stSet(() => stShow('', `<div class="rw-h"><span>${esc(t('st.title', { n: j.story.scenes.length, d: fmtDur(j.story.totalDurationS) }))}</span><span class="eng">${esc(eng)}${esc(cost)}</span></div>
+        <pre id="stScript">${esc(j.content)}</pre>
+        ${j.story.warnings?.length ? `<div class="rw-n">⚠ ${esc(j.story.warnings.map((w) => I.srv(w)).join(' · '))}</div>` : ''}
+        ${j.fallbackFrom ? `<div class="rw-n">${esc(t('rw.fallback', { why: j.fallbackFrom }))}</div>` : ''}
+        <div class="rw-a"><button type="button" class="use" data-st="use">${esc(t('st.use'))}</button><button type="button" data-st="drop">${esc(t('rw.drop'))}</button></div>`));
+    } catch (e) {
+      const msg = e.name === 'AbortError' ? null : e.message;
+      stSet(() => stShow('err-box', esc(msg ?? t('rw.timeout'))));
+    } finally {
+      clearTimeout(timer);
+      stBusy = false;
+      btn.classList.remove('busy');
+      updateGo();
+    }
+  }
+  $('#story').addEventListener('click', story);
+  $('#storyBox').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-st]')?.dataset.st;
+    if (!a) return;
+    if (a === 'use' && stResult) {
+      stUndo = $('#content').value;
+      appliedStory = { story: stResult.story, content: stResult.content };
+      $('#content').value = stResult.content.slice(0, 4000);
+      stResult = null;
+      stSet(() => stShow('', `<div class="rw-h"><span>${esc(t('st.replaced'))}</span></div><div class="rw-a"><button type="button" data-st="undo">${esc(t('rw.undo'))}</button><button type="button" data-st="close">${esc(t('rw.close'))}</button></div>`));
+    } else if (a === 'undo' && stUndo !== null) {
+      $('#content').value = stUndo; stUndo = null; appliedStory = null;
+      stSet(null);
+    } else { stResult = null; stSet(null); }
+    updateGo();
+  });
+
   async function submit() {
     $('#formErr').textContent = '';
     const btn = $('#go');
     if (!picks.length) return;
     btn.disabled = true; btn.classList.add('busy'); btn.querySelector('span').textContent = t('go.sending');
     const batch = picks.length > 1;
-    const common = { content: $('#content').value, durationS: durS(), aspect: ratio, mode: $('#mode').value, model: $('#model').value, runAt: runAtValue(), audio: window.LumAudio?.value(), guidanceLang: glang };
+    const common = { content: $('#content').value, durationS: durS(), aspect: ratio, mode: $('#mode').value, model: $('#model').value, runAt: runAtValue(), audio: window.LumAudio?.value(), guidanceLang: glang, ...(appliedStory && $('#content').value === appliedStory.content ? { story: appliedStory.story } : {}) };
     try {
       const r = await fetch(batch ? '/api/jobs/batch' : '/api/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -576,7 +643,7 @@
     $('#modeHint').textContent = {
       auto: t('mode.hintAuto', { m: modeLabel(cfg.autoResolves) || '…' }),
       api: t('mode.hintApi'),
-      claude: t('mode.hintClaude'),
+      opencode: t('mode.hintOpencode'),
       manual: t('mode.hintManual'),
     }[m] + (cfg.outputDir ? t('mode.hintExport') : '');
   };
@@ -614,10 +681,10 @@
     return fetch('/api/config').then((r) => r.json()).then((c) => {
       cfg = c;
       if (first) $('#mode').value = c.defaultMode;
-      $('#mode').querySelector('[value=claude]').disabled = !c.claudeAvailable;
+      $('#mode').querySelector('[value=opencode]').disabled = !c.opencodeAvailable;
       $('#mode').querySelector('[value=api]').disabled = !c.apiAvailable;
-      // nhà cung cấp khác Anthropic (Kiểm tra máy → Nhà cung cấp AI): đổi nhãn ô "Claude API"
-      $('#mode').querySelector('[value=api]').textContent = c.apiProvider && c.apiProvider !== 'anthropic' ? 'API · ' + (c.apiProviderLabel || c.apiProvider) : 'Claude API';
+      // nhãn ô API theo nhà cung cấp đang chọn (Kiểm tra máy → Nhà cung cấp AI)
+      $('#mode').querySelector('[value=api]').textContent = 'API · ' + (c.apiProviderLabel || c.apiProvider || 'FreeLLMAPI');
       if ($('#mode').selectedOptions[0]?.disabled) $('#mode').value = 'auto';
       modeHint();
     }).catch(() => {});

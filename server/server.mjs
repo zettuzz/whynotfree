@@ -8,8 +8,9 @@ import {
   ROOT, JOBS, TEMPLATES, loadCatalog, templateName, createJob, runJob, renderJob, readJob, listJobs, readLog, markStale,
   dueJobs, resolveMode, submitScene, previewJob, createJobs, MAX_BATCH,
 } from '../generator/jobs.mjs';
-import { findClaude } from '../generator/claude.mjs';
+import { findOpencode } from '../generator/opencode.mjs';
 import { rewriteScript, resolveRewriteEngine, REWRITE_MAX_CHARS } from '../generator/rewrite.mjs';
+import { generateStory, resolveStoryEngine, STORY_MAX_CHARS } from '../generator/story.mjs';
 import { config } from '../generator/config.mjs';
 import { llmReady, activeProviderId, providerConfig } from '../generator/llm.mjs';
 import { reAudio, listVersions, audioBusy, saveAudioSpec } from '../generator/audio-job.mjs';
@@ -243,6 +244,8 @@ function draftTestRunner(id) {
 
 let rewriteBusy = false;
 let rewriteLast = 0;
+let storyBusy = false;
+let storyLast = 0;
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}`);
@@ -275,7 +278,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/templates' && req.method === 'GET') return send(res, 200, templateList());
     if (p === '/api/version' && req.method === 'GET') return send(res, 200, { version: PKG_VERSION, update: updateState });
     if (p === '/api/config' && req.method === 'GET') {
-      return send(res, 200, { defaultMode: DEFAULT_MODE, autoResolves: resolveMode('auto'), claudeAvailable: !!findClaude(), apiAvailable: llmReady(), apiProvider: activeProviderId(), apiProviderLabel: ((c) => (c.id === 'custom' && c.origin ? new URL(c.origin).host : c.label))(providerConfig()), outputDir: !!config.outputDir(), rewriteEngine: resolveRewriteEngine() });
+      return send(res, 200, { defaultMode: DEFAULT_MODE, autoResolves: resolveMode('auto'), opencodeAvailable: !!findOpencode(), apiAvailable: llmReady(), apiProvider: activeProviderId(), apiProviderLabel: ((c) => (c.id === 'custom' && c.origin ? new URL(c.origin).host : c.label))(providerConfig()), outputDir: !!config.outputDir(), rewriteEngine: resolveRewriteEngine(), storyEngine: resolveStoryEngine() });
     }
     if (p === '/api/rewrite' && req.method === 'POST') {
       // Chống bấm liên tục: mỗi lúc 1 lượt, cách nhau ≥ 3 giây.
@@ -294,10 +297,27 @@ const server = http.createServer(async (req, res) => {
         rewriteBusy = false; rewriteLast = Date.now();
       }
     }
+    if (p === '/api/story' && req.method === 'POST') {
+      // Kịch bản câu chuyện: ý tưởng → JSON có cấu trúc + nội dung dán được vào ô Nội dung. 1 lượt mỗi lúc.
+      if (storyBusy) return send(res, 429, { error: 'Đang viết 1 kịch bản, chờ xong rồi bấm tiếp' });
+      if (Date.now() - storyLast < 3000) return send(res, 429, { error: 'Bấm chậm lại chút (cách nhau 3 giây)' });
+      const body = await readBody(req);
+      if (String(body.idea || '').length > STORY_MAX_CHARS) return send(res, 413, { error: `Ý tưởng quá dài (tối đa ${STORY_MAX_CHARS} ký tự)` });
+      storyBusy = true;
+      try {
+        const r = await generateStory({ idea: body.idea, durationS: body.durationS, tone: body.tone, audience: body.audience, brand: body.brand, cta: body.cta, sceneLenS: body.sceneLenS, lang: body.lang, engine: body.engine });
+        console.log(`[story] ${r.story.scenes.length} cảnh, ${r.story.totalDurationS}s, ${r.engine}${r.fallbackFrom ? ' (sau khi ' + r.fallbackFrom + ')' : ''}`);
+        return send(res, 200, r);
+      } catch (e) {
+        return send(res, /chưa cấu hình AI/i.test(e.message) ? 503 : 422, { error: e.message });
+      } finally {
+        storyBusy = false; storyLast = Date.now();
+      }
+    }
     if (p === '/api/jobs' && req.method === 'GET') return send(res, 200, listJobs().map((j) => jobView(j)));
     if (p === '/api/jobs' && req.method === 'POST') {
       const body = await readBody(req);
-      const job = createJob({ templateId: body.templateId, content: body.content, durationS: body.durationS, aspect: body.aspect, mode: body.mode || DEFAULT_MODE, model: body.model, runAt: body.runAt, source: body.source || 'web', audio: body.audio, guidanceLang: body.guidanceLang });
+      const job = createJob({ templateId: body.templateId, content: body.content, durationS: body.durationS, aspect: body.aspect, mode: body.mode || DEFAULT_MODE, model: body.model, runAt: body.runAt, source: body.source || 'web', audio: body.audio, guidanceLang: body.guidanceLang, story: body.story });
       await startJob(job);
       return send(res, 201, jobView(readJob(job.id), true));
     }
@@ -308,7 +328,7 @@ const server = http.createServer(async (req, res) => {
       if (body.templateIds.length > MAX_BATCH) return send(res, 400, { error: `Tối đa ${MAX_BATCH} mẫu mỗi lô` });
       let jobs;
       try {
-        jobs = createJobs({ templateIds: body.templateIds, content: body.content, durationS: body.durationS, aspect: body.aspect, mode: body.mode || DEFAULT_MODE, model: body.model, runAt: body.runAt, source: body.source || 'web', audio: body.audio, guidanceLang: body.guidanceLang });
+        jobs = createJobs({ templateIds: body.templateIds, content: body.content, durationS: body.durationS, aspect: body.aspect, mode: body.mode || DEFAULT_MODE, model: body.model, runAt: body.runAt, source: body.source || 'web', audio: body.audio, guidanceLang: body.guidanceLang, story: body.story });
       } catch (e) { return send(res, 400, { error: e.message, badIds: e.badIds || [] }); }
       for (const job of jobs) await startJob(job);
       console.log(`[batch] ${jobs.length} job: ${jobs.map((j) => j.templateId).join(', ')}`);
