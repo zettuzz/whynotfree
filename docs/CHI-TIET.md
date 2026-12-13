@@ -32,21 +32,31 @@ Hướng dẫn nối agent (có hình): [docs/HUONG-DAN-KET-NOI-AGENT.md](HUONG-
 job {templateId, content, durationS=8 (3 giây → 10 phút; "90" hoặc "1:30"), aspect=9:16, mode, runAt?}
   ├─ runAt ở tương lai → scheduled; server (15 giây/lần) hoặc `node cli.mjs run-due` chạy khi tới giờ
   └─ generator/prompt.mjs : PROMPT.md = nội dung + templates/guidance/<id>.md + engine/AUTHORING.md + luật chung
-      ├─ auto   : api (có khoá) → claude (có lệnh claude) → manual
+      ├─ auto   : api (có khoá) → opencode (có lệnh opencode) → manual
       ├─ api    : Anthropic Messages API: GEN_MODEL viết brief.json + scene; REVIEW_MODEL nhìn preview.jpg (+ ref-sheet.jpg nếu máy có),
       │           đối chiếu §12 Tự kiểm, sửa ≤ 2 vòng. Token + chi phí ghi vào job.json (usage)
-      ├─ claude : claude -p trong jobs/<id>/, chỉ được Read/Write/Edit + 2 lệnh node preview/render
+      ├─ opencode: `opencode run` (headless) trong jobs/<id>/, không tool ngoài thư mục job
       └─ manual (= agent) : dừng ở waiting_agent; agent ngoài viết cảnh (submit_scene / ghi file) rồi render
   └─ engine/preview.mjs → preview.jpg (lưới 4×4 khung 0,0 / 0,5 / … / 7,5s) + kiểm font + bắt lỗi shader
   └─ engine/render.mjs  → out.mp4 (H.264, yuv420p, 1080×1920, 30fps) → chép ra OUTPUT_DIR
 ```
 Trạng thái: `scheduled → queued → generating → (waiting_agent) → previewing → rendering → done | error`.
 
-**Video dài** (> 12 giây): PROMPT dặn AI chia thành nhiều cảnh 6–10 giây nối nhau theo §10 của guidance, giữ phần tử xuyên suốt, mỗi khung là hàm thuần của t, `render(t)` < 1 giây. Render tăng theo tỉ lệ (video 8 giây ≈ 20–60 giây render → 1:30 ≈ 4–11 phút; 10:00 ≈ 25–75 phút). Mỗi lượt HyperFrames được giới hạn 10 phút + 2 phút cho mỗi 8 giây video (trần 3 giờ); Claude Code viết cảnh được 25 phút, video > 1 phút thêm 5 phút mỗi phút (trần 90 phút).
+**Video dài** (> 12 giây): PROMPT dặn AI chia thành nhiều cảnh 6–10 giây nối nhau theo §10 của guidance, giữ phần tử xuyên suốt, mỗi khung là hàm thuần của t, `render(t)` < 1 giây. Render tăng theo tỉ lệ (video 8 giây ≈ 20–60 giây render → 1:30 ≈ 4–11 phút; 10:00 ≈ 25–75 phút). Mỗi lượt HyperFrames được giới hạn 10 phút + 2 phút cho mỗi 8 giây video (trần 3 giờ); OpenCode viết cảnh được 25 phút, video > 1 phút thêm 5 phút mỗi phút (trần 90 phút).
 
 ## Viết lại kịch bản
 Nút **Viết lại kịch bản** cạnh ô Nội dung (và `POST /api/rewrite {templateId, content, durationS}` → `{script, notes, engine, usage}`, CLI `node cli.mjs rewrite`, MCP `rewrite_script`): AI đọc §1–§3 và §10 guidance của mẫu, viết lại nội dung thành các ô nội dung đúng giới hạn ký tự, chia cảnh theo thời lượng; giữ ý, số liệu, thương hiệu, CTA; không bịa số liệu thật. Nội dung ≤ 4000 ký tự, tối đa 90 giây/lượt, server chỉ chạy 1 lượt một lúc (cách nhau ≥ 3 giây). Lõi: `generator/rewrite.mjs`.
-Engine: `api` (có `ANTHROPIC_API_KEY`, model `REWRITE_MODEL`) → `claude` (Claude Code headless `claude -p --tools ""`, không tool, không MCP, chạy trong thư mục tạm trống) → chưa có cả hai thì báo "Chưa cấu hình AI". Ở `auto`, khoá API bị từ chối (401/403) mà máy có Claude Code thì tự chuyển sang `claude` và ghi rõ trong kết quả (`fallbackFrom`).
+Engine: `api` (nhà cung cấp đang chọn, mặc định FreeLLMAPI, model `REWRITE_MODEL`) → `opencode` (OpenCode headless, chạy trong thư mục tạm trống) → chưa có cả hai thì báo "Chưa cấu hình AI". Ở `auto`, lỗi khoá API (401/403) hoặc lỗi tạm thời (5xx, 429, mạng, timeout) mà máy có OpenCode thì tự chuyển sang `opencode` và ghi rõ trong kết quả (`fallbackFrom`).
+
+## Story & Script Studio
+Trang riêng `/script` (**Script Studio**) viết kịch bản câu chuyện *trước khi* chọn mẫu: ý tưởng → JSON có cấu trúc (beat, từng cảnh, on-screen, lời đọc, thời lượng khớp) → gửi sang trang dựng video. Lõi: `generator/story.mjs`.
+
+- Giao diện: `server/public/script.html` + `script.css` + `script.js`; form gồm ý tưởng, nền tảng, góc hook, cấu trúc, kiểu CTA, thời lượng, giọng điệu, người xem, thương hiệu, series, từ khoá. Các nhóm chọn dùng chip `role="radio"`, nhãn dài nằm trong `title`/`aria-label`.
+- Playbook: `STORY_PRESETS` (platforms / hooks / structures / ctas, mỗi mục `{id, label, rule}`) vừa đổ vào chip trong UI (`GET /api/story/presets`) vừa được chèn vào đề gửi AI (`## Playbook for this request`) — sửa một chỗ là đổi cả hai.
+- REST: `POST /api/story {idea, durationS, platform, hook, structure, ctaType, series, keywords, tone, audience, brand, cta, sceneLenS, lang, engine}` → `{story, content, engine, usage, fallbackFrom?}`; 1 lượt mỗi lúc, cách nhau ≥ 3 giây (429); chưa cấu hình AI → 503, lỗi khác → 422.
+- CLI: `node cli.mjs story --idea … [--platform --hook --structure --cta-type --series --keywords]`; MCP: `generate_story`.
+- Bàn giao: Script Studio ghi `lumreels.pendingStory` (`{story, content, at}`) vào `localStorage` rồi mở trang chính; `app.js` đọc khi tải, điền nội dung + thời lượng, mở tab mẫu và hiện banner. Khi dựng, job chỉ mang `story` nếu ô nội dung vẫn đúng nội dung đã nhận (người dùng sửa tay thì bỏ `story` để AI viết lại theo nội dung mới).
+- Kiểm: `node server/test/story-check.mjs [port]` (logic + HTTP tuỳ chọn, không cần khoá AI).
 
 ## Chọn nhiều mẫu cùng lúc
 Bật công tắc **Chọn nhiều mẫu** cạnh bộ lọc, bấm các mẫu (tối đa 12; thẻ đang chọn có số thứ tự), gõ nội dung một lần, bấm **Dựng N video**: app tạo **1 job cho mỗi mẫu**, cùng nội dung, thời lượng, âm thanh, chế độ, model, giờ hẹn. Model "Tự chọn" thì mỗi job tự chọn theo mẫu của nó (3D/shader → Opus, 2D → Sonnet). Khung bên phải hiện dải ảnh các mẫu đã chọn (× để bỏ từng mẫu, "Bỏ chọn hết"). "Viết lại kịch bản" chỉ dùng khi chọn 1 mẫu (mỗi mẫu có ô nội dung khác nhau). Tắt công tắc thì quay về chọn 1 (giữ mẫu đầu tiên).

@@ -18,11 +18,8 @@
 <header class="top">
   <div class="brand"><span class="mark" aria-hidden="true"></span>LumReels</div>
   <p class="tag" data-i18n="top.tag">Chọn mẫu, dán nội dung, AI dựng cảnh, ra MP4 dọc 1080×1920, hoặc khung 16:9, 4:3, 3:4.</p>
-  <button type="button" class="ghost packs-open" id="packsOpen" data-packs-open><span data-i18n="pack.mineBtn">Gói của tôi</span></button>
-  <div class="lang-sw" role="group" aria-label="Ngôn ngữ giao diện" data-i18n-aria="lang.group">
-    <button type="button" data-lang="vi" aria-pressed="true" aria-label="Tiếng Việt" data-i18n-aria="lang.vi">VI</button>
-    <button type="button" data-lang="en" aria-pressed="false" aria-label="Tiếng Anh" data-i18n-aria="lang.en">EN</button>
-  </div>
+  <button type="button" class="ghost packs-open" id="packsOpen" data-packs-open><span data-i18n="pack.mineBtn">My packs</span></button>
+  <a class="ghost script-open" href="/script"><span data-i18n="script.open">Script Studio</span></a>
 </header>
 <div id="update-banner" class="update-banner" role="status" hidden>
   <span class="ub-text"></span>
@@ -73,7 +70,7 @@
   <aside class="compose" aria-labelledby="h-compose">
     <div class="sticky">
       <h2 id="h-compose"><span class="step">2</span><span data-i18n="compose.h">Nội dung</span></h2>
-      <div id="picked" class="picked empty">Chưa chọn mẫu. Bấm 1 mẫu sáng màu bên trái.</div>
+      <div id="picked" class="picked empty" data-i18n="pick.empty">No template picked. Click one of the cards on the left.</div>
       <div class="field-head">
         <label class="field" for="content" data-i18n="compose.label">Nội dung video</label>
         <button type="button" id="rewrite" class="ghost" disabled aria-describedby="rwHint">
@@ -88,7 +85,7 @@
       <textarea id="content" rows="7" maxlength="4000" data-i18n-placeholder="compose.ph" placeholder="Ví dụ: Mỗi tháng bỏ 3 triệu vào quỹ chỉ số, lãi giả định 10%/năm, sau 20 năm có bao nhiêu? Kênh: Lumfin. CTA: Theo dõi để biết thêm mẹo tiền"></textarea>
       <div class="hint"><span id="chars">0</span><span data-i18n="compose.charsTail">/4000 ký tự · ghi luôn tên kênh và CTA nếu có</span></div>
       <div class="hint" id="rwHint">Viết lại kịch bản: AI xếp nội dung vào đúng ô của mẫu đang chọn và thời lượng bên dưới, giữ nguyên số liệu, tên kênh, CTA.</div>
-      <div class="hint" id="stHint">Tạo kịch bản: AI biến ý tưởng thành kịch bản câu chuyện (hook, cảnh, lời đọc, CTA) theo thời lượng bên dưới.</div>
+      <div class="hint" id="stHint">Script: AI turns the idea into a story script (hook, scenes, narration, CTA) that fits the length below. For platform, hook and structure controls, open <a href="/script">Script Studio</a>.</div>
       <div id="rwBox" class="rw" hidden aria-live="polite"></div>
       <div id="storyBox" class="rw" hidden aria-live="polite"></div>
 
@@ -251,8 +248,8 @@
           <p class="cr-sub" data-i18n="cr.sub1">Video nói trước máy, tiếng Việt. AI cắt khoảng lặng, làm phụ đề, zoom và đồ hoạ.</p>
           <div class="drop" id="edDrop" role="button" tabindex="0" aria-label="Chọn hoặc kéo thả video" data-i18n-aria="ed.dropAria">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-            <span class="big">Kéo thả video vào đây</span>
-            <span class="small">hoặc bấm để chọn · mp4, mov, mkv… tối đa 2 GB · nói trước máy, tiếng Việt</span>
+            <span class="big" data-i18n="ed.dropBig">Drop your video here</span>
+            <span class="small" data-i18n="ed.dropSmall">or click to choose · mp4, mov, mkv · up to 2 GB</span>
           </div>
           <label class="sr" for="edVideo" data-i18n="ed.fileLabel">File video</label><input type="file" id="edVideo" accept="video/*,.mkv,.mov" hidden />
           <section class="sty-libbox" id="edLibBox" aria-labelledby="edLibH" hidden>

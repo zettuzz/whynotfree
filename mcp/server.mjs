@@ -189,10 +189,16 @@ server.registerTool('generate_story', {
     cta: z.string().max(160).optional(),
     sceneLenS: z.number().min(3).max(10).optional().describe('Độ dài trung bình mỗi cảnh (giây). Mặc định 5.'),
     lang: z.string().max(10).optional().describe('Mã ngôn ngữ cho kịch bản (en, vi…). Bỏ trống = theo ngôn ngữ ý tưởng.'),
+    platform: z.enum(['tiktok', 'reels', 'shorts', 'linkedin']).optional().describe('Nền tảng đích; chèn playbook độ dài/nhịp tương ứng.'),
+    hook: z.enum(['auto', 'stat', 'question', 'loop', 'contrarian', 'mistake', 'before_after']).optional().describe('Góc hook.'),
+    structure: z.enum(['auto', 'pas', 'aida', 'listicle', 'story']).optional().describe('Cấu trúc thân bài.'),
+    ctaType: z.enum(['auto', 'follow', 'comment', 'save', 'share', 'link', 'none']).optional().describe('Kiểu CTA.'),
+    series: z.string().max(80).optional().describe('Tên series/phần, để hook/CTA nối mạch mà không giả định đã xem phần trước'),
+    keywords: z.string().max(200).optional().describe('Từ khoá phải xuất hiện tự nhiên, cách nhau bằng dấu phẩy'),
   },
-}, async ({ idea, durationS, tone, audience, brand, cta, sceneLenS, lang }) => {
+}, async ({ idea, durationS, tone, audience, brand, cta, sceneLenS, lang, platform, hook, structure, ctaType, series, keywords }) => {
   try {
-    const r = await generateStory({ idea, durationS, tone, audience, brand, cta, sceneLenS, lang });
+    const r = await generateStory({ idea, durationS, tone, audience, brand, cta, sceneLenS, lang, platform, hook, structure, ctaType, series, keywords });
     return { content: [json({ ...r, next: 'Dùng content làm content cho create_video (templateId hợp câu chuyện), và truyền story vào create_video nếu muốn chia cảnh đúng mốc.' })] };
   } catch (e) { return fail(e.message); }
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CLI cho người và AI agent.
 //   node cli.mjs make --template 009[,045,062] --content <file|chuỗi> [--duration 8] [--ratio 9:16|16:9|4:3|3:4] [--mode manual|agent|opencode|api|auto] [--at 2026-11-28T07:00] [--json]
-//   node cli.mjs story --idea <file|chuỗi> [--duration 30] [--tone …] [--audience …] [--brand …] [--cta …] [--scene-len 8] [--lang en|vi] [--engine auto|api|opencode] [--out story.json] [--json]
+//   node cli.mjs story --idea <file|chuỗi> [--duration 30] [--tone …] [--audience …] [--brand …] [--cta …] [--scene-len 8] [--lang en|vi] [--platform tiktok|reels|shorts|linkedin] [--hook …] [--structure …] [--cta-type …] [--series …] [--keywords …] [--engine auto|api|opencode] [--out story.json] [--json]
 //   node cli.mjs rewrite --template 009 --content <file|chuỗi> [--duration 30] [--engine auto|api|opencode] [--json]
 //   node cli.mjs run-due            (chạy các job hẹn giờ đã tới giờ — cho Windows Task Scheduler)
 //   node cli.mjs render <jobId> [--quality draft|looks|delivery] [--audio file]
@@ -47,8 +47,12 @@ function usage() {
        api: gọi API của nhà cung cấp đang chọn (mặc định FreeLLMAPI). auto: api → opencode → manual.
        --at 2026-11-28T07:00 : hẹn giờ (giờ máy). Job ở trạng thái scheduled; server đang bật tự chạy,
                               hoặc Task Scheduler gọi: node cli.mjs run-due
-  story --idea <file|chuỗi> [--duration 30] [--tone …] [--audience …] [--brand …] [--cta …] [--scene-len 8] [--lang en|vi] [--engine auto|api|opencode] [--out story.json] [--json]
+  story --idea <file|chuỗi> [--duration 30] [--tone …] [--audience …] [--brand …] [--cta …] [--scene-len 8] [--lang en|vi]
+        [--platform tiktok|reels|shorts|linkedin] [--hook auto|stat|question|loop|contrarian|mistake|before_after]
+        [--structure auto|pas|aida|listicle|story] [--cta-type auto|follow|comment|save|share|link|none]
+        [--series «tên series»] [--keywords «a, b»] [--engine auto|api|opencode] [--out story.json] [--json]
                        ý tưởng → kịch bản câu chuyện có cấu trúc (cảnh, chữ trên màn, lời đọc, CTA).
+                       --platform/--hook/--structure/--cta-type chèn playbook tương ứng (giống trang /script).
                        In ra bản đọc được; --out ghi JSON đầy đủ. Dùng nội dung đó cho: node cli.mjs make --content …
   rewrite --template <id> --content <file|chuỗi> [--duration 8] [--engine auto|api|opencode] [--guidance-lang auto|vi|en] [--json]
                        viết lại nội dung thành kịch bản hợp mẫu + thời lượng (in ra, không tạo job)
@@ -287,7 +291,15 @@ try {
   if (cmd === 'story') {
     if (!opt.idea) { usage(); process.exit(2); }
     const sv = (k) => (typeof opt[k] === 'string' ? opt[k] : undefined);
-    const r = await generateStory({ idea: readContent(String(opt.idea)), durationS: opt.duration === true ? undefined : opt.duration, tone: sv('tone'), audience: sv('audience'), brand: sv('brand'), cta: sv('cta'), sceneLenS: opt['scene-len'] === true ? undefined : opt['scene-len'], lang: sv('lang'), engine: typeof opt.engine === 'string' ? opt.engine : undefined });
+    const r = await generateStory({
+      idea: readContent(String(opt.idea)),
+      durationS: opt.duration === true ? undefined : opt.duration,
+      tone: sv('tone'), audience: sv('audience'), brand: sv('brand'), cta: sv('cta'),
+      sceneLenS: opt['scene-len'] === true ? undefined : opt['scene-len'],
+      lang: sv('lang'), engine: typeof opt.engine === 'string' ? opt.engine : undefined,
+      platform: sv('platform'), hook: sv('hook'), structure: sv('structure'), ctaType: sv('cta-type'),
+      series: sv('series'), keywords: sv('keywords'),
+    });
     const outFile = typeof opt.out === 'string' ? opt.out : null;
     if (outFile) fs.writeFileSync(outFile, JSON.stringify(r, null, 2));
     if (opt.json) out(r);

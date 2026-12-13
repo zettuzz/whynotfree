@@ -1147,6 +1147,8 @@
   const en = {
     'meta.title': 'LumReels — vertical videos from templates',
     'top.tag': 'Pick a template, paste your text, AI builds the scenes. Out comes a 1080×1920 vertical MP4, or 16:9, 4:3, 3:4.',
+    'script.open': 'Script Studio',
+    'script.banner': 'Script from Script Studio applied below. Pick a template, then build.',
     'lang.group': 'Interface language',
     'lang.vi': 'Vietnamese (VI)',
     'lang.en': 'English (EN)',
@@ -1155,6 +1157,7 @@
     'update.text': (v) => `${v.n} new update${S(v.n)} for LumReels${v.first ? ` (${v.first}${v.n > 1 ? ', …' : ''})` : ''}. Quit the app and run `,
     'update.after': ' to update.',
 
+    'pick.empty': 'No template picked. Click one of the cards on the left.',
     'tabs.aria': 'Mode',
     'tabs.tpl': 'From a template',
     'tabs.edit': 'Edit your video',
@@ -1505,7 +1508,7 @@
     'ed.h': 'Your video',
     'ed.dropAria': 'Choose or drop a video',
     'ed.dropBig': 'Drop your video here',
-    'ed.dropSmall': 'or click to choose · mp4, mov, mkv… up to 2 GB · talking to camera, in Vietnamese',
+    'ed.dropSmall': 'or click to choose · mp4, mov, mkv · up to 2 GB',
     'ed.fileLabel': 'Video file',
     'ed.style': 'Edit style',
     'ed.music': 'Background music',
@@ -2313,6 +2316,29 @@
   };
   // Mảnh câu trong gợi ý cài đặt / tên giọng ("Heart (US, nữ)").
   const SRV_EN_PARTS = [
+    // lỗi nhà cung cấp AI (generator/llm.mjs friendly()) — câu đầy đủ, khớp trước mọi mảnh khác
+    ['Nhà cung cấp AI', 'AI provider'],
+    [' Máy chủ báo: "', ' Server said: "'],
+    [/^(.+?): khoá không hợp lệ hoặc đã bị thu hồi \(lỗi 401\)\. Mở "Kiểm tra máy" để dán khoá đúng\.$/, '$1: the key is invalid or was revoked (401). Open System check to paste the right key.'],
+    [/^(.+?): khoá không có quyền dùng model này \(lỗi 403\)\./, '$1: this key is not allowed to use that model (403).'],
+    [/^(.+?): không thấy đường dẫn API \(lỗi 404\)\. Kiểm tra Base URL \(thường kết thúc bằng \/v1\)\./, '$1: the API path was not found (404). Check the Base URL (it usually ends with /v1).'],
+    [/^(.+?): model "(.+?)" không có hoặc sai tên \(lỗi (\S+)\)\. Kiểm tra lại tên model\./, '$1: model "$2" is missing or misnamed ($3). Check the model name.'],
+    [/^(.+?): model "(.+?)" không nhận số token ra đang xin \(lỗi (\S+)\)\. Đặt "Giới hạn token ra mỗi lượt" nhỏ hơn\./, '$1: model "$2" will not take that many output tokens ($3). Lower "Max output tokens".'],
+    [/^(.+?): máy chủ từ chối yêu cầu \(lỗi (\S+)\)\./, '$1: the server rejected the request ($2).'],
+    [/^(.+?): đang bị giới hạn lượt gọi hoặc hết hạn mức \(lỗi 429\)\. Thử lại sau\./, '$1: rate limited or out of quota (429). Try again later.'],
+    [/^(.+?): máy chủ đang lỗi \(lỗi (\S+)\)\. Thử lại sau\./, '$1: the server is failing ($2). Try again later.'],
+    [/^(.+?): máy chủ chuyển hướng sang địa chỉ khác \(lỗi (\S+)\)\. LumReels không theo chuyển hướng để khoá không bị gửi đi nơi khác: điền đúng Base URL cuối cùng\./, '$1: the server redirects elsewhere ($2). LumReels does not follow redirects, so your key is not sent to another host: enter the final Base URL.'],
+    [/^(.+?): quá (\S+) giây không trả lời\. Máy chủ chậm hoặc model quá nặng\./, '$1: no answer after $2 seconds. The server is slow or the model is too heavy.'],
+    [/^(.+?): không kết nối được (.+?)\. Kiểm tra mạng, Base URL, hoặc phần mềm local \(Ollama\/LM Studio\) đã bật chưa\./, '$1: cannot reach $2. Check your connection, the Base URL, or whether the local app (Ollama/LM Studio) is running.'],
+    [/^(.+?): trả về dữ liệu không đúng dạng API \(Base URL có trỏ đúng API không\?\)\./, '$1: returned data that is not the API shape (is the Base URL pointing at the right API?).'],
+    [/^(.+?): chưa có khoá API\. Dán khoá trong "Kiểm tra máy"\.$/, '$1: no API key yet. Paste the key in System check.'],
+    [/^(.+?): chưa điền tên model dựng cảnh\.$/, '$1: no scene-building model name set.'],
+    [/^(.+?): Base URL không hợp lệ\.$/, '$1: the Base URL is not valid.'],
+    [/^(.+?): không thử kết nối https tới địa chỉ mạng nội bộ \(.*\)\.$/, '$1: not probing https on a private network address.'],
+    [/^(.+?): model từ chối trả lời\.$/, '$1: the model refused to answer.'],
+    [/^(.+?): lỗi không rõ( \(mã (\S+)\))?\.$/, '$1: unknown error$2.'],
+    [' (mã ', ' (code '],
+
     // cắt clip dài (edit/long*.mjs, ytdlp.mjs)
     [/^video dài (\d+) phút; tối đa 30 phút — .*$/, 'the video is $1 minutes; the limit is 30 minutes. For longer videos use the "Long video to reels" tab'],
     [/^link không phải video YouTube hợp lệ.*$/, 'not a valid YouTube video link (youtube.com/watch?v=… or youtu.be/…)'],
@@ -2429,13 +2455,17 @@
     [/^Bấm chậm lại chút \(cách nhau (\d+) giây\)$/, 'Slow down a bit (wait $1 seconds between clicks)'],
     [/^Cảnh (\d+): lời đọc có thể dài hơn ([\d.,]+)s \((\d+) từ \/ ngân sách ~(\d+)\)$/, 'Scene $1: narration may be longer than $2s ($3 words / budget ~$4)'],
     [/^Số liệu không có trong ý tưởng: (.+) \(kiểm lại kẻo bịa số\)$/, 'Numbers not in the idea: $1 (double-check for made-up figures)'],
+    [/^Chưa cấu hình AI: .*$/, 'No AI configured: open System check to pick an API provider, or install OpenCode.'],
+    [/^lang không hợp lệ: .*$/, 'Invalid language code (use en, vi, en-US…).'],
+    [/^engine không hợp lệ: .*$/, 'Invalid engine (use auto, api or opencode).'],
+    [/^(.+) từ chối viết kịch bản$/, '$1 refused to write the script. Try again.'],
+    [/^api lỗi (\d+) \(khoá API không hợp lệ\)$/, 'the API returned $1 (invalid API key)'],
+    [/^api lỗi (\S+) \(nhà cung cấp đang lỗi\)$/, 'the API returned $1 (provider is failing)'],
   ];
 
   const TABLE = { vi, en };
-  const KEY = 'lumreels.lang';
-  let lang = 'en';
-  try { lang = localStorage.getItem(KEY) || ''; } catch { lang = ''; }
-  if (lang !== 'vi' && lang !== 'en') lang = 'en';
+  // Giao diện chỉ dùng tiếng Anh. Giữ nguyên API set()/lang/locale để code cũ và panel không vỡ.
+  const lang = 'en';
 
   function t(key, vars = {}) {
     let v = TABLE[lang][key];
@@ -2459,16 +2489,8 @@
   function syncSwitch() {
     document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   }
-  function set(next) {
-    if (next !== 'vi' && next !== 'en') return;
-    const changed = next !== lang;
-    lang = next;
-    try { localStorage.setItem(KEY, lang); } catch { /* bỏ qua */ }
-    document.documentElement.lang = lang;
-    apply();
-    syncSwitch();
-    if (changed) window.dispatchEvent(new CustomEvent('lumreels:lang', { detail: { lang } }));
-  }
+  /** Ngôn ngữ giao diện cố định tiếng Anh: set('vi') không làm gì. */
+  function set() { /* English only */ }
 
   /** Panel tự chứa thêm bảng chữ riêng: I18N.extend({ 'k': 'vi' }, { 'k': 'en' }). Khoá có sẵn không bị ghi đè. */
   function extend(moreVi = {}, moreEn = {}) {

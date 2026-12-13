@@ -259,6 +259,16 @@ export function friendly(code, { label = 'Nhà cung cấp AI', status, model, ho
 export function isAuthError(e) {
   return (e instanceof Anthropic.APIError || e instanceof LLMError) && (e.status === 401 || e.status === 403);
 }
+/**
+ * Lỗi tạm thời của nhà cung cấp: máy chủ 5xx, quá tải/giới hạn lượt, mạng, timeout, trả sai dạng.
+ * Engine auto dùng cờ này để chuyển sang OpenCode khi provider đang sập (không chỉ khi khoá sai).
+ */
+export function isTransientError(e) {
+  const code = e instanceof LLMError ? e.code : null;
+  if (['server', 'rate_limited', 'network', 'timeout', 'bad_response', 'redirect'].includes(code)) return true;
+  const status = Number(e?.status);
+  return Number.isFinite(status) && (status === 429 || status >= 500);
+}
 /** Câu lỗi ngắn để ghi job/log (khoá đã được lọc). */
 export function errText(e) {
   if (e instanceof LLMError) return e.message;

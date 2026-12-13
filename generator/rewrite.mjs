@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createLLM, llmReady, isAuthError, errText, textOf } from './llm.mjs';
+import { createLLM, llmReady, isAuthError, isTransientError, errText, textOf } from './llm.mjs';
 import { findOpencode, runOpencode } from './opencode.mjs';
 import crypto from 'node:crypto';
 import { parseDuration, fmtDuration } from './jobs.mjs';
@@ -123,7 +123,7 @@ async function viaOpencode(prompt) {
 /**
  * Viết lại kịch bản. input = {templateId, content, durationS?, engine?: auto|api|opencode}
  * Trả {script, notes, engine, usage, templateId, durationS}. Lỗi → throw Error (thông báo tiếng Việt).
- * auto: api lỗi xác thực (401/403) mà máy có OpenCode → thử opencode, ghi lại trong fallbackFrom.
+ * auto: api lỗi xác thực (401/403) hoặc lỗi tạm thời (5xx, 429, mạng, timeout) mà máy có OpenCode → thử opencode, ghi lại trong fallbackFrom.
  */
 export async function rewriteScript(input) {
   const v = validate(input);
@@ -135,8 +135,10 @@ export async function rewriteScript(input) {
   try {
     r = engine === 'api' ? await viaApi(prompt) : await viaOpencode(prompt);
   } catch (e) {
-    if (engine === 'api' && want === 'auto' && isAuthError(e) && findOpencode()) {
-      fallbackFrom = `api lỗi ${e.status} (khoá API không hợp lệ)`;
+    if (engine === 'api' && want === 'auto' && (isAuthError(e) || isTransientError(e)) && findOpencode()) {
+      fallbackFrom = isAuthError(e)
+        ? `api lỗi ${e.status} (khoá API không hợp lệ)`
+        : `api lỗi ${e.status ?? e.code ?? '?'} (nhà cung cấp đang lỗi)`;
       used = 'opencode';
       r = await viaOpencode(prompt);
     } else if (engine === 'api') {

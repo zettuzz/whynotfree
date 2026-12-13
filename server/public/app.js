@@ -25,6 +25,8 @@
   const srcBadge = (x) => h('span', { class: 'src src-' + srcOf(x), text: srcLabel(x) });
   // Tên/mô tả mẫu: bản tiếng Anh (nameEn, genreEn, blurbEn trong templates/catalog.json) khi giao diện đang EN.
   const loc = (x, f) => ((I.lang === 'en' && x[f + 'En']) || x[f] || '');
+  // Mô tả ngắn: bản EN chưa dịch hết 163 mẫu → thà hiện nhóm (genreEn) còn hơn lẫn tiếng Việt.
+  const locBlurb = (x) => (I.lang === 'en' ? (x.blurbEn || x.genreEn || '') : (x.blurb || x.genre || ''));
   const modeLabel = (m) => ({ auto: t('modeLabel.auto'), api: 'FreeLLMAPI', opencode: 'OpenCode', manual: t('modeLabel.manual') }[m]);
   const fmtTime = (iso) => new Date(iso).toLocaleString(I.locale, { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
   // datetime-local trả giờ máy không múi giờ → đổi sang ISO có múi giờ để server hiểu đúng.
@@ -276,7 +278,7 @@
     if (!multi) {
       const x = picks[0];
       box.className = 'picked';
-      const info = h('div', {}, h('div', { class: 't' }, srcBadge(x), ` ${shortId(x)} · ${loc(x, 'name')}`), h('div', { class: 'd', text: loc(x, 'blurb') || loc(x, 'genre') || '' }));
+      const info = h('div', {}, h('div', { class: 't' }, srcBadge(x), ` ${shortId(x)} · ${loc(x, 'name')}`), h('div', { class: 'd', text: locBlurb(x) }));
       if (srcOf(x) !== 'builtin') info.append(h('div', { class: 'd lock', text: t('pack.lockedNote') }));
       box.replaceChildren(...(x.thumb ? [h('img', { attrs: { src: x.thumb, alt: '' } })] : []), info);
       return;
@@ -294,7 +296,7 @@
 
   let viewing = null;
   function viewerDesc(x) {
-    return (x.videoKind === 'demo' ? t('viewer.demo') : x.videoKind === 'ref' ? t('viewer.ref') : '') + (loc(x, 'blurb') || '');
+    return (x.videoKind === 'demo' ? t('viewer.demo') : x.videoKind === 'ref' ? t('viewer.ref') : '') + locBlurb(x);
   }
   function openViewer(id) {
     const x = templates.find((y) => y.id === id);
@@ -734,9 +736,32 @@
     document.querySelector(`#grid .tpl[data-id="${CSS.escape(ref)}"]`)?.scrollIntoView({ block: 'nearest' });
   });
 
+  // ---------- kịch bản gửi từ Script Studio (/script): điền ô Nội dung + kèm story khi dựng ----------
+  function applyPendingStory() {
+    let pending = null;
+    try {
+      const raw = localStorage.getItem('lumreels.pendingStory');
+      localStorage.removeItem('lumreels.pendingStory');
+      if (raw) pending = JSON.parse(raw);
+    } catch { /* bỏ qua */ }
+    if (!pending?.story?.scenes?.length || typeof pending.content !== 'string') return;
+    const content = pending.content.slice(0, 4000);
+    stUndo = $('#content').value;
+    $('#content').value = content;
+    $('#chars').textContent = content.length;
+    appliedStory = { story: pending.story, content };
+    const d = Number(pending.story.totalDurationS);
+    if (Number.isFinite(d) && d >= 3 && d <= 600) $('#duration').value = String(Math.round(d));
+    updateDur();
+    document.querySelector('.tab[data-tab="tpl"]')?.click();
+    stSet(() => stShow('', `<div class="rw-h"><span>${esc(t('script.banner'))}</span></div><div class="rw-a"><button type="button" data-st="undo">${esc(t('rw.undo'))}</button><button type="button" data-st="close">${esc(t('rw.close'))}</button></div>`));
+    $('#content').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
   updateDur();
   setRatio(ratio);
   setGlang(glang);
   loadTemplates();
   loadJobs();
+  applyPendingStory();
 })();

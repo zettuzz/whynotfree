@@ -1,0 +1,126 @@
+/* Script Studio (/script): brief bên trái, kịch bản sửa được bên phải. Dùng lại token màu của style.css. */
+
+.ss-top { align-items: center; }
+.ss-top .brand { font-size: 26px; text-decoration: none; color: inherit; }
+.ss-back { margin-left: auto; text-decoration: none; }
+.ss-back svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+
+.ss-layout {
+  display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: 24px; padding: 16px 24px 64px; align-items: start;
+}
+@media (max-width: 980px) { .ss-layout { grid-template-columns: 1fr; } }
+
+.ss-form, .ss-out {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 20px;
+}
+.ss-form h1, .ss-out h1 {
+  font: 700 22px/1.2 var(--cond); text-transform: uppercase; letter-spacing: .04em;
+  margin: 0 0 16px; display: flex; align-items: center; gap: 10px;
+}
+
+.ss-field { display: block; margin-bottom: 14px; }
+.ss-label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+.ss-opt { color: var(--ink-3); font-weight: 400; }
+.ss-hint { display: block; margin-top: 6px; font-size: 12px; color: var(--ink-3); }
+
+.ss-form textarea, .ss-form input, .ss-form select {
+  width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
+}
+.ss-form textarea { resize: vertical; line-height: 1.5; }
+.ss-form textarea:focus, .ss-form input:focus, .ss-form select:focus { border-color: var(--accent); outline: none; }
+
+.ss-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .ss-grid2 { grid-template-columns: 1fr; } }
+
+.ss-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ss-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 38px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--ink-2);
+  font-size: 13px; font-weight: 600; transition: border-color .15s, color .15s, background .15s;
+}
+/* nhóm 4 mốc thời lượng nằm trong ô nửa chiều rộng → chip gọn hơn để vừa 1 hàng */
+#ssDur { gap: 6px; flex-wrap: nowrap; }
+#ssDur .ss-chip { padding: 0 6px; min-width: 38px; font-variant-numeric: tabular-nums; }
+.ss-chip:hover { border-color: var(--accent); color: var(--ink); }
+.ss-chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+.ss-actions { display: flex; gap: 10px; align-items: center; margin-top: 18px; }
+.ss-go {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 18px;
+  border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink);
+  font-weight: 700; cursor: pointer; transition: filter .15s;
+}
+.ss-go svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.ss-go:hover:not(:disabled) { filter: brightness(1.08); }
+.ss-go:disabled { opacity: .6; cursor: progress; }
+.ss-go.busy svg { animation: ss-pulse 1s ease-in-out infinite; }
+@keyframes ss-pulse { 50% { opacity: .35; } }
+
+.ss-note { min-height: 20px; margin: 10px 0 0; font-size: 13px; color: var(--warn); }
+.ss-note.err { color: var(--bad); }
+.ss-note.ok { color: var(--ok); }
+
+/* ---- result ---- */
+.ss-empty { color: var(--ink-3); font-size: 14px; line-height: 1.6; }
+.ss-empty p { margin: 0 0 8px; }
+.ss-empty strong { color: var(--ink-2); }
+
+.ss-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; margin-bottom: 4px; }
+.ss-head h2 { font: 700 24px/1.25 var(--cond); text-transform: none; letter-spacing: .01em; margin: 0; flex: 1 1 260px; }
+.ss-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 16px; }
+.ss-tag {
+  font: 600 11px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase;
+  padding: 5px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink-2);
+}
+.ss-tag.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.ss-logline { color: var(--ink-2); margin: 0 0 16px; }
+
+.ss-warn {
+  margin: 0 0 16px; padding: 10px 12px; border-radius: 10px; font-size: 13px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); color: var(--ink-2);
+}
+.ss-warn ul { margin: 6px 0 0; padding-left: 18px; }
+
+.ss-scene {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2);
+  padding: 14px; margin-bottom: 12px;
+}
+.ss-scene-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.ss-beat {
+  font: 700 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+  padding: 5px 8px; border-radius: 6px; background: var(--line); color: var(--ink);
+}
+.ss-beat[data-beat="hook"] { background: var(--accent); color: var(--accent-ink); }
+.ss-beat[data-beat="payoff"] { background: var(--ok); color: #0b2318; }
+.ss-beat[data-beat="cta"] { background: var(--accent); color: var(--accent-ink); }
+.ss-time { font: 600 12px/1 var(--mono); color: var(--ink-3); }
+.ss-shot { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+
+.ss-scene label { display: block; margin-top: 8px; }
+.ss-scene .ss-label { font-size: 12px; }
+.ss-scene input, .ss-scene textarea {
+  width: 100%; padding: 8px 10px; border-radius: 8px; font-size: 14px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+}
+.ss-scene textarea { resize: vertical; line-height: 1.45; min-height: 64px; }
+.ss-scene input:focus, .ss-scene textarea:focus { border-color: var(--accent); outline: none; }
+.ss-scene-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+@media (max-width: 560px) { .ss-scene-grid { grid-template-columns: 1fr; } }
+
+.ss-out-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ss-primary {
+  min-height: 46px; padding: 0 18px; border: 0; border-radius: 10px; cursor: pointer;
+  background: var(--accent); color: var(--accent-ink); font-weight: 700;
+}
+.ss-primary:hover { filter: brightness(1.08); }
+.ss-out-actions .ghost { min-height: 46px; }
+
+.ss-toast {
+  margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px;
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line)); color: var(--ink);
+}

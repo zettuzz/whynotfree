@@ -14,12 +14,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .brand { font: 800 30px/1 var(--cond); letter-spacing: .02em; text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
 .mark { width: 14px; height: 24px; background: var(--accent); border-radius: 3px; }
 .tag { margin: 0; color: var(--ink-2); font-size: 15px; }
-/* công tắc ngôn ngữ VI | EN */
-.lang-sw { margin-left: auto; align-self: center; display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
-.lang-sw button { min-width: 44px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: var(--ink-3); font: 600 13px/1 var(--mono); letter-spacing: .06em; cursor: pointer; transition: background .15s, color .15s; position: relative; }
-.lang-sw button::before { content: ''; position: absolute; inset: -4px 0; } /* vùng bấm ≥ 44px */
-.lang-sw button:hover { color: var(--ink); }
-.lang-sw button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+/* nút mở trang Script Studio (viết kịch bản trước khi dựng) */
+.script-open { align-self: center; text-decoration: none; margin-left: 8px; }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-areas: "jobs compose" "pick compose"; gap: 24px; padding: 16px 24px 48px; }
 .pick { grid-area: pick; } .compose { grid-area: compose; } .jobs { grid-area: jobs; }
@@ -69,6 +65,8 @@ textarea, select { width: 100%; background: var(--bg); border: 1px solid var(--l
 textarea { resize: vertical; min-height: 150px; line-height: 1.5; }
 select { min-height: 44px; }
 .hint { font-size: 13px; color: var(--ink-3); margin-top: 6px; }
+.hint a { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.hint a:hover { border-bottom-color: var(--accent); }
 .opt { font-weight: 400; color: var(--ink-3); }
 .when { display: flex; gap: 8px; }
 .when input { flex: 1; min-height: 44px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; color-scheme: dark; }

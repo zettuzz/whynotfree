@@ -10,7 +10,7 @@ import {
 } from '../generator/jobs.mjs';
 import { findOpencode } from '../generator/opencode.mjs';
 import { rewriteScript, resolveRewriteEngine, REWRITE_MAX_CHARS } from '../generator/rewrite.mjs';
-import { generateStory, resolveStoryEngine, STORY_MAX_CHARS } from '../generator/story.mjs';
+import { generateStory, resolveStoryEngine, STORY_MAX_CHARS, STORY_PRESETS } from '../generator/story.mjs';
 import { config } from '../generator/config.mjs';
 import { llmReady, activeProviderId, providerConfig } from '../generator/llm.mjs';
 import { reAudio, listVersions, audioBusy, saveAudioSpec } from '../generator/audio-job.mjs';
@@ -158,7 +158,8 @@ function templateList() {
       const pr = parsePackRef(t.ref);
       const r = resolveTemplate(t.ref);
       return {
-        id: t.ref, ref: t.ref, name: t.name, blurb: t.blurb || '', category: t.category, genre: t.genre || '', technique: t.technique || [],
+        id: t.ref, ref: t.ref, name: t.name, nameEn: t.nameEn || '', blurb: t.blurb || '', blurbEn: t.blurbEn || '',
+        category: t.category, genre: t.genre || '', genreEn: t.genreEn || '', technique: t.technique || [],
         difficulty: t.difficulty, narration: !!t.narration, source: t.source, packId: t.packId, restricted: true, hasGuidance: true, hasEn: false,
         thumb: r?.thumbFile ? `/pack-thumbs/${pr.packId}/template-${pr.slug}.webp` : `/poster/p/${pr.packId}/${pr.slug}.svg`,
         video: null, videoKind: null,
@@ -171,7 +172,8 @@ function templateList() {
     const keyThumb = fs.existsSync(path.join(THUMBS, `${t.id}.webp`));
     const refVideo = USE_REF && fs.existsSync(path.join(ref, 'video.mp4'));
     return {
-      id: t.id, ref: t.id, name: t.name, blurb: t.blurb || '', category: t.category, genre: t.genre, technique: t.technique,
+      id: t.id, ref: t.id, name: t.name, nameEn: t.nameEn || '', blurb: t.blurb || '', blurbEn: t.blurbEn || '',
+      category: t.category, genre: t.genre, genreEn: t.genreEn || '', technique: t.technique,
       difficulty: t.difficulty, narration: t.narration, source: 'builtin', restricted: t.restricted,
       hasGuidance: t.hasGuidance, hasEn: !!t.hasEn,
       thumb: demoPoster ? `/demo/${t.id}.webp` : keyThumb ? `/thumbs/${t.id}.webp` : refThumb ? `/ref/${t.id}/frames/${refThumb}` : `/poster/${t.id}.svg`,
@@ -305,7 +307,12 @@ const server = http.createServer(async (req, res) => {
       if (String(body.idea || '').length > STORY_MAX_CHARS) return send(res, 413, { error: `Ý tưởng quá dài (tối đa ${STORY_MAX_CHARS} ký tự)` });
       storyBusy = true;
       try {
-        const r = await generateStory({ idea: body.idea, durationS: body.durationS, tone: body.tone, audience: body.audience, brand: body.brand, cta: body.cta, sceneLenS: body.sceneLenS, lang: body.lang, engine: body.engine });
+        const r = await generateStory({
+          idea: body.idea, durationS: body.durationS, tone: body.tone, audience: body.audience, brand: body.brand,
+          cta: body.cta, sceneLenS: body.sceneLenS, lang: body.lang, engine: body.engine,
+          platform: body.platform, hook: body.hook, structure: body.structure, ctaType: body.ctaType,
+          series: body.series, keywords: body.keywords,
+        });
         console.log(`[story] ${r.story.scenes.length} cảnh, ${r.story.totalDurationS}s, ${r.engine}${r.fallbackFrom ? ' (sau khi ' + r.fallbackFrom + ')' : ''}`);
         return send(res, 200, r);
       } catch (e) {
@@ -314,6 +321,7 @@ const server = http.createServer(async (req, res) => {
         storyBusy = false; storyLast = Date.now();
       }
     }
+    if (p === '/api/story/presets' && req.method === 'GET') return send(res, 200, STORY_PRESETS);
     if (p === '/api/jobs' && req.method === 'GET') return send(res, 200, listJobs().map((j) => jobView(j)));
     if (p === '/api/jobs' && req.method === 'POST') {
       const body = await readBody(req);
@@ -403,6 +411,8 @@ const server = http.createServer(async (req, res) => {
     if (m) return serveFile(req, res, path.join(JOBS, m[1]), m[2]);
     // font: khung xem trước đồ hoạ của Studio chạy sandbox (origin rỗng) → tải font cần CORS
     if (p.startsWith('/fonts/')) { res.setHeader('Access-Control-Allow-Origin', '*'); return serveFile(req, res, path.join(ROOT, 'engine', 'fonts'), p.slice(7)); }
+    // Trang Script Studio (viết kịch bản trước khi dựng): /script và /script/ đều trả script.html
+    if (p === '/script' || p === '/script/') return serveFile(req, res, PUBLIC, 'script.html');
     return serveFile(req, res, PUBLIC, p === '/' ? 'index.html' : p.slice(1));
   } catch (e) {
     return send(res, 400, { error: e.message });
