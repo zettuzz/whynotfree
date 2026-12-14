@@ -22,81 +22,92 @@
 <main class="ss-layout">
   <!-- ---------------- form ---------------- -->
   <section class="ss-form" aria-labelledby="ssFormH">
-    <h1 id="ssFormH"><span class="step">1</span>Script brief</h1>
+    <div class="ss-form-head">
+      <h1 id="ssFormH"><span class="step">1</span>Script brief</h1>
+      <p class="ss-sub">The idea, the format, the voice. Only the idea is required.</p>
+    </div>
 
-    <label class="ss-field" for="ssIdea">
-      <span class="ss-label">Idea <span class="ss-opt">(what the video is about — raw notes are fine)</span></span>
-      <textarea id="ssIdea" rows="6" maxlength="4000" placeholder="e.g. DCA $100/month into a 10% index fund for 20 years — how much do you end up with? Channel: Lumfin. CTA: follow for more money tips."></textarea>
-      <span class="ss-hint"><span id="ssChars">0</span>/4000 characters · include the channel name and CTA if you have them</span>
-    </label>
+    <div class="ss-group">
+      <div class="ss-group-h">The idea</div>
+      <label class="ss-field" for="ssIdea">
+        <span class="ss-label">Idea <span class="ss-opt">(what the video is about — raw notes are fine)</span></span>
+        <textarea id="ssIdea" rows="6" maxlength="4000" placeholder="e.g. DCA $100/month into a 10% index fund for 20 years — how much do you end up with? Channel: Lumfin. CTA: follow for more money tips."></textarea>
+        <span class="ss-hint"><span id="ssChars">0</span>/4000 characters · include the channel name and CTA if you have them</span>
+      </label>
+    </div>
 
-    <div class="ss-grid2">
-      <div class="ss-field">
-        <span class="ss-label" id="ssDurLbl">Length</span>
-        <div class="ss-chips" role="radiogroup" aria-labelledby="ssDurLbl" id="ssDur">
-          <button type="button" class="ss-chip" role="radio" aria-checked="false" data-dur="15">15s</button>
-          <button type="button" class="ss-chip on" role="radio" aria-checked="true" data-dur="30">30s</button>
-          <button type="button" class="ss-chip" role="radio" aria-checked="false" data-dur="45">45s</button>
-          <button type="button" class="ss-chip" role="radio" aria-checked="false" data-dur="60">60s</button>
+    <div class="ss-group">
+      <div class="ss-group-h">Format</div>
+      <div class="ss-grid2">
+        <div class="ss-field">
+          <span class="ss-label" id="ssDurLbl">Length</span>
+          <div class="ss-chips ss-seg" role="radiogroup" aria-labelledby="ssDurLbl" id="ssDur">
+            <button type="button" class="ss-chip" role="radio" aria-checked="false" data-dur="15">15s</button>
+            <button type="button" class="ss-chip on" role="radio" aria-checked="true" data-dur="30">30s</button>
+            <button type="button" class="ss-chip" role="radio" aria-checked="false" data-dur="45">45s</button>
+            <button type="button" class="ss-chip" role="radio" aria-checked="false" data-dur="60">60s</button>
+          </div>
         </div>
+        <label class="ss-field" for="ssEngine">
+          <span class="ss-label">Writer</span>
+          <select id="ssEngine">
+            <option value="auto">Auto</option>
+            <option value="api">API provider</option>
+            <option value="opencode">OpenCode</option>
+          </select>
+        </label>
       </div>
-      <label class="ss-field" for="ssEngine">
-        <span class="ss-label">Writer</span>
-        <select id="ssEngine">
-          <option value="auto">Auto</option>
-          <option value="api">API provider</option>
-          <option value="opencode">OpenCode</option>
-        </select>
+      <div class="ss-field">
+        <span class="ss-label" id="ssPlatLbl">Platform</span>
+        <div class="ss-chips" role="radiogroup" aria-labelledby="ssPlatLbl" id="ssPlatform"></div>
+      </div>
+      <div class="ss-field">
+        <span class="ss-label" id="ssHookLbl">Hook angle</span>
+        <div class="ss-chips" role="radiogroup" aria-labelledby="ssHookLbl" id="ssHook"></div>
+      </div>
+      <div class="ss-field">
+        <span class="ss-label" id="ssStructLbl">Structure</span>
+        <div class="ss-chips" role="radiogroup" aria-labelledby="ssStructLbl" id="ssStructure"></div>
+      </div>
+    </div>
+
+    <div class="ss-group">
+      <div class="ss-group-h">Voice &amp; context</div>
+      <div class="ss-grid2">
+        <label class="ss-field" for="ssAudience">
+          <span class="ss-label">Audience <span class="ss-opt">(optional)</span></span>
+          <input id="ssAudience" type="text" maxlength="200" placeholder="first-time investors" />
+        </label>
+        <label class="ss-field" for="ssTone">
+          <span class="ss-label">Tone <span class="ss-opt">(optional)</span></span>
+          <input id="ssTone" type="text" maxlength="80" placeholder="calm, dry, no hype" />
+        </label>
+        <label class="ss-field" for="ssBrand">
+          <span class="ss-label">Channel / brand <span class="ss-opt">(optional)</span></span>
+          <input id="ssBrand" type="text" maxlength="80" placeholder="Lumfin" />
+        </label>
+        <label class="ss-field" for="ssSeries">
+          <span class="ss-label">Series <span class="ss-opt">(optional)</span></span>
+          <input id="ssSeries" type="text" maxlength="80" placeholder="Money basics, pt 2" />
+        </label>
+      </div>
+      <div class="ss-field">
+        <span class="ss-label" id="ssCtaLbl">Call to action</span>
+        <div class="ss-chips" role="radiogroup" aria-labelledby="ssCtaLbl" id="ssCta"></div>
+      </div>
+      <label class="ss-field" for="ssCtaText">
+        <span class="ss-label">CTA wording <span class="ss-opt">(optional — leave empty to let the AI write it)</span></span>
+        <input id="ssCtaText" type="text" maxlength="160" placeholder="Follow for part 2" />
       </label>
     </div>
 
-    <div class="ss-field">
-      <span class="ss-label" id="ssPlatLbl">Platform</span>
-      <div class="ss-chips" role="radiogroup" aria-labelledby="ssPlatLbl" id="ssPlatform"></div>
-    </div>
-
-    <div class="ss-field">
-      <span class="ss-label" id="ssHookLbl">Hook angle</span>
-      <div class="ss-chips" role="radiogroup" aria-labelledby="ssHookLbl" id="ssHook"></div>
-    </div>
-
-    <div class="ss-field">
-      <span class="ss-label" id="ssStructLbl">Structure</span>
-      <div class="ss-chips" role="radiogroup" aria-labelledby="ssStructLbl" id="ssStructure"></div>
-    </div>
-
-    <div class="ss-grid2">
-      <label class="ss-field" for="ssAudience">
-        <span class="ss-label">Audience <span class="ss-opt">(optional)</span></span>
-        <input id="ssAudience" type="text" maxlength="200" placeholder="first-time investors" />
-      </label>
-      <label class="ss-field" for="ssTone">
-        <span class="ss-label">Tone <span class="ss-opt">(optional)</span></span>
-        <input id="ssTone" type="text" maxlength="80" placeholder="calm, dry, no hype" />
-      </label>
-      <label class="ss-field" for="ssBrand">
-        <span class="ss-label">Channel / brand <span class="ss-opt">(optional)</span></span>
-        <input id="ssBrand" type="text" maxlength="80" placeholder="Lumfin" />
-      </label>
-      <label class="ss-field" for="ssSeries">
-        <span class="ss-label">Series <span class="ss-opt">(optional)</span></span>
-        <input id="ssSeries" type="text" maxlength="80" placeholder="Money basics, pt 2" />
+    <div class="ss-group">
+      <div class="ss-group-h">Details</div>
+      <label class="ss-field" for="ssKeywords">
+        <span class="ss-label">Must-use keywords <span class="ss-opt">(optional, comma separated)</span></span>
+        <input id="ssKeywords" type="text" maxlength="200" placeholder="index fund, compounding, 10% return" />
       </label>
     </div>
-
-    <div class="ss-field">
-      <span class="ss-label" id="ssCtaLbl">Call to action</span>
-      <div class="ss-chips" role="radiogroup" aria-labelledby="ssCtaLbl" id="ssCta"></div>
-    </div>
-    <label class="ss-field" for="ssCtaText">
-      <span class="ss-label">CTA wording <span class="ss-opt">(optional — leave empty to let the AI write it)</span></span>
-      <input id="ssCtaText" type="text" maxlength="160" placeholder="Follow for part 2" />
-    </label>
-
-    <label class="ss-field" for="ssKeywords">
-      <span class="ss-label">Must-use keywords <span class="ss-opt">(optional, comma separated)</span></span>
-      <input id="ssKeywords" type="text" maxlength="200" placeholder="index fund, compounding, 10% return" />
-    </label>
 
     <div class="ss-actions">
       <button type="button" class="ss-go" id="ssGo">
@@ -104,14 +115,25 @@
         <span>Write script</span>
       </button>
       <button type="button" class="ghost" id="ssClear">Reset</button>
+      <span class="ss-kbd" aria-hidden="true">⌘ / Ctrl + Enter</span>
     </div>
     <p class="ss-note" id="ssNote" role="status" aria-live="polite"></p>
   </section>
 
   <!-- ---------------- result ---------------- -->
   <section class="ss-out" aria-labelledby="ssOutH">
-    <h1 id="ssOutH"><span class="step">2</span>Script</h1>
+    <div class="ss-out-head">
+      <h1 id="ssOutH"><span class="step">2</span>Script</h1>
+      <span class="micro">Scene by scene</span>
+    </div>
     <div id="ssEmpty" class="ss-empty">
+      <div class="ss-empty-art" aria-hidden="true">
+        <span class="ss-empty-chip">HOOK</span>
+        <span class="ss-empty-line" style="--w:72%"></span>
+        <span class="ss-empty-line" style="--w:92%"></span>
+        <span class="ss-empty-line" style="--w:58%"></span>
+        <span class="ss-empty-line" style="--w:80%"></span>
+      </div>
       <p><strong>Nothing yet.</strong></p>
       <p>Describe the idea on the left and hit <em>Write script</em>. You get a scene-by-scene plan with the exact time ranges, on-screen text, narration and shot notes.</p>
       <p>Every scene is editable here. When it reads right, send it straight into the video builder.</p>

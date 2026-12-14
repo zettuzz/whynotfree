@@ -18,8 +18,15 @@
 <header class="top">
   <div class="brand"><span class="mark" aria-hidden="true"></span>LumReels</div>
   <p class="tag" data-i18n="top.tag">Chọn mẫu, dán nội dung, AI dựng cảnh, ra MP4 dọc 1080×1920, hoặc khung 16:9, 4:3, 3:4.</p>
-  <button type="button" class="ghost packs-open" id="packsOpen" data-packs-open><span data-i18n="pack.mineBtn">My packs</span></button>
-  <a class="ghost script-open" href="/script"><span data-i18n="script.open">Script Studio</span></a>
+  <button type="button" class="ghost packs-open" id="packsOpen" data-packs-open>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>
+    <span data-i18n="pack.mineBtn">My packs</span>
+  </button>
+  <a class="ghost script-open" href="/script">
+    <span class="entry-step" aria-hidden="true">01</span>
+    <span data-i18n="script.open">Script Studio</span>
+    <svg class="arr" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </a>
 </header>
 <div id="update-banner" class="update-banner" role="status" hidden>
   <span class="ub-text"></span>
@@ -35,20 +42,25 @@
 <main class="layout" id="tplTab" role="tabpanel">
   <section class="pick" aria-labelledby="h-pick">
     <div class="sec-head">
-      <h2 id="h-pick"><span class="step">1</span><span data-i18n="pick.h">Chọn mẫu</span></h2>
+      <div class="sec-title">
+        <h2 id="h-pick"><span class="step">2</span><span data-i18n="pick.h">Chọn mẫu</span></h2>
+        <p class="sec-sub">Pick the style that fits your script. Cards marked ready have everything the AI needs.</p>
+      </div>
       <span class="count" id="tplCount"></span>
     </div>
     <div class="filters">
-      <label class="search">
-        <span class="sr" data-i18n="pick.searchLabel">Tìm mẫu theo tên</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="Tìm theo tên, thể loại…" data-i18n-placeholder="pick.searchPh" autocomplete="off" />
-      </label>
-      <div class="pack-act">
-        <button type="button" class="ghost" id="packImport" data-pack-import aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-4-4m4 4 4-4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-          <span data-i18n="pack.importBtn">Nhập gói</span>
-        </button>
+      <div class="filter-main">
+        <label class="search">
+          <span class="sr" data-i18n="pick.searchLabel">Tìm mẫu theo tên</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" type="search" placeholder="Tìm theo tên, thể loại…" data-i18n-placeholder="pick.searchPh" autocomplete="off" />
+        </label>
+        <div class="pack-act">
+          <button type="button" class="ghost" id="packImport" data-pack-import aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-4-4m4 4 4-4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+            <span data-i18n="pack.importBtn">Nhập gói</span>
+          </button>
+        </div>
       </div>
       <div class="chips" role="radiogroup" aria-label="Lọc theo nhóm" data-i18n-aria="pick.chipsAria">
         <button class="chip on" data-cat="" role="radio" aria-checked="true" data-i18n="cat.all">Tất cả</button>
@@ -59,9 +71,11 @@
         <button class="chip" data-src="local" role="radio" aria-checked="false" data-i18n="src.local">Của tôi</button>
         <button class="chip" data-src="pack" role="radio" aria-checked="false" data-i18n="src.pack">Cộng đồng</button>
       </div>
-      <label class="toggle"><input type="checkbox" id="readyOnly" /> <span data-i18n="pick.readyOnly">Chỉ mẫu dùng được</span></label>
-      <label class="toggle switch"><input type="checkbox" id="multiPick" role="switch" aria-describedby="multiHint" /> <span data-i18n="pick.multi">Chọn nhiều mẫu</span></label>
-      <span class="sr" id="multiHint" data-i18n="pick.multiHint">Bật lên thì bấm mẫu để chọn hoặc bỏ, tối đa 12 mẫu, mỗi mẫu ra 1 video cùng nội dung.</span>
+      <div class="filter-toggles">
+        <label class="toggle"><input type="checkbox" id="readyOnly" /> <span data-i18n="pick.readyOnly">Chỉ mẫu dùng được</span></label>
+        <label class="toggle switch"><input type="checkbox" id="multiPick" role="switch" aria-describedby="multiHint" /> <span data-i18n="pick.multi">Chọn nhiều mẫu</span></label>
+        <span class="sr" id="multiHint" data-i18n="pick.multiHint">Bật lên thì bấm mẫu để chọn hoặc bỏ, tối đa 12 mẫu, mỗi mẫu ra 1 video cùng nội dung.</span>
+      </div>
     </div>
     <p class="pick-note" id="pickNote" role="status" aria-live="polite"></p>
     <div id="grid" class="grid" aria-live="polite"></div>
@@ -69,26 +83,34 @@
 
   <aside class="compose" aria-labelledby="h-compose">
     <div class="sticky">
-      <h2 id="h-compose"><span class="step">2</span><span data-i18n="compose.h">Nội dung</span></h2>
+      <div class="compose-head">
+        <h2 id="h-compose"><span class="step">3</span><span data-i18n="compose.h">Nội dung</span></h2>
+        <span class="micro">Script &amp; build</span>
+      </div>
       <div id="picked" class="picked empty" data-i18n="pick.empty">No template picked. Click one of the cards on the left.</div>
+
+      <div class="cgroup-h">Script</div>
       <div class="field-head">
         <label class="field" for="content" data-i18n="compose.label">Nội dung video</label>
-        <a id="scriptOpen" class="ghost script-open" href="/script">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h7"/></svg>
-          <span data-i18n="script.openStudio">Mở Script Studio</span>
-        </a>
-        <button type="button" id="rewrite" class="ghost" disabled aria-describedby="rwHint">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
-          <span data-i18n="rw.btn">Viết lại kịch bản</span>
-        </button>
+        <div class="field-acts">
+          <a id="scriptOpen" class="ghost script-open" href="/script">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h7"/></svg>
+            <span data-i18n="script.openStudio">Mở Script Studio</span>
+          </a>
+          <button type="button" id="rewrite" class="ghost" disabled aria-describedby="rwHint">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
+            <span data-i18n="rw.btn">Viết lại kịch bản</span>
+          </button>
+        </div>
       </div>
       <textarea id="content" rows="7" maxlength="4000" data-i18n-placeholder="compose.ph" placeholder="Ví dụ: Mỗi tháng bỏ 3 triệu vào quỹ chỉ số, lãi giả định 10%/năm, sau 20 năm có bao nhiêu? Kênh: Lumfin. CTA: Theo dõi để biết thêm mẹo tiền"></textarea>
       <div class="hint"><span id="chars">0</span><span data-i18n="compose.charsTail">/4000 ký tự · ghi luôn tên kênh và CTA nếu có</span></div>
-      <div class="hint" id="rwHint">Viết lại kịch bản: AI xếp nội dung vào đúng ô của mẫu đang chọn và thời lượng bên dưới, giữ nguyên số liệu, tên kênh, CTA.</div>
+      <div class="hint" id="rwHint">Rewrite fits your content into the selected template and duration, keeping numbers, channel name and CTA.</div>
       <div class="hint" id="stHint">Script Studio is the first step: write the script there, then <em>Send to video builder</em> and it lands here. You can also paste or edit the script by hand.</div>
       <div id="rwBox" class="rw" hidden aria-live="polite"></div>
       <div id="storyBox" class="rw" hidden aria-live="polite"></div>
 
+      <div class="cgroup-h">Format</div>
       <label class="field" for="duration"><span data-i18n="dur.label">Thời lượng</span> <span class="opt" data-i18n="dur.range">(3 giây – 10 phút)</span></label>
       <div class="dur">
         <input id="duration" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="8"
@@ -100,8 +122,9 @@
           <button type="button" class="pre" data-dur="60">60s</button>
         </div>
       </div>
-      <div class="hint" id="durHint">Gõ số giây (90) hoặc phút:giây (1:30).</div>
+      <div class="hint" id="durHint">Type seconds (90) or minutes:seconds (1:30).</div>
       <div class="warn" id="durWarn" hidden></div>
+
       <span class="field" id="ratioLbl"><span data-i18n="ratio.label">Khung hình</span> <span class="opt" id="ratioSize">1080×1920</span></span>
       <div class="ratios" role="radiogroup" aria-labelledby="ratioLbl" aria-describedby="ratioHint">
         <button type="button" class="ratio on" role="radio" aria-checked="true" data-ratio="9:16"><i style="--w:9;--h:16" aria-hidden="true"></i><span>9:16</span></button>
@@ -110,6 +133,7 @@
         <button type="button" class="ratio" role="radio" aria-checked="false" data-ratio="3:4"><i style="--w:3;--h:4" aria-hidden="true"></i><span>3:4</span></button>
       </div>
       <div class="hint" id="ratioHint"></div>
+
       <span class="field" id="glangLbl"><span data-i18n="glang.label">Bản hướng dẫn mẫu</span> <span class="opt" data-i18n="glang.opt">(AI đọc bản nào)</span></span>
       <div class="glangs" role="radiogroup" aria-labelledby="glangLbl" aria-describedby="glangHint">
         <button type="button" class="glang on" role="radio" aria-checked="true" data-glang="auto"><span data-i18n="glang.auto">Tự động</span></button>
@@ -117,7 +141,10 @@
         <button type="button" class="glang" role="radio" aria-checked="false" data-glang="en"><span data-i18n="glang.en">Tiếng Anh</span><small class="glang-miss" id="glangMiss" hidden data-i18n="glang.missTag">chưa dịch</small></button>
       </div>
       <div class="hint" id="glangHint" aria-live="polite"></div>
+
       <div id="audioPanel" aria-label="Âm thanh" data-i18n-aria="audio.aria"></div>
+
+      <div class="cgroup-h">Engine</div>
       <div class="row">
         <div class="span2">
           <label class="field" for="mode" data-i18n="mode.label">Ai dựng cảnh</label>
@@ -139,22 +166,31 @@
         </div>
       </div>
       <div class="hint" id="modelHint"></div>
+
       <label class="field" for="runAt"><span data-i18n="runAt.label">Hẹn giờ dựng</span> <span class="opt" data-i18n="runAt.opt">(bỏ trống = dựng ngay)</span></label>
       <div class="when">
         <input id="runAt" type="datetime-local" step="60" />
         <button type="button" id="clearAt" class="mini" aria-label="Bỏ hẹn giờ" data-i18n-aria="runAt.clearAria" data-i18n="runAt.clear">Bỏ hẹn</button>
       </div>
       <div class="hint" id="modeHint"></div>
-      <p class="err" id="formErr" role="alert"></p>
-      <button id="go" class="go" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
-        <span>Dựng video</span>
-      </button>
+
+      <div class="build-foot">
+        <p class="err" id="formErr" role="alert"></p>
+        <button id="go" class="go" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+          <span>Build video</span>
+        </button>
+      </div>
     </div>
   </aside>
 
   <section class="jobs" aria-labelledby="h-jobs">
-    <div class="sec-head"><h2 id="h-jobs" data-i18n="jobs.h">Video đã dựng</h2></div>
+    <div class="sec-head">
+      <div class="sec-title">
+        <h2 id="h-jobs" data-i18n="jobs.h">Video đã dựng</h2>
+        <p class="sec-sub">Renders on this machine, newest first. Status, log and output files stay attached to each job.</p>
+      </div>
+    </div>
     <div id="firstVideo" hidden></div>
     <div id="jobs" class="job-list"></div>
   </section>
