@@ -1,35 +1,62 @@
-// Terminal mode: opens a visible terminal window running OpenCode in the app folder.
-// Every launch is an argv array passed to spawn (never a shell command string), and the terminal
-// adapter is probed once: Windows Terminal when installed, else a classic console; Terminal.app on
-// macOS; the system terminal on Linux.
+// Terminal mode: opens a visible terminal window running OpenCode in the app folder, on Windows, macOS or Linux.
+// Every launch is an argv array passed to spawn (never a shell command string). The terminal adapter is probed once:
+//   Windows: Windows Terminal when installed, else a classic console (cmd /k keeps the window open after exit)
+//   macOS:   Terminal.app through osascript
+//   Linux:   the first terminal emulator found (x-terminal-emulator, gnome-terminal, konsole, xfce4-terminal, …)
 import { spawn, spawnSync } from 'node:child_process';
 
-const WIN = process.platform === 'win32';
-const MAC = process.platform === 'darwin';
+/** First hit of `where.exe`/`which` for a command, or null. */
+function which(cmd) {
+  try {
+    const r = spawnSync(process.platform === 'win32' ? 'where.exe' : 'which', [cmd], { encoding: 'utf8', windowsHide: true });
+    if (r.status !== 0) return null;
+    return (r.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)[0] || null;
+  } catch { return null; }
+}
 
-let cached = null;
-/** The terminal launcher for this machine: { kind, cmd, args(cwd, command, argv) }. */
-export function terminalAdapter() {
-  if (cached) return cached;
-  if (WIN) {
-    const wt = spawnSync('where.exe', ['wt.exe'], { encoding: 'utf8', windowsHide: true });
-    cached = wt.status === 0
-      ? { kind: 'wt', cmd: 'wt.exe', args: (cwd, command, argv) => ['-d', cwd, command, ...argv] }
-      : { kind: 'cmd', cmd: 'cmd.exe', args: (cwd, command, argv) => ['/c', 'start', '', 'cmd.exe', '/k', command, ...argv] };
-  } else if (MAC) {
-    cached = {
-      kind: 'macos', cmd: 'osascript',
-      args: (cwd, command, argv) => ['-e', `tell application "Terminal" to do script "cd ${JSON.stringify(cwd)} && exec ${[command, ...argv].map((a) => JSON.stringify(a)).join(' ')}"`],
-    };
-  } else {
-    cached = { kind: 'linux', cmd: 'x-terminal-emulator', args: (cwd, command, argv) => ['-e', command, ...argv] };
+// Linux/BSD terminal emulators, in order of preference: [command, argv builder].
+const LINUX_TERMS = [
+  ['x-terminal-emulator', (c, a) => ['-e', c, ...a]],
+  ['gnome-terminal', (c, a) => ['--', c, ...a]],
+  ['konsole', (c, a) => ['-e', c, ...a]],
+  ['xfce4-terminal', (c, a) => ['-x', c, ...a]],
+  ['mate-terminal', (c, a) => ['-e', c, ...a]],
+  ['tilix', (c, a) => ['-e', c, ...a]],
+  ['kitty', (c, a) => ['-e', c, ...a]],
+  ['alacritty', (c, a) => ['-e', c, ...a]],
+  ['foot', (c, a) => ['-e', c, ...a]],
+  ['xterm', (c, a) => ['-e', c, ...a]],
+];
+
+/**
+ * The terminal launcher for this machine: { kind, cmd, args(cwd, command, argv) }.
+ * platform and find are injectable so the plans can be tested on any machine.
+ */
+export function terminalAdapter(platform = process.platform, find = which) {
+  if (platform === 'win32') {
+    return find('wt.exe')
+      ? { kind: 'wt', cmd: 'wt.exe', args: (cwd, c, a) => ['-d', cwd, c, ...a] }
+      : { kind: 'cmd', cmd: 'cmd.exe', args: (cwd, c, a) => ['/c', 'start', '', 'cmd.exe', '/k', c, ...a] };
   }
-  return cached;
+  if (platform === 'darwin') {
+    // Terminal.app runs a shell line: quote each argument, then escape it for the AppleScript string.
+    const shq = (s) => (/[']/.test(s) ? `"${s.replace(/(["\\$`])/g, '\\$1')}"` : `'${s}'`);
+    return {
+      kind: 'macos', cmd: 'osascript',
+      args: (cwd, c, a) => {
+        const line = `cd ${shq(cwd)} && exec ${[c, ...a].map(shq).join(' ')}`;
+        return ['-e', `tell application "Terminal" to do script "${line.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`];
+      },
+    };
+  }
+  for (const [cmd, build] of LINUX_TERMS) if (find(cmd)) return { kind: cmd, cmd, args: (cwd, c, a) => build(c, a) };
+  return { kind: 'none', cmd: null, args: () => [] };
 }
 
 /** Opens a terminal window (detached) running command + argv in cwd. Resolves once the window process started. */
 export function openTerminal(cwd, command, argv = []) {
   const a = terminalAdapter();
+  if (!a.cmd) return Promise.resolve({ ok: false, error: 'no terminal emulator found (install x-terminal-emulator, gnome-terminal, konsole, xterm …)' });
   return new Promise((resolve) => {
     let p;
     try {
