@@ -235,6 +235,9 @@ header.top .dr-open + .packs-open { margin-left: 0; }
 .tabs-row { display: flex; align-items: center; gap: 10px; margin: 8px max(32px, calc((100% - 1416px) / 2)) 10px; }
 .tabs-row .script-open { flex: none; min-height: 38px; padding: 0 12px; }
 .tabs-row nav.tabs { margin: 0; width: auto; flex: 0 1 auto; min-width: 0; }
+.tabs-row .term-open { flex: none; min-height: 38px; padding: 0 12px; }
+.term-hint { margin: 0 max(32px, calc((100% - 1416px) / 2)) 10px; }
+.term-hint:empty { display: none; }
 
 /* ---------- tabs (iOS-style segmented control) ---------- */
 nav.tabs {

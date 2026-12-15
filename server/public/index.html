@@ -41,7 +41,12 @@
     <button type="button" class="tab" role="tab" data-tab="edit" aria-selected="false" aria-controls="editTab"><span data-i18n="tabs.edit">Edit your video</span><span class="new" data-i18n="tabs.new">NEW</span></button>
     <button type="button" class="tab" role="tab" data-tab="long" aria-selected="false" aria-controls="longTab"><span data-i18n="tabs.long">Long video to reels</span><span class="new" data-i18n="tabs.new">NEW</span></button>
   </nav>
+  <button type="button" id="terminalOpen" class="ghost term-open" title="Terminal mode" data-i18n-aria="term.hint">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>
+    <span data-i18n="term.open">Terminal mode</span>
+  </button>
 </div>
+<div class="hint term-hint" id="terminalHint" aria-live="polite"></div>
 
 <section class="prereq-wrap" id="prereqWrap" aria-labelledby="prereqH" hidden>
   <div class="prereq">
@@ -197,12 +202,6 @@
         <button type="button" id="ocSetDefault" class="mini" disabled data-i18n="ocModel.setDefault">Set as default</button>
       </div>
       <div class="hint" id="ocModelHint"></div>
-
-      <button type="button" id="terminalOpen" class="ghost term-open">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>
-        <span data-i18n="term.open">Terminal mode</span>
-      </button>
-      <div class="hint" id="terminalHint" data-i18n="term.hint">Opens OpenCode in a terminal window; this app's tools (create videos, list templates…) are available there over MCP.</div>
 
       <label class="field" for="runAt"><span data-i18n="runAt.label">Schedule</span> <span class="opt" data-i18n="runAt.opt">(leave blank to build now)</span></label>
       <div class="when">
