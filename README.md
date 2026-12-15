@@ -24,6 +24,8 @@ this copy are our own. It is not affiliated with Lumtek or the LumReels project.
 - **17 more style cards** (ids 165–181) with English guidance and thumbnails: PS2-era game scene, 2004 life-sim house, blocky game-world story, locked-horizon launch film, paper-collage map explainer, PS1 low-poly world, voxel build, flat-vector space, line-art tree, 3D map route, exploded view, graph, minimal steps, stick-figure reel, 3D cartoon what-if.
 - **Self-contained 3D**: the three.js engine and the animation kits are vendored in this repo instead of being downloaded at install.
 - **Script Studio first**: write the script in Script Studio, send it to the builder, then pick a template. The template-guide language selector is gone (English guide always).
+- **OpenCode first**: the scene writer runs on [OpenCode](https://opencode.ai), not on Claude. Auto mode falls back to OpenCode when no API key is set, and the Engine section lets you pick OpenCode directly.
+- **FreeLLMAPI**: still supported as an OpenAI-compatible provider (`http://127.0.0.1:31415/v1`); OpenCode can connect to it itself, and old FreeLLMAPI settings keep working.
 - **Filipino voice-over** through Piper (CPU-only, light) with edge-tts as fallback. The Vietnamese edge voices and the voice-clone panel are removed in this copy.
 - **No updates pulled from LumReels**: this fork tracks its own repository, so the app only updates from `zettuzz/whynotfree`.
 
