@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Cut 1 keyframe as the template thumbnail in the UI grid (360×640 webp):
 //   built-in template "106"            → templates/thumbs/106.webp (tracked in the repo)
-//   self-made template "local.x/slug"  → ~/.lumreels/packs/local.x/thumbs/template-slug.webp (also writes thumb:true into pack.json)
+//   self-made template "local.x/slug"  → ~/.whynotfree/packs/local.x/thumbs/template-slug.webp (also writes thumb:true into pack.json)
 //   community pack template: refused (the image ships with the pack, other people's packs are not modified)
 //   node scripts/make-thumbs.mjs <template code> <jobId | file.mp4> [--at 5.5] [--force] [-o file.webp]
 //   e.g.: node scripts/make-thumbs.mjs 106 261128071500-106-ab12      (uses jobs/<jobId>/out.mp4)

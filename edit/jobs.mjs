@@ -109,7 +109,7 @@ export function editReady() {
   const st = setupStatus();
   return {
     ready: st.ready, missing: st.missing, setup: 'node edit/setup.mjs',
-    note: st.ready ? '' : `Edit video is not fully installed (missing: ${st.missing.join(', ')}). Needs Python 3.10–3.12, ~6 GB including whisper large-v3. Run inside the LumReels folder: node edit/setup.mjs`,
+    note: st.ready ? '' : `Edit video is not fully installed (missing: ${st.missing.join(', ')}). Needs Python 3.10–3.12, ~6 GB including whisper large-v3. Run inside the WhynotFree folder: node edit/setup.mjs`,
   };
 }
 

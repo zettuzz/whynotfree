@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// MCP server (stdio) for LumReels: Claude Desktop / Claude Code / Codex CLI call it directly.
+// MCP server (stdio) for WhynotFree: Claude Desktop / Claude Code / Codex CLI call it directly.
 // Shares generator/jobs.mjs with the CLI and REST - no duplicated logic.
 // stdout is the MCP protocol channel: every log must go to stderr.
 console.log = (...a) => console.error(...a);
@@ -68,7 +68,7 @@ async function waitJob(id, ms, startStatus) {
 }
 
 const previews = new Map(); // jobId → the preview Promise currently running
-const server = new McpServer({ name: 'lumreels', version: '0.2.0' });
+const server = new McpServer({ name: 'whynotfree', version: '0.2.0' });
 
 server.registerTool('list_templates', {
   title: 'Video template list',
@@ -569,4 +569,4 @@ server.registerTool('build_reels', {
 });
 
 await server.connect(new StdioServerTransport());
-console.error('[lumreels mcp] ready (stdio)');
+console.error('[whynotfree mcp] ready (stdio)');

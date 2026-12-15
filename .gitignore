@@ -45,7 +45,7 @@ _pr/
 _plans/
 _final/
 
-# LumReels Edit: môi trường + model + font dựng lúc cài (node edit/setup.mjs), dữ liệu chạy
+# WhynotFree Edit: môi trường + model + font dựng lúc cài (node edit/setup.mjs), dữ liệu chạy
 edit/.venv/
 edit/askeditor/models/
 edit/askeditor/.cache/

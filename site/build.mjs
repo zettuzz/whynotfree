@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the static LumReels site: site/src → site/dist.
+// Build the static WhynotFree site: site/src → site/dist.
 //   node site/build.mjs            (incremental: skips videos already encoded whose source is unchanged)
 //   node site/build.mjs --force    (re-encode everything)
 // Only reads tests/lumfin/, jobs/, templates/catalog.json + guidance/. Only writes inside site/.
@@ -20,7 +20,7 @@ const GUIDANCE = path.join(ROOT, 'templates', 'guidance');
 const JOBS = path.join(ROOT, 'jobs');
 
 const SITE_URL = 'https://reels.lumtek.net';
-const GITHUB = 'https://github.com/lumtekvn/lumreels';
+const GITHUB = 'https://github.com/zettuzz/whynotfree';
 const MIN_SCORE = 6;
 const MAX_BYTES = 1.5 * 1024 * 1024;
 const ENC_VERSION = 'v1-720x1280-crf28';

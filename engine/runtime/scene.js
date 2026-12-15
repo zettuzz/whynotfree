@@ -1,4 +1,4 @@
-/* LumReels scene runtime - loaded into every scene with <script src="./lib/runtime/scene.js"></script>
+/* WhynotFree scene runtime - loaded into every scene with <script src="./lib/runtime/scene.js"></script>
  *
  * A scene calls:  VideoScene.define({ duration: 8, fps: 30, width: 1080, height: 1920, render(t) { ... } })
  *   - render(t) draws the WHOLE frame at second t (deterministic, independent of the previous frame).

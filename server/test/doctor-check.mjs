@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks "Machine check" (server/doctor.mjs) + entering an AI provider key in the app (generator/llm.mjs), no real network calls:
 //   - fake OpenAI-compatible server: key GOOD → 200, any other key → 401
-//   - boots a separate LumReels server (port 4473, temporary LUMREELS_HOME, fake OpenCode via OPENCODE_BIN)
+//   - boots a separate WhynotFree server (port 4473, temporary WHYNOTFREE_HOME, fake OpenCode via OPENCODE_BIN)
 //   - GET /api/doctor has the right shape; with no AI key the AI item passes thanks to OpenCode; enter a key via /api/doctor/llm, test the connection, delete the key
 //   - no response/log contains the key; only the last 4 characters are shown; the key file is readable only by the user (Windows: icacls)
 //   - runApi on 401 → authError + a plain-language message
@@ -42,9 +42,9 @@ const MOCK = `http://127.0.0.1:${mock.address().port}`;
 // repo .env: never read its contents, only compare mtime + size before/after
 const envStamp = () => { try { const st = fs.statSync(path.join(ROOT, '.env')); return `${st.mtimeMs}:${st.size}`; } catch { return 'none'; } };
 const ENV_BEFORE = envStamp();
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-doctor-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-doctor-'));
 const fakeHome = path.join(tmp, 'home'); fs.mkdirSync(fakeHome);
-const lrHome = path.join(tmp, 'lumreels');
+const lrHome = path.join(tmp, 'whynotfree');
 // Settings from the outside environment must not affect the result.
 for (const k of ['LLM_PROVIDER', 'LLM_API_KEY', 'LLM_BASE_URL', 'LLM_GEN_MODEL', 'LLM_REVIEW_MODEL', 'LLM_REWRITE_MODEL', 'LLM_KIND', 'REWRITE_ENGINE']) delete process.env[k];
 process.env.ANTHROPIC_API_KEY = '';
@@ -59,7 +59,7 @@ if (process.platform === 'win32') {
 process.env.OPENCODE_BIN = fakeOpencode;
 
 // ---- 1. runApi gets 401 (in this process, does not touch .env) ----
-process.env.LUMREELS_HOME = lrHome;
+process.env.WHYNOTFREE_HOME = lrHome;
 const { runApi, authMessage } = await import('../../generator/api.mjs');
 const L = await import('../../generator/llm.mjs');
 L.saveProvider({ provider: 'freellmapi', baseURL: `${MOCK}/v1`, models: { gen: 'mock-gen' }, key: FAKE });
@@ -81,7 +81,7 @@ ok(dv.items.some((i) => i.id === 'opencode') && dv.items.every((i) => i.id !== '
 ok(typeof dv.videosCount === 'number', 'has videosCount (First video card counts produced videos, not jobs)');
 
 // ---- 3. separate server ----
-const env = { ...process.env, PORT: String(PORT), LUMREELS_SKIP_UPDATE: '1', LUMREELS_HOME: lrHome, OPENCODE_BIN: fakeOpencode, ANTHROPIC_API_KEY: '',
+const env = { ...process.env, PORT: String(PORT), WHYNOTFREE_SKIP_UPDATE: '1', WHYNOTFREE_HOME: lrHome, OPENCODE_BIN: fakeOpencode, ANTHROPIC_API_KEY: '',
   USERPROFILE: fakeHome, HOME: fakeHome };
 const srv = spawn(process.execPath, ['server/server.mjs'], { cwd: ROOT, env, windowsHide: true });
 let srvLog = '';
@@ -138,7 +138,7 @@ try {
   const s1 = await req('POST', '/api/doctor/llm', { provider: 'freellmapi', baseURL: `${MOCK}/v1`, models: { gen: 'mock-gen', review: '', rewrite: '' }, price: { in: '', out: '' }, vision: true, maxTokens: '', key: FAKE });
   ok(s1.status === 200 && s1.json?.keySaved && s1.json.llm.active === 'freellmapi' && !leaks(s1.text), 'POST /api/doctor/llm: key saved + selected for use, response contains no key', s1.text.slice(0, 300));
   ok(s1.json?.restricted === true && s1.json.llm.providers.find((p) => p.id === 'freellmapi')?.hint === '…' + FAKE.slice(-4), 'key file is restricted, hint shows the last 4 characters', JSON.stringify({ restricted: s1.json?.restricted }));
-  ok(credText().includes(FAKE), 'key stored at LUMREELS_HOME/credentials.json');
+  ok(credText().includes(FAKE), 'key stored at WHYNOTFREE_HOME/credentials.json');
   ok(envStamp() === ENV_BEFORE, 'the repo .env is untouched (only mtime + size compared, contents never read)');
   if (process.platform === 'win32') {
     const acl = spawnSync('icacls', [credFile], { encoding: 'utf8' }).stdout;

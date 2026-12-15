@@ -66,11 +66,11 @@
   // Frame ratio: 9:16 (default) · 16:9 · 4:3 · 3:4 — same table as engine/ratio.mjs
   const RATIO_DIMS = { '9:16': [1080, 1920], '16:9': [1920, 1080], '4:3': [1440, 1080], '3:4': [1080, 1440] };
   let ratio = '9:16';
-  try { const r = localStorage.getItem('lumreels.ratio'); if (RATIO_DIMS[r]) ratio = r; } catch { /* ignore */ }
+  try { const r = localStorage.getItem('whynotfree.ratio'); if (RATIO_DIMS[r]) ratio = r; } catch { /* ignore */ }
   function setRatio(r, focus) {
     if (!RATIO_DIMS[r]) return;
     ratio = r;
-    try { localStorage.setItem('lumreels.ratio', r); } catch { /* ignore */ }
+    try { localStorage.setItem('whynotfree.ratio', r); } catch { /* ignore */ }
     document.querySelectorAll('.ratio[data-ratio]').forEach((b) => { const on = b.dataset.ratio === r; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
     paintRatio();
   }
@@ -103,7 +103,7 @@
   let sortBy = 'default'; // default | best | new | name | category | difficulty
   let bestIntent = ''; // no free-text intent input anymore: "Best match" sort falls back to SORTS.best
   // Sources the user chose to hide (Built-in = the WhynotFree templates, local = Mine, pack = Community).
-  // no source-hiding anymore: every template group is always listed  try { sortBy = localStorage.getItem('lumreels-tpl-sort') || 'default'; } catch { /* ignore */ }
+  // no source-hiding anymore: every template group is always listed  try { sortBy = localStorage.getItem('whynotfree-tpl-sort') || 'default'; } catch { /* ignore */ }
   let pollTimer = null;
   const JOB_PAGE = 6;
   let showAll = false;
@@ -129,7 +129,7 @@
     if (!u) { if (retry > 0) setTimeout(() => checkVersion(retry - 1), 8000); return; }
     const box = $('#update-banner');
     if (!box || !u.ok || !u.behind) return;
-    const key = 'lumreels-hide-update-' + (u.upstream || '') + '-' + u.behind;
+    const key = 'whynotfree-hide-update-' + (u.upstream || '') + '-' + u.behind;
     try { if (localStorage.getItem(key)) return; } catch { /* ignore */ }
     update = u;
     renderUpdate();
@@ -283,7 +283,7 @@
     renderGrid();
     renderPicked();
     paintGlang();
-    window.dispatchEvent(new Event('lumreels:picked'));
+    window.dispatchEvent(new Event('whynotfree:picked'));
     updateWhen();
     updateGo();
   }
@@ -587,7 +587,7 @@
   $('#q').addEventListener('input', renderGrid);
   $('#readyOnly').addEventListener('change', renderGrid);
   $('#tplSort').value = sortBy;
-  $('#tplSort').addEventListener('change', (e) => { sortBy = e.target.value; try { localStorage.setItem('lumreels-tpl-sort', sortBy); } catch { /* ignore */ } renderGrid(); });
+  $('#tplSort').addEventListener('change', (e) => { sortBy = e.target.value; try { localStorage.setItem('whynotfree-tpl-sort', sortBy); } catch { /* ignore */ } renderGrid(); });
   function setChip(c) {
     cat = c.dataset.cat || '';
     srcFilter = c.dataset.src || '';
@@ -596,7 +596,7 @@
   }
   document.querySelectorAll('.filters .chip').forEach((c) => c.addEventListener('click', () => setChip(c)));
   // packs-panel.js: after installing/removing a pack → reload the grid; "Show in grid" → turn on the source chip
-  window.addEventListener('lumreels:packs', (e) => {
+  window.addEventListener('whynotfree:packs', (e) => {
     const show = e.detail?.show;
     if (show) { const c = document.querySelector(`.filters .chip[data-src="${show === 'local' ? 'local' : 'pack'}"]`); if (c) setChip(c); }
     const removed = e.detail?.removed;
@@ -679,7 +679,7 @@
     $('#modelHint').textContent = txt + t('model.agentNote') + providerNote();
   }
   $('#model').addEventListener('change', modelHint);
-  window.addEventListener('lumreels:picked', modelHint);
+  window.addEventListener('whynotfree:picked', modelHint);
   modelHint();
   function loadConfig(first) {
     return fetch('/api/config').then((r) => r.json()).then((c) => {
@@ -698,7 +698,7 @@
 
   // ---------- OpenCode model: read from OpenCode itself, selectable, written as the default in opencode.json ----------
   let ocInfo = null;
-  const OC_KEY = 'lumreels.ocModel';
+  const OC_KEY = 'whynotfree.ocModel';
   const ocStored = () => { try { return localStorage.getItem(OC_KEY) || ''; } catch { return ''; } };
   function hintOpencode() {
     const sel = $('#ocModel'), h = $('#ocModelHint'), b = $('#ocSetDefault');
@@ -838,10 +838,10 @@
   });
   loadPrereq();
   // doctor-panel.js: a key was just saved/removed → re-enable the "Claude API" box; a "First video" job was just created → reload the list
-  window.addEventListener('lumreels:config', () => loadConfig(false));
-  window.addEventListener('lumreels:jobs-reload', () => loadJobs());
+  window.addEventListener('whynotfree:config', () => loadConfig(false));
+  window.addEventListener('whynotfree:jobs-reload', () => loadJobs());
   // The "Edit the content first" link on the First video card: prefill the form (template, script, duration, frame)
-  window.addEventListener('lumreels:prefill', (e) => {
+  window.addEventListener('whynotfree:prefill', (e) => {
     const d = e.detail || {};
     if (multi) setMulti(false);
     if (d.templateId && !picks.some((x) => x.id === d.templateId)) pick(d.templateId);
@@ -853,7 +853,7 @@
   });
 
   // Language switch: repaint every string JS generated (static HTML text is handled by i18n.js).
-  window.addEventListener('lumreels:lang', () => {
+  window.addEventListener('whynotfree:lang', () => {
     renderGrid();
     renderPicked();
     updateDur(); // also calls updateGo
@@ -870,7 +870,7 @@
   });
 
   // learn-panel.js just saved a "Mine" template → reload the list, filter to Mine and pick that template
-  window.addEventListener('lumreels:templates', async (e) => {
+  window.addEventListener('whynotfree:templates', async (e) => {
     await loadTemplates();
     const ref = e.detail?.pick;
     if (!ref) return;
@@ -885,8 +885,8 @@
   function applyPendingStory() {
     let pending = null;
     try {
-      const raw = localStorage.getItem('lumreels.pendingStory');
-      localStorage.removeItem('lumreels.pendingStory');
+      const raw = localStorage.getItem('whynotfree.pendingStory');
+      localStorage.removeItem('whynotfree.pendingStory');
       if (raw) pending = JSON.parse(raw);
     } catch { /* ignore */ }
     if (!pending?.story?.scenes?.length || typeof pending.content !== 'string') return;

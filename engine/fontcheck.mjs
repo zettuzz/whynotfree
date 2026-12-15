@@ -76,7 +76,7 @@ export async function fontCheck(sceneDir, { log = () => {}, times, readOnly = fa
         errors.push('SHADER_ERROR (shader failed to compile, the effect will be missing): ' + txt.replace(/\s+/g, ' ').slice(0, 300));
       }
     });
-    // Only allow requests to the scene server itself (not any 127.0.0.1: the LumReels server lives there too).
+    // Only allow requests to the scene server itself (not any 127.0.0.1: the WhynotFree server lives there too).
     const own = `http://127.0.0.1:${port}/`;
     await page.setRequestInterception(true);
     page.on('request', (r) => (r.url().startsWith(own) || /^(data|blob):/.test(r.url()) ? r.continue() : r.abort()));

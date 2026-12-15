@@ -308,7 +308,7 @@
   });
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editing) { editing = null; render(); } });
 
-  window.addEventListener('lumreels:lang', () => { live.textContent = ''; render(); window.LumAudio?.attachVoices(); });
+  window.addEventListener('whynotfree:lang', () => { live.textContent = ''; render(); window.LumAudio?.attachVoices(); });
   window.LumVoices = { el, reload: load };
   render();
   window.LumAudio?.attachVoices();

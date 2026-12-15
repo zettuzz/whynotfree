@@ -1,4 +1,4 @@
-# UI redesign — LumReels front end
+# UI redesign — WhynotFree front end
 
 Scope: `server/public/index.html`, `style.css`, `script.html`, `script.css`.
 No server API, request/response shape or app logic changed. `app.js` and `script.js`

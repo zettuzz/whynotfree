@@ -1,6 +1,6 @@
 # Third-party notices
 
-LumReels' own source code is released under the [MIT License](LICENSE).
+WhynotFree' own source code is released under the [MIT License](LICENSE).
 It depends on the third-party software below. These packages are **not bundled in this repository**: `npm install` / `pip install` downloads them, and each one stays under its own license.
 
 | Package | Used for | License |
@@ -29,7 +29,7 @@ It depends on the third-party software below. These packages are **not bundled i
 
 ## Files in this repository that are not MIT
 
-- `edit/askeditor/`: code copied from [AskEditor ai-video-editing-skills](https://github.com/AskEditor/ai-video-editing-skills) (commit `e20000b2`), © AskEditor, **MIT License** (`edit/askeditor/LICENSE`, `edit/askeditor/NOTICE.md`). LumReels' changes are listed in `edit/askeditor/VENDORED.md`.
+- `edit/askeditor/`: code copied from [AskEditor ai-video-editing-skills](https://github.com/AskEditor/ai-video-editing-skills) (commit `e20000b2`), © AskEditor, **MIT License** (`edit/askeditor/LICENSE`, `edit/askeditor/NOTICE.md`). WhynotFree' changes are listed in `edit/askeditor/VENDORED.md`.
 - `edit/askeditor/fonts/*`: Anton, DM Serif Display, Instrument Serif, Poppins, Caveat Brush, VT323, IBM Plex Mono from Google Fonts, SIL Open Font License 1.1 (an `OFL.txt` beside each). `edit/askeditor/fonts/BeVietnamPro/` is built at install time from `@fontsource/be-vietnam-pro` (OFL 1.1) and is not in the repository.
 - `engine/vendor/animation-skills/`: animation templates from [claude-animation-skills](https://github.com/artemnovitckii/claude-animation-skills) by Artem Novitckii, **MIT License** (`engine/vendor/animation-skills/LICENSE`). The files are used as reference style kits for the corresponding guidance templates; nothing is executed from Claude Code.
 - Fonts copied from that repository into `engine/fonts/` (Archivo Black, Newsreader, Poppins), SIL Open Font License 1.1 (license texts in `engine/fonts/licenses/`).
@@ -39,7 +39,7 @@ It depends on the third-party software below. These packages are **not bundled i
 ## Content
 
 - Style guidance files (`templates/guidance/*.md`) are original written descriptions of visual styles. They contain no third-party footage or images.
-- Thumbnails (`templates/thumbs/`) and demo media are frames and renders produced by LumReels itself.
+- Thumbnails (`templates/thumbs/`) and demo media are frames and renders produced by WhynotFree itself.
 
 ## Fonts and reference footage
 

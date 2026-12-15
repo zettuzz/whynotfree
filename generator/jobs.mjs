@@ -225,7 +225,7 @@ export function createJobs(input) {
 /** Frame size of the job (old jobs have no aspect → 9:16). */
 export function jobDims(job) { return dimsOf(job?.aspect || '9:16'); }
 
-/** Does the job run restricted (L1–L4): non-builtin templates are always restricted; builtin ones follow LUMREELS_RESTRICT (evaluated at run time). */
+/** Does the job run restricted (L1–L4): non-builtin templates are always restricted; builtin ones follow WHYNOTFREE_RESTRICT (evaluated at run time). */
 export function jobRestricted(job) {
   return isRestrictedSource(job?.templateSource || 'builtin');
 }

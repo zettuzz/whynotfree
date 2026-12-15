@@ -3,7 +3,7 @@
   python engine/audio/tts_piper.py <jobs.json>
   jobs.json: [{"text": "...", "out": "path/file.wav", "voice": "tl_PH-filipino-medium"}, ...]
 Voices are <lang>_<REGION>-<name>-<quality>. The voice files (voice.onnx + voice.onnx.json) live in
-~/.lumreels/piper (or LUMREELS_PIPER_DIR) and are downloaded on first use from Hugging Face.
+~/.whynotfree/piper (or WHYNOTFREE_PIPER_DIR) and are downloaded on first use from Hugging Face.
 Prints one JSON line per finished sentence: {"out": ..., "ok": true} or {"out": ..., "ok": false, "error": ...}.
 Install: pip install piper-tts   (ONNX runtime; no GPU needed)
 """
@@ -15,7 +15,7 @@ import wave
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-HOME = os.environ.get("LUMREELS_PIPER_DIR") or os.path.join(os.path.expanduser("~"), ".lumreels", "piper")
+HOME = os.environ.get("WHYNOTFREE_PIPER_DIR") or os.path.join(os.path.expanduser("~"), ".whynotfree", "piper")
 HF = "https://huggingface.co/{repo}/resolve/main/{file}"
 # Community voices that are not in Piper's official voice list: voice id -> (HF repo, file prefix)
 COMMUNITY = {

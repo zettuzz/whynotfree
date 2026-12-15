@@ -1,4 +1,4 @@
-// LumReels Edit's private Python environment: venv paths, environment when calling Python,
+// WhynotFree Edit's private Python environment: venv paths, environment when calling Python,
 // and the function running `lumedit` (the Python CLI) on a line protocol: "@progress {...}" and a final "@result {...}" line.
 import fs from 'node:fs';
 import path from 'node:path';

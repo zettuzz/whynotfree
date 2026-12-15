@@ -1,4 +1,4 @@
-// LumReels Edit — pipeline that rebuilds your own footage following an edit-style card.
+// WhynotFree Edit — pipeline that rebuilds your own footage following an edit-style card.
 //   1 ingest (probe, hash, CFR 30 proxy)   2 analyse (whisper large-v3, silences, faces)
 //   3 LLM proposes → code builds the EDL → validate   4 16-frame grid preview
 //   5 one background render (cut + 9:16 reframe + zoom; source audio joined 20 ms) + text-overshoot check (re-listen)
@@ -883,7 +883,7 @@ function startStepIn(dir, edl, draft) {
 
 /** Calls broll.planBroll with the LLM (llm-text: API or Claude Code) and free clips (when "free" is chosen). */
 async function planBrollFor(edl, { mode, dir, llmOn, log }) {
-  const llmWanted = llmOn && process.env.LUMREELS_BROLL_LLM !== 'off';
+  const llmWanted = llmOn && process.env.WHYNOTFREE_BROLL_LLM !== 'off';
   const llm = llmWanted ? async (prompt) => { const { callText } = await import('./llm-text.mjs'); return (await callText(prompt, { log: () => {}, maxTokens: 1500, timeoutMs: 120e3 })).text; } : null;
   let stock = null;
   if (mode === 'free') { const { stockPicker } = await import('./broll-stock.mjs'); stock = stockPicker(); }

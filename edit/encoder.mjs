@@ -1,5 +1,5 @@
 // Picks the H.264 encoder for the Edit part: NVENC (NVIDIA card, ffmpeg with h264_nvenc) when available, otherwise libx264.
-// LUMREELS_ENCODER=cpu|gpu|auto (auto by default). gpu requested but NVENC unusable → still falls back to libx264 (reason logged).
+// WHYNOTFREE_ENCODER=cpu|gpu|auto (auto by default). gpu requested but NVENC unusable → still falls back to libx264 (reason logged).
 // Really tries once per process (encodes 8 frames at 1080×1920), because h264_nvenc in ffmpeg does not guarantee the driver/card works.
 // Quality: x264 CRF q ↔ NVENC VBR cq (q + 5), preset p6 (p4 for proxies), spatial + temporal AQ, 3 B-frames as references.
 // Measured on a 32 s 1080×1920 output (against a lossless version): x264 CRF 18 medium VMAF 90.48 / 18.0 MB / 6.3 s;
@@ -10,7 +10,7 @@ import { run } from '../engine/lib.mjs';
 let probed = null; // Promise<{gpu: boolean, why: string}>
 
 export const encoderMode = () => {
-  const m = String(process.env.LUMREELS_ENCODER || 'auto').trim().toLowerCase();
+  const m = String(process.env.WHYNOTFREE_ENCODER || 'auto').trim().toLowerCase();
   return ['cpu', 'gpu', 'auto'].includes(m) ? m : 'auto';
 };
 
@@ -30,9 +30,9 @@ export function probeNvenc() {
 /** Encoder to use: {kind: 'gpu'|'cpu', why}. */
 export async function pickEncoder() {
   const mode = encoderMode();
-  if (mode === 'cpu') return { kind: 'cpu', why: 'LUMREELS_ENCODER=cpu' };
+  if (mode === 'cpu') return { kind: 'cpu', why: 'WHYNOTFREE_ENCODER=cpu' };
   const p = await probeNvenc();
-  if (p.gpu) return { kind: 'gpu', why: mode === 'gpu' ? 'LUMREELS_ENCODER=gpu' : p.why };
+  if (p.gpu) return { kind: 'gpu', why: mode === 'gpu' ? 'WHYNOTFREE_ENCODER=gpu' : p.why };
   return { kind: 'cpu', why: p.why + (mode === 'gpu' ? ' (gpu was requested, falling back to libx264)' : '') };
 }
 

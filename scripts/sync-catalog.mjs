@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { GUIDANCE_DIR, TEMPLATES_DIR } from '../packs/registry.mjs';
 
-// Built-in templates only (3-digit id, in the repo). Templates in packs (~/.lumreels/packs) do not go into catalog.json:
+// Built-in templates only (3-digit id, in the repo). Templates in packs (~/.whynotfree/packs) do not go into catalog.json:
 // packs/registry.mjs listTemplates() merges built-in + packs itself.
 const G = GUIDANCE_DIR;
 const OUT = path.join(TEMPLATES_DIR, 'catalog.json');

@@ -1,4 +1,4 @@
-"""LumReels "long clip cutting": scan a long clip once (edit/long-scan.mjs calls this via lumedit.py).
+"""WhynotFree "long clip cutting": scan a long clip once (edit/long-scan.mjs calls this via lumedit.py).
 
     lumedit.py scan-words  <audio.pcm> --out-dir <longs/id/words> --lang auto|vi|en [--block 300]
     lumedit.py scan-visual <preview.mp4> --out <longs/id/visual.json> [--fps 5]

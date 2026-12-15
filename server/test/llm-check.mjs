@@ -119,9 +119,9 @@ const dead = http.createServer(); await new Promise((r) => dead.listen(0, '127.0
 
 const envStamp = () => { try { const st = fs.statSync(path.join(ROOT, '.env')); return `${st.mtimeMs}:${st.size}`; } catch { return 'none'; } };
 const ENV_BEFORE = envStamp();
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-llm-'));
-const lrHome = path.join(tmp, 'lumreels');
-process.env.LUMREELS_HOME = lrHome;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-llm-'));
+const lrHome = path.join(tmp, 'whynotfree');
+process.env.WHYNOTFREE_HOME = lrHome;
 process.env.REVIEW_ROUNDS = '1';
 // Settings from the outside environment (the test machine) must not affect the result: delete every LLM_* / engine variable.
 for (const k of ['LLM_PROVIDER', 'LLM_API_KEY', 'LLM_BASE_URL', 'LLM_GEN_MODEL', 'LLM_REVIEW_MODEL', 'LLM_REWRITE_MODEL', 'LLM_KIND', 'LLM_MAX_TOKENS', 'LLM_PRICE_IN', 'LLM_PRICE_OUT', 'LLM_VISION', 'REWRITE_ENGINE', 'OPENCODE_MODEL', 'REWRITE_OPENCODE_MODEL']) delete process.env[k];
@@ -149,7 +149,7 @@ async function build(label) {
   keep(r); keep(logs.join('\n'));
   return { r, dir, logs };
 }
-const REWRITE_IN = { templateId: '009', content: 'Mỗi tháng để dành 2 triệu, lãi giả định 6%/năm. Kênh: LumReels.', durationS: 8, engine: 'api' };
+const REWRITE_IN = { templateId: '009', content: 'Mỗi tháng để dành 2 triệu, lãi giả định 6%/năm. Kênh: WhynotFree.', durationS: 8, engine: 'api' };
 
 // ===== A. default Claude =====
 const def = L.providerConfig();
@@ -161,7 +161,7 @@ ok(L.missingFor({ ...def, key: 'k-12345678' }).length === 0 && L.llmReady() === 
 ok(resolveMode('auto') === 'opencode' && resolveRewriteEngine() === 'opencode', 'A: no key, OpenCode present → Auto = OpenCode');
 const sA = L.saveProvider({ provider: 'freellmapi', baseURL: `${MOCK}/v1`, models: { gen: 'auto' }, key: K.fl });
 keep(sA);
-ok(sA.keySaved && L.activeProviderId() === 'freellmapi' && L.providerConfig().keySource === 'app', 'A: saves the FreeLLMAPI key in the app (LUMREELS_HOME)');
+ok(sA.keySaved && L.activeProviderId() === 'freellmapi' && L.providerConfig().keySource === 'app', 'A: saves the FreeLLMAPI key in the app (WHYNOTFREE_HOME)');
 ok(resolveMode('auto') === 'api' && resolveRewriteEngine() === 'api', 'A: FreeLLMAPI key present → Auto = api');
 seen.length = 0;
 const ra = keep(await rewriteScript(REWRITE_IN));
@@ -250,7 +250,7 @@ ok(L.llmKnownRejected() === true, 'D: key got 401 during the build → recorded 
 
 // ===== E. Keys =====
 const credTxt = fs.readFileSync(path.join(lrHome, 'credentials.json'), 'utf8');
-ok(credTxt.includes(K.oai) && credTxt.includes(K.fl) && credTxt.includes(K.cmp) === false, 'E: each provider keeps its own key, a new key replaces the old one for the same provider, stored in LUMREELS_HOME/credentials.json');
+ok(credTxt.includes(K.oai) && credTxt.includes(K.fl) && credTxt.includes(K.cmp) === false, 'E: each provider keeps its own key, a new key replaces the old one for the same provider, stored in WHYNOTFREE_HOME/credentials.json');
 const pub = JSON.stringify(L.publicLlm());
 ok(!leaks(pub) && !pub.includes('definitelyWRONG') && /…bbB2/.test(pub), 'E: publicLlm has no key, only the last 4 characters');
 // change the base URL to another host without pasting a new key → old key dropped
@@ -267,7 +267,7 @@ const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
   const L = await import(${JSON.stringify(new URL('../../generator/llm.mjs', import.meta.url).href)});
   const c = L.providerConfig();
   console.log(JSON.stringify({ id: c.id, src: c.keySource, has: c.key === process.argv[1], gone: process.env.LLM_API_KEY === undefined, base: c.baseURL, gen: c.models.gen, review: c.models.review, price: c.price, pub: L.publicLlm() }));
-`, K.env], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, LUMREELS_HOME: path.join(tmp, 'empty-home'), LLM_PROVIDER: 'deepseek', LLM_API_KEY: K.env, LLM_GEN_MODEL: 'deepseek-v4-pro', LLM_PRICE_IN: '0.5', LLM_PRICE_OUT: '2' } });
+`, K.env], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, WHYNOTFREE_HOME: path.join(tmp, 'empty-home'), LLM_PROVIDER: 'deepseek', LLM_API_KEY: K.env, LLM_GEN_MODEL: 'deepseek-v4-pro', LLM_PRICE_IN: '0.5', LLM_PRICE_OUT: '2' } });
 let cj = null; try { cj = JSON.parse(child.stdout.trim().split('\n').pop()); } catch { /* error */ }
 ok(cj && cj.id === 'deepseek' && cj.src === 'env' && cj.has && cj.gone && cj.base === 'https://api.deepseek.com' && cj.gen === 'deepseek-v4-pro' && cj.review === 'deepseek-v4-pro' && cj.price?.in === 0.5, 'E: .env LLM_PROVIDER/LLM_API_KEY/LLM_GEN_MODEL/LLM_PRICE_* work; LLM_API_KEY is removed from process.env', child.stdout + child.stderr);
 ok(cj && !leaks(JSON.stringify(cj.pub)), 'E: publicLlm contains no key from env');
@@ -294,7 +294,7 @@ const LLM_URL = JSON.stringify(new URL('../../generator/llm.mjs', import.meta.ur
     const p = L.publicLlm().providers.find((x) => x.id === 'deepseek');
     const t = await L.testConnection({ provider: 'deepseek' });
     console.log(JSON.stringify({ key: c.key, other: c.keyOtherHost, label: c.label, pubOther: p.keyOtherHost, pubLabel: p.label, code: t.code }));
-  `, [MOCK], { LUMREELS_HOME: home, LLM_PROVIDER: 'deepseek', LLM_API_KEY: K.env });
+  `, [MOCK], { WHYNOTFREE_HOME: home, LLM_PROVIDER: 'deepseek', LLM_API_KEY: K.env });
   ok(j && j.key === '' && j.other === true && j.pubOther === true, 'G1: deepseek base URL changed to another host → does NOT use LLM_API_KEY, keyOtherHost=true', out);
   ok(j && j.label === `127.0.0.1:${MP}` && j.pubLabel === j.label, 'G1: preset points to another host → label shows the host instead of "DeepSeek"', out);
   ok(j && j.code === 'invalid' && seen.length === 1 && seen.every((x) => !x.hasAuth), 'G1: test connection to an unknown host (localhost, no key needed) → sent WITHOUT the env key, server returns 401', JSON.stringify({ code: j?.code, seen }));
@@ -302,7 +302,7 @@ const LLM_URL = JSON.stringify(new URL('../../generator/llm.mjs', import.meta.ur
     const L = await import(${LLM_URL});
     const c = L.providerConfig('deepseek');
     console.log(JSON.stringify({ has: c.key === process.argv[1], src: c.keySource, other: c.keyOtherHost }));
-  `, [K.env], { LUMREELS_HOME: path.join(tmp, 'g1b-home'), LLM_PROVIDER: 'deepseek', LLM_API_KEY: K.env, LLM_BASE_URL: 'https://api.deepseek.com/' });
+  `, [K.env], { WHYNOTFREE_HOME: path.join(tmp, 'g1b-home'), LLM_PROVIDER: 'deepseek', LLM_API_KEY: K.env, LLM_BASE_URL: 'https://api.deepseek.com/' });
   ok(same.j && same.j.has && same.j.src === 'env' && !same.j.other, 'G1: same origin (LLM_BASE_URL = preset base) → env key still usable', same.out);
 }
 
@@ -320,7 +320,7 @@ const LLM_URL = JSON.stringify(new URL('../../generator/llm.mjs', import.meta.ur
       const L = await import(${LLM_URL});
       const pub = L.publicLlm();
       console.log(JSON.stringify({ active: L.activeProviderId(), kind: L.providerConfig().kind, pubActive: pub.active }));
-    `, [], { LUMREELS_HOME: home, LLM_PROVIDER: '' });
+    `, [], { WHYNOTFREE_HOME: home, LLM_PROVIDER: '' });
     ok(r.j && r.j.active === 'anthropic' && r.j.kind === 'anthropic' && r.j.pubActive === 'anthropic', `G2: credentials with active="${bad}" → falls back to anthropic, no error`, r.out);
   }
 }
@@ -334,7 +334,7 @@ const LLM_URL = JSON.stringify(new URL('../../generator/llm.mjs', import.meta.ur
     const L = await import(${LLM_URL});
     const s = L.saveProvider({ provider: 'custom', baseURL: 'https://api.example-g3.invalid/v1', models: { gen: 'm' }, key: 'sk-g3-newkey-000000000000' });
     console.log(JSON.stringify({ saved: s.keySaved, corrupt: L.publicLlm().credCorrupt }));
-  `, [], { LUMREELS_HOME: home });
+  `, [], { WHYNOTFREE_HOME: home });
   const files = fs.readdirSync(home);
   const moved = files.find((f) => /^credentials\.json\.corrupt-/.test(f));
   ok(moved && fs.readFileSync(path.join(home, moved), 'utf8') === broken, 'G3: the corrupt file is moved intact to credentials.json.corrupt-<ts>', JSON.stringify(files) + r.out);
@@ -399,7 +399,7 @@ const LLM_URL = JSON.stringify(new URL('../../generator/llm.mjs', import.meta.ur
 }
 
 // ===== F. Server =====
-const env = { ...process.env, PORT: String(PORT), LUMREELS_SKIP_UPDATE: '1', LUMREELS_HOME: path.join(tmp, 'srv-home'), ANTHROPIC_API_KEY: '', OPENCODE_BIN: fakeOpencode };
+const env = { ...process.env, PORT: String(PORT), WHYNOTFREE_SKIP_UPDATE: '1', WHYNOTFREE_HOME: path.join(tmp, 'srv-home'), ANTHROPIC_API_KEY: '', OPENCODE_BIN: fakeOpencode };
 const srv = spawn(process.execPath, ['server/server.mjs'], { cwd: ROOT, env, windowsHide: true });
 let srvLog = '';
 srv.stdout.on('data', (d) => { srvLog += d; }); srv.stderr.on('data', (d) => { srvLog += d; });

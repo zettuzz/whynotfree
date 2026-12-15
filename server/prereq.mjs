@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { findOpencode } from '../generator/opencode.mjs';
 
-const PY = process.env.LUMREELS_PYTHON || 'python';
+const PY = process.env.WHYNOTFREE_PYTHON || 'python';
 const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
 const MAX_LINES = 160;

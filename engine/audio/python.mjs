@@ -3,7 +3,7 @@
 // A machine can have several interpreters and the default `python` is not always the one with the TTS modules
 // installed (2026-12-15: `python` = 3.15 had no edge-tts while `py -3.13` had a broken Kokoro and no edge-tts,
 // so every voiceover failed). So: probe the candidates once, pick one that can `import edge_tts`, and cache the
-// choice for the rest of the process. LUMREELS_PYTHON always wins when it is set.
+// choice for the rest of the process. WHYNOTFREE_PYTHON always wins when it is set.
 import { spawnSync } from 'node:child_process';
 
 // Order matters: the plain `python` on PATH first, then the launcher pins used on this machine.
@@ -49,14 +49,14 @@ let cached = null;
 
 /**
  * The interpreter used for TTS: `{ cmd, args, exe, version, mods, source }`.
- * source: 'LUMREELS_PYTHON' | 'probe' | 'none' (no candidate answered, falls back to plain `python`).
+ * source: 'WHYNOTFREE_PYTHON' | 'probe' | 'none' (no candidate answered, falls back to plain `python`).
  */
 export function resolvePython({ refresh = false } = {}) {
   if (cached && !refresh) return cached;
-  const forced = process.env.LUMREELS_PYTHON;
+  const forced = process.env.WHYNOTFREE_PYTHON;
   if (forced) {
     const p = probe(forced, []);
-    cached = { ...(p || { cmd: forced, args: [], exe: forced, version: '?', mods: {} }), source: 'LUMREELS_PYTHON' };
+    cached = { ...(p || { cmd: forced, args: [], exe: forced, version: '?', mods: {} }), source: 'WHYNOTFREE_PYTHON' };
     return cached;
   }
   const found = [];

@@ -1,24 +1,24 @@
-# Connecting an AI agent to LumReels
+# Connecting an AI agent to WhynotFree
 
-This guide shows how to let Claude or ChatGPT/Codex make videos with LumReels, schedule builds, and push videos to Google Drive by itself.
+This guide shows how to let Claude or ChatGPT/Codex make videos with WhynotFree, schedule builds, and push videos to Google Drive by itself.
 No coding knowledge needed. Follow it step by step and copy-paste the command blocks exactly.
 
-The machine used in this guide: Windows 11, LumReels at `F:\Video AI`. On another machine, replace that path.
+The machine used in this guide: Windows 11, WhynotFree at `F:\Video AI`. On another machine, replace that path.
 
 ---
 
 ## 1. Overview
 
-![Flow: agent → MCP/CLI/REST → LumReels → MP4 → Drive folder](img/luong.svg)
+![Flow: agent → MCP/CLI/REST → WhynotFree → MP4 → Drive folder](img/luong.svg)
 
 (If your viewer does not show SVG, open the [PNG version](img/luong.png).)
 
 - **Agent** is the AI you are chatting with: Claude Desktop, Claude Code, Codex CLI.
-- The agent calls LumReels through 1 of 3 gateways:
-  - **MCP**: the agent sees LumReels as a set of tools. Easiest.
+- The agent calls WhynotFree through 1 of 3 gateways:
+  - **MCP**: the agent sees WhynotFree as a set of tools. Easiest.
   - **CLI**: the agent runs `node cli.mjs …`.
   - **REST**: calls the web API `http://127.0.0.1:4400/api/...`. Use this for scripts.
-- LumReels builds the scene, renders a 1080×1920 MP4, then copies it to the **output folder**. Point that folder at Google Drive and videos land on Drive by themselves.
+- WhynotFree builds the scene, renders a 1080×1920 MP4, then copies it to the **output folder**. Point that folder at Google Drive and videos land on Drive by themselves.
 - Everything runs on your machine. The server only listens on `127.0.0.1`, so other machines cannot reach it.
 
 ## 2. Preparation (once)
@@ -35,7 +35,7 @@ The machine used in this guide: Windows 11, LumReels at `F:\Video AI`. On anothe
    ```
    Open a browser at **http://127.0.0.1:4400**.
 
-![LumReels template grid, template 009 selected](img/ui-luoi-mau.png)
+![WhynotFree template grid, template 009 selected](img/ui-luoi-mau.png)
 
 Bright templates are usable. Click the ▶ button on an image to watch the template's original video.
 
@@ -46,7 +46,7 @@ Open it with Notepad. One setting per line:
 ANTHROPIC_API_KEY=...
 
 # Output folder: after rendering, MP4s are copied here (see section 6)
-OUTPUT_DIR=G:\My Drive\LumReels
+OUTPUT_DIR=G:\My Drive\WhynotFree
 
 # Optional: scene-writing model / preview-reviewing model
 GEN_MODEL=claude-haiku-5-5
@@ -61,11 +61,11 @@ Never send the `.env` file to anyone. Never paste a key into a chat with an agen
 ### 3a. Claude Desktop
 1. Open Claude Desktop → **Settings** → **Developer** → **Edit Config**. It opens this file:
    `%APPDATA%\Claude\claude_desktop_config.json`
-2. Paste this (if the file already has `mcpServers`, just add the `"lumreels"` block inside it):
+2. Paste this (if the file already has `mcpServers`, just add the `"whynotfree"` block inside it):
    ```json
    {
      "mcpServers": {
-       "lumreels": {
+       "whynotfree": {
          "command": "node",
          "args": ["F:\\Video AI\\mcp\\server.mjs"]
        }
@@ -74,36 +74,36 @@ Never send the `.env` file to anyone. Never paste a key into a chat with an agen
    ```
    Note: in JSON, backslashes `\` must be doubled `\\`.
 3. Quit Claude Desktop completely (including the tray icon) and open it again.
-4. In the chat box, click the tools icon. Seeing **lumreels** with 8 tools means it works.
+4. In the chat box, click the tools icon. Seeing **whynotfree** with 8 tools means it works.
 
 (This guide has no screenshots of the Claude/ChatGPT settings windows, because I could not capture other vendors' app UIs on this machine. Following the text is enough.)
 
 ### 3b. Claude Code
 Run 1 command in PowerShell:
 ```powershell
-claude mcp add --scope user lumreels -- node "F:\Video AI\mcp\server.mjs"
+claude mcp add --scope user whynotfree -- node "F:\Video AI\mcp\server.mjs"
 ```
 Check it:
 ```powershell
 claude mcp list
 ```
-Seeing `lumreels: ... ✓ Connected` means it works. You can also type `/mcp` inside Claude Code.
+Seeing `whynotfree: ... ✓ Connected` means it works. You can also type `/mcp` inside Claude Code.
 
 ## 4. Connecting ChatGPT / Codex
 
 ### 4a. Codex CLI (recommended)
 Open `%USERPROFILE%\.codex\config.toml` (create it if missing) and add:
 ```toml
-[mcp_servers.lumreels]
+[mcp_servers.whynotfree]
 command = "node"
 args = ["F:\\Video AI\\mcp\\server.mjs"]
 startup_timeout_sec = 30
 tool_timeout_sec = 180
 ```
-Reopen Codex and type `/mcp` to see whether `lumreels` is there.
+Reopen Codex and type `/mcp` to see whether `whynotfree` is there.
 
 ### 4b. ChatGPT app (desktop/web)
-Straight answer: when this guide was written (11/2026), the ChatGPT app only accepts MCP **remotely over an https address**. It cannot run a `node …` command on your machine like Claude Desktop. LumReels deliberately only listens on `127.0.0.1`, so cloud ChatGPT cannot reach it. I did not open the ChatGPT app to re-test this.
+Straight answer: when this guide was written (11/2026), the ChatGPT app only accepts MCP **remotely over an https address**. It cannot run a `node …` command on your machine like Claude Desktop. WhynotFree deliberately only listens on `127.0.0.1`, so cloud ChatGPT cannot reach it. I did not open the ChatGPT app to re-test this.
 If you want to use ChatGPT:
 - Use **Codex CLI** (section 4a). Codex runs on your machine so it can call MCP.
 - Or ask ChatGPT to write the content, then paste it into the content field of the web app yourself.
@@ -141,14 +141,14 @@ Videos longer than 60 seconds: the AI splits them into several consecutive 6–1
 ## 6. Getting to Google Drive automatically
 
 1. Install **Google Drive for Desktop** and sign in. Drive appears as a drive, usually `G:\My Drive`.
-2. Create a folder, for example `G:\My Drive\LumReels`.
+2. Create a folder, for example `G:\My Drive\WhynotFree`.
 3. Add this to `.env`:
    ```ini
-   OUTPUT_DIR=G:\My Drive\LumReels
+   OUTPUT_DIR=G:\My Drive\WhynotFree
    ```
 4. Stop the app (Ctrl+C) and `npm start` again.
 
-Every rendered video is copied there as `<date>-<template>-<first words of content>.mp4`, for example `2026-11-27-009-moi-thang-bo-3-trieu-vao-quy-chi-so-lai.mp4` (Vietnamese content produces Vietnamese slugs). Drive syncs it to the cloud by itself. LumReels keeps no Google password or token.
+Every rendered video is copied there as `<date>-<template>-<first words of content>.mp4`, for example `2026-11-27-009-moi-thang-bo-3-trieu-vao-quy-chi-so-lai.mp4` (Vietnamese content produces Vietnamese slugs). Drive syncs it to the cloud by itself. WhynotFree keeps no Google password or token.
 
 ## 7. Scheduling builds
 
@@ -180,13 +180,13 @@ The command `node cli.mjs run-due` runs every job that is due and exits. Have Wi
 
 **Quick, 1 command** (PowerShell):
 ```powershell
-schtasks /Create /TN "LumReels run-due" /SC MINUTE /MO 5 /F /TR "\"C:\Program Files\nodejs\node.exe\" \"F:\Video AI\cli.mjs\" run-due"
+schtasks /Create /TN "WhynotFree run-due" /SC MINUTE /MO 5 /F /TR "\"C:\Program Files\nodejs\node.exe\" \"F:\Video AI\cli.mjs\" run-due"
 ```
 
 **Or click through it:**
 1. Open Start, type **Task Scheduler**, open it.
 2. On the right, click **Create Task…**
-3. **General** tab: Name `LumReels run-due`. Choose *Run only when user is logged on* (needed for Chrome and the Drive drive).
+3. **General** tab: Name `WhynotFree run-due`. Choose *Run only when user is logged on* (needed for Chrome and the Drive drive).
 4. **Triggers** tab → **New…** → *Daily*, tick **Repeat task every: 5 minutes**, *for a duration of: Indefinitely* → OK.
 5. **Actions** tab → **New…**:
    - Program/script: `C:\Program Files\nodejs\node.exe`
@@ -226,7 +226,7 @@ Invoke-RestMethod -Method Post http://127.0.0.1:4400/api/jobs -ContentType "appl
 
 | What you see | Why | What to do |
 |---|---|---|
-| Claude Desktop does not show `lumreels` | Bad JSON, or the app was not fully quit | Check `\\` and commas, quit the app from the tray and reopen it |
+| Claude Desktop does not show `whynotfree` | Bad JSON, or the app was not fully quit | Check `\\` and commas, quit the app from the tray and reopen it |
 | `spawn node ENOENT` | The machine cannot find the `node` command | Change `"command"` to `"C:\\Program Files\\nodejs\\node.exe"` |
 | The agent reports a render timeout | Rendering took longer than ~110 seconds (busy machine) | Rendering keeps running in a background process, even after the agent stops. Tell the agent to call `get_job` again after a minute |
 | `preview_job` times out | The machine is rendering many videos, previews must queue (max 3 at a time) | Wait and call again; Codex sets `tool_timeout_sec = 180` as in section 4a |

@@ -209,7 +209,7 @@ def speech_rate(video: Path, start: float, dur: float) -> dict | None:
         from faster_whisper import WhisperModel  # type: ignore
     except Exception:
         return None
-    name = os.environ.get("LUMREELS_STUDY_WHISPER", "small")
+    name = os.environ.get("WHYNOTFREE_STUDY_WHISPER", "small")
     hub = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub" / f"models--Systran--faster-whisper-{name}"
     if not hub.exists():
         return None

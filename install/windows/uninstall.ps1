@@ -1,10 +1,10 @@
-﻿# Uninstall LumReels from Windows.
+﻿# Uninstall WhynotFree from Windows.
 #   powershell -ExecutionPolicy Bypass -File install\windows\uninstall.ps1 [-Purge] [-Yes] [-DryRun]
-# Removes: %LOCALAPPDATA%\LumReels (app code, launcher, logs) + Desktop/Start Menu shortcuts; stops the LumReels server running from there.
-# KEEPS (unless -Purge): ~/.lumreels (entered AI keys, my voices, template packs, drafts)
-#   and built videos: jobs/, edits/ in the app folder are moved to ~/.lumreels/backup-<date time>/ before deleting.
-# -Purge: also deletes ~/.lumreels and keeps no built videos. Only deletes when the path looks like a LumReels folder
-#   (name contains "lumreels", not a drive root / user / system folder); if LUMREELS_HOME points elsewhere it refuses, delete by hand.
+# Removes: %LOCALAPPDATA%\WhynotFree (app code, launcher, logs) + Desktop/Start Menu shortcuts; stops the WhynotFree server running from there.
+# KEEPS (unless -Purge): ~/.whynotfree (entered AI keys, my voices, template packs, drafts)
+#   and built videos: jobs/, edits/ in the app folder are moved to ~/.whynotfree/backup-<date time>/ before deleting.
+# -Purge: also deletes ~/.whynotfree and keeps no built videos. Only deletes when the path looks like a WhynotFree folder
+#   (name contains "whynotfree", not a drive root / user / system folder); if WHYNOTFREE_HOME points elsewhere it refuses, delete by hand.
 # Any failed step → exit code 1.
 # Does not remove Node, ffmpeg, Chrome or Git (the machine may use them for other work): remove them in Settings > Apps if you want.
 # This file must be saved as UTF-8 with BOM (Windows PowerShell 5.1 only reads non-ASCII text correctly then).
@@ -13,10 +13,10 @@ param([switch]$Purge, [switch]$Yes, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 try { $utf8 = New-Object System.Text.UTF8Encoding $false; [Console]::OutputEncoding = $utf8; $OutputEncoding = $utf8 } catch { }
 
-$BaseDir = Join-Path $env:LOCALAPPDATA 'LumReels'
+$BaseDir = Join-Path $env:LOCALAPPDATA 'WhynotFree'
 $AppDir = Join-Path $BaseDir 'app'
-$UserData = $(if ($env:LUMREELS_HOME) { $env:LUMREELS_HOME } else { Join-Path $HOME '.lumreels' })
-$links = @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'LumReels.lnk'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'LumReels.lnk'))
+$UserData = $(if ($env:WHYNOTFREE_HOME) { $env:WHYNOTFREE_HOME } else { Join-Path $HOME '.whynotfree' })
+$links = @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'WhynotFree.lnk'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'WhynotFree.lnk'))
 
 $script:Failed = 0
 function Say([string]$kind, [string]$msg) {
@@ -38,16 +38,16 @@ function Test-PurgeTarget([string]$dir) {
     if ($full -ieq $p) { return "it is a system/user folder ($p)" }
     if ($p.StartsWith($full + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return "it contains a system/user folder ($p)" }
   }
-  if ((Split-Path -Leaf $full) -notmatch 'lumreels') { return 'the folder name does not contain "lumreels"' }
+  if ((Split-Path -Leaf $full) -notmatch 'whynotfree') { return 'the folder name does not contain "whynotfree"' }
   return ''
 }
 
 Write-Host ''
-Write-Host 'Uninstall LumReels' -ForegroundColor White
+Write-Host 'Uninstall WhynotFree' -ForegroundColor White
 if ($DryRun) { Write-Host '(-DryRun: deletes nothing)' -ForegroundColor Cyan }
-Write-Host ("  Will delete: $BaseDir and the LumReels shortcuts")
+Write-Host ("  Will delete: $BaseDir and the WhynotFree shortcuts")
 $purgeWhy = $(if ($Purge) { Test-PurgeTarget $UserData } else { '' })
-if ($Purge -and $purgeWhy) { Say 'fail' "-Purge: NOT deleting $UserData because $purgeWhy. Check the LUMREELS_HOME variable, delete it by hand if you are sure. Stopping, nothing removed."; if ($PSCommandPath) { exit 1 } else { return } }
+if ($Purge -and $purgeWhy) { Say 'fail' "-Purge: NOT deleting $UserData because $purgeWhy. Check the WHYNOTFREE_HOME variable, delete it by hand if you are sure. Stopping, nothing removed."; if ($PSCommandPath) { exit 1 } else { return } }
 elseif ($Purge) { Write-Host ("  -Purge: also deletes user data $UserData and built videos") -ForegroundColor Yellow }
 else { Write-Host ("  Keeping: $UserData (AI keys, voices, template packs) + built videos") }
 
@@ -56,7 +56,7 @@ if (-not $Yes -and -not $DryRun) {
   if ($a -notmatch '^\s*[yY]') { Say 'info' 'Cancelled, nothing deleted.'; if ($PSCommandPath) { exit 0 } else { return } }
 }
 
-# 1. stop the LumReels server started by the launcher (PID in server.pid), only when it really is node running server/server.mjs
+# 1. stop the WhynotFree server started by the launcher (PID in server.pid), only when it really is node running server/server.mjs
 $procs = @()
 $pidFile = Join-Path $BaseDir 'server.pid'
 if (Test-Path -LiteralPath $pidFile) {
@@ -66,8 +66,8 @@ if (Test-Path -LiteralPath $pidFile) {
   } catch { }
 }
 foreach ($p in $procs) {
-  if ($DryRun) { Say 'plan' "Will stop the LumReels server (PID $($p.ProcessId))" }
-  else { try { Stop-Process -Id $p.ProcessId -Force; Start-Sleep -Milliseconds 500; Say 'ok' "Stopped the LumReels server (PID $($p.ProcessId))" } catch { Say 'fail' "Could not stop PID $($p.ProcessId): $($_.Exception.Message)" } }
+  if ($DryRun) { Say 'plan' "Will stop the WhynotFree server (PID $($p.ProcessId))" }
+  else { try { Stop-Process -Id $p.ProcessId -Force; Start-Sleep -Milliseconds 500; Say 'ok' "Stopped the WhynotFree server (PID $($p.ProcessId))" } catch { Say 'fail' "Could not stop PID $($p.ProcessId): $($_.Exception.Message)" } }
 }
 
 # 2. keep built videos
@@ -98,7 +98,7 @@ if (Test-Path -LiteralPath $BaseDir) {
   if ($DryRun) { Say 'plan' "Will delete $BaseDir" }
   else {
     try { Remove-Item -LiteralPath $BaseDir -Recurse -Force; Say 'ok' "Deleted $BaseDir" }
-    catch { Say 'fail' ("Could not delete all of $BaseDir (" + $_.Exception.Message + '). Close LumReels/the browser that has files open there and run again.') }
+    catch { Say 'fail' ("Could not delete all of $BaseDir (" + $_.Exception.Message + '). Close WhynotFree/the browser that has files open there and run again.') }
   }
 } else { Say 'ok' 'The app folder is already gone' }
 

@@ -1,4 +1,4 @@
-// EDL of LumReels Edit (version 1): one JSON file describing a whole build from one source video.
+// EDL of WhynotFree Edit (version 1): one JSON file describing a whole build from one source video.
 // - Every timestamp is SOURCE SECONDS (real timestamps minus start_time), not output seconds.
 //   Phone video (VFR, rotated, HEVC, HDR) is first normalised into a CFR 30 fps proxy on the same time axis
 //   (proxy t = source PTS − start_time), so EDL timestamps read directly on the proxy.
@@ -275,7 +275,7 @@ function validateIn(input, { sfxNames, checkFiles = true } = {}) {
 export function writeJsonSchema(file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'edl.schema.json')) {
   const schema = z.toJSONSchema(EdlSchema, { target: 'draft-2020-12', io: 'input' });
   schema.$id = 'https://reels.lumtek.net/schema/edl-v1.json';
-  schema.title = 'LumReels Edit EDL v1';
+  schema.title = 'WhynotFree Edit EDL v1';
   schema.description = 'A build from one source video. Every timestamp is source seconds (start_time already subtracted).';
   fs.writeFileSync(file, JSON.stringify(schema, null, 2) + '\n');
   return file;

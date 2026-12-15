@@ -1,16 +1,17 @@
-// "My voices" store (cloned voices): each voice gets one folder outside the repo, by default ~/.lumreels/voices/<id>/
+// "My voices" store (cloned voices): each voice gets one folder outside the repo, by default ~/.whynotfree/voices/<id>/
 //   meta.json  name, status (processing | ready | error), chosen sample, confirmation of the rights to use the voice
 //   ref.wav    clean 8–15 s sample, mono 48 kHz (VieNeu v3 Turbo takes the first 8 s to learn the voice)
 //   ref.npz    pre-encoded reference (speaker embedding + audio codes), written by tts_vieneu.py on first use
 //   ref.txt    transcript of the sample (whisper transcription, or typed by the user). v3 Turbo does not need it, kept for other VieNeu builds
 //   sample.wav test sentence
-// Storage location override: LUMREELS_VOICES_DIR. This module only reads/writes files, it never calls a model (see voice-clone.mjs).
+// Storage location override: WHYNOTFREE_VOICES_DIR. This module only reads/writes files, it never calls a model (see voice-clone.mjs).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { home as appHome } from '../home.mjs';
 
-export const VOICES_DIR = process.env.LUMREELS_VOICES_DIR || path.join(os.homedir(), '.lumreels', 'voices');
+export const VOICES_DIR = process.env.WHYNOTFREE_VOICES_DIR || path.join(appHome(), 'voices');
 /** Cloned voice id: "vc-" + 8 hex. Only this form ever becomes a path (no ../ slipping through). */
 export const CLONE_ID_RE = /^vc-[a-f0-9]{8}$/;
 export const isCloneVoice = (v) => CLONE_ID_RE.test(String(v || ''));

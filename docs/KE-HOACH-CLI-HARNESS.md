@@ -1,6 +1,6 @@
 # Plan: pluggable CLI harnesses (OpenCode · Claude Code · agy)
 
-Goal: let LumReels use any locally installed agent CLI as the "engine" for scene
+Goal: let WhynotFree use any locally installed agent CLI as the "engine" for scene
 writing (and script rewrite / story), with model selection that follows the
 harness's own configuration - the same way the OpenCode integration works today.
 
@@ -72,7 +72,7 @@ Rules:
 
 Three layers exist in every harness (OpenCode documented; verify per harness):
 
-| Layer | Persists? | How LumReels uses it |
+| Layer | Persists? | How WhynotFree uses it |
 |---|---|---|
 | config default | yes | read to show/reflect; optional "set as default" |
 | per run (`--model`) | no | `job.harnessModel` passed to `run()` |
@@ -146,7 +146,7 @@ written - never the user's global config.
 
 - Unit: adapter arg builders, model validation, config merge/write refusal on
   commented files.
-- Integration: spawn the server with `LUMREELS_HOME` in a temp dir and fake
+- Integration: spawn the server with `WHYNOTFREE_HOME` in a temp dir and fake
   harness binaries (the pattern already used by `server/test/llm-check.mjs`),
   assert HTTP responses and that no key leaks.
 - Regression: run `server/test/llm-check.mjs`, `doctor-check.mjs`,
@@ -155,10 +155,10 @@ written - never the user's global config.
 ## 9. Risks / open questions
 
 - Each CLI changes flags between versions; pin supported ranges and fail with a
-  clear "update harness / update LumReels" message.
+  clear "update harness / update WhynotFree" message.
 - Model catalogs differ per harness; keep ids namespaced (`harness:model`).
 - Session-level model changes cannot be mirrored (documented).
 - agy/Claude Code may not support a jail; restricted templates then need
   OpenCode or manual mode.
-- Auth: harnesses own their credentials; LumReels must never read or copy them
+- Auth: harnesses own their credentials; WhynotFree must never read or copy them
   into job dirs or logs.

@@ -36,7 +36,7 @@ function prune() {
 /** Pack-read error → a code the UI uses to pick its own text: not-pack | engine | rejected. */
 function errorCode(errors) {
   if (!errors.length) return null;
-  if (errors.some((e) => /needs LumReels ≥/.test(e))) return 'engine';
+  if (errors.some((e) => /needs WhynotFree ≥/.test(e))) return 'engine';
   if (errors.some((e) => /not a (pack )?file|could not read the pack file|^pack file >|not a file$/.test(e))) return 'not-pack';
   return 'rejected';
 }
@@ -138,7 +138,7 @@ export async function handlePackRoute(req, res, p, { send, readBody, serveFile, 
       if (len > MAX_FILE_BYTES + 64 * 1024) { sendAndClose(res, req, send, 413, { error: `pack file > ${MAX_FILE_BYTES / 1024 / 1024} MB`, code: 'not-pack' }); return true; }
       if (inspecting) { sendAndClose(res, req, send, 429, { error: 'another pack is being read, wait a moment and retry' }); return true; }
       inspecting = true;
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-inspect-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-inspect-'));
       try {
         const { files } = await parseMultipart(req, {
           maxBytes: MAX_FILE_BYTES + 64 * 1024, tooBig: `pack file > ${MAX_FILE_BYTES / 1024 / 1024} MB`,

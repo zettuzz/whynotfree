@@ -1,10 +1,11 @@
-// The single entry point for finding build templates + Edit styles: builtin (in the repo) + installed packs (~/.lumreels/packs).
+// The single entry point for finding build templates + Edit styles: builtin (in the repo) + installed packs (~/.whynotfree/packs).
 // THIET-KE template pack §2.3–2.6. Reference codes: builtin template "009", builtin style "sach-gon", pack item "author-name.pack-name/slug".
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isRestrictedSource } from '../engine/sandbox.mjs';
+import { home as appHome } from '../engine/home.mjs';
 import { parseFrontmatter } from './lint.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -14,11 +15,11 @@ export const GUIDANCE_DIR = path.join(TEMPLATES_DIR, 'guidance');
 export const GUIDANCE_EN_DIR = path.join(TEMPLATES_DIR, 'guidance-en');
 export const STYLES_DIR = path.join(ROOT, 'edit-styles');
 
-/** User data root (same place as ~/.lumreels/voices). Change with LUMREELS_HOME. Re-read every call (tests change the env). */
-export function home() { return path.resolve(process.env.LUMREELS_HOME || path.join(os.homedir(), '.lumreels')); }
+/** User data root (same place as ~/.whynotfree/voices). Change with WHYNOTFREE_HOME. Re-read every call (tests change the env). */
+export function home() { return appHome(); }
 export function packsDir() { return path.join(home(), 'packs'); }
 export const HOME = home();
-/** "Create a template from a video" draft store (THIET-KE §2.4, §4): ~/.lumreels/drafts/<draftId>/. Never enters a pack. */
+/** "Create a template from a video" draft store (THIET-KE §2.4, §4): ~/.whynotfree/drafts/<draftId>/. Never enters a pack. */
 export function draftsDir() { return path.join(home(), 'drafts'); }
 export const DRAFT_ID_RE = /^d\d{12}-[0-9a-f]{4}$/;
 /** Draft guidance being written/test-built for one draft (reference code "draft:<id>", only for test-build jobs). */
@@ -36,7 +37,7 @@ const PART = '[a-z0-9]+(?:-[a-z0-9]+)*';
 export const PACK_ID_RE = new RegExp(`^(${PART})\\.(${PART})$`);
 export const SLUG_RE = /^[a-z][a-z0-9-]{1,31}$/;
 const WIN_DEVICES = new Set(['con', 'prn', 'aux', 'nul', 'clock$', ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`), ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`)]);
-export const RESERVED_AUTHORS = ['local', 'lumreels', 'lumtek'];
+export const RESERVED_AUTHORS = ['local', 'whynotfree', 'lumtek'];
 export const KINDS = { template: 'templates', 'edit-style': 'styles' };
 
 export function validPackId(id) {

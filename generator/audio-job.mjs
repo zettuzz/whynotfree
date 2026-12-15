@@ -83,7 +83,7 @@ async function viaApi(prompt) {
   return textOf(msg);
 }
 async function viaOpencode(prompt) {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-voice-'));
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-voice-'));
   try {
     const r = await runOpencode(cwd, prompt, () => {}, { timeoutMs: AI_TIMEOUT_MS, model: process.env.OPENCODE_MODEL || undefined });
     if (!r.ok) throw new Error(r.error);

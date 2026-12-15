@@ -297,7 +297,7 @@ def mono(samples: np.ndarray, rate: int, to_rate: int = 16000) -> np.ndarray:
 
 
 def _video_codec(preset: str, crf: int) -> list[str]:
-    """[LumReels] The encoder arguments: FX_VCODEC_ARGS (a JSON list from the Node side, e.g. h264_nvenc
+    """[WhynotFree] The encoder arguments: FX_VCODEC_ARGS (a JSON list from the Node side, e.g. h264_nvenc
     when the machine has one) replaces libx264, so the base render can use the GPU's encoder."""
     raw = os.environ.get("FX_VCODEC_ARGS", "").strip()
     if raw:

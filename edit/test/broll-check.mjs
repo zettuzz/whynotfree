@@ -11,11 +11,11 @@ import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-broll-'));
-process.env.LUMREELS_BROLL_LIB = path.join(tmp, 'lib');
-process.env.LUMREELS_HOME = path.join(tmp, 'home');
-process.env.LUMREELS_BROLL_FIXTURE = '1';
-process.env.LUMREELS_BROLL_LLM = 'off';
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-broll-'));
+process.env.WHYNOTFREE_BROLL_LIB = path.join(tmp, 'lib');
+process.env.WHYNOTFREE_HOME = path.join(tmp, 'home');
+process.env.WHYNOTFREE_BROLL_FIXTURE = '1';
+process.env.WHYNOTFREE_BROLL_LLM = 'off';
 
 const B = await import('../broll.mjs');
 const S = await import('../broll-stock.mjs');
@@ -185,7 +185,7 @@ check(S.nextHop(new URL('https://videos.pexels.com/a'), 302, '/b', 0).href === '
   const h = UK.brollKeyHints();
   check(h.pexels.saved && h.pexels.hint && !JSON.stringify(h).includes(fakeKey) && JSON.stringify(h).includes('q9Z1'), 'key hint shows only the last 4 characters');
   check(UK.readBrollKey('pexels')?.origin === 'https://api.pexels.com' && !UK.readBrollKey('pixabay'), 'key is bound to origin api.pexels.com');
-  const cf = path.join(process.env.LUMREELS_HOME, 'credentials.json');
+  const cf = path.join(process.env.WHYNOTFREE_HOME, 'credentials.json');
   const j = JSON.parse(fs.readFileSync(cf, 'utf8')); j.brollKeys.pexels.origin = 'https://evil.example'; fs.writeFileSync(cf, JSON.stringify(j));
   check(!UK.readBrollKey('pexels'), 'saved origin changed → key not used');
   UK.removeBrollKey('pexels');

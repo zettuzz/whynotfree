@@ -1,5 +1,5 @@
-// T6 (P2 template pack): packs/http.mjs REST against a RUNNING server with a temporary LUMREELS_HOME (never touches the real ~/.lumreels).
-//   PORT=4480 LUMREELS_HOME=<temp dir> node server/server.mjs      then      node packs/test/t6-http.mjs 4480
+// T6 (P2 template pack): packs/http.mjs REST against a RUNNING server with a temporary WHYNOTFREE_HOME (never touches the real ~/.whynotfree).
+//   PORT=4480 WHYNOTFREE_HOME=<temp dir> node server/server.mjs      then      node packs/test/t6-http.mjs 4480
 // Checks: foreign Origin → 403 for inspect/install/export/delete; inspect writes nothing into packs/; install needs the exact fileSha256 that was inspected;
 //       duplicate install → 409; pack named <img onerror> rejected and returned text is data only; webp image + nosniff;
 //       /api/templates lists pack templates with a source label; export the "Mine" pack then read it back; reserved author → 400; remove → 404 afterwards.
@@ -33,7 +33,7 @@ const inspect = (buf, origin = SELF) => { const m = multipart(buf); return req({
 const json = (method, p, obj, origin = SELF) => { const body = Buffer.from(JSON.stringify(obj)); return req({ method, p, headers: { 'Content-Type': 'application/json', 'Content-Length': String(body.length), Origin: origin }, body }); };
 
 const list0 = await req({ p: '/api/packs' });
-if (list0.code !== 200) { console.log(`Could not reach ${SELF}/api/packs (${list0.code}). Start the server with a temporary LUMREELS_HOME first.`); process.exit(2); }
+if (list0.code !== 200) { console.log(`Could not reach ${SELF}/api/packs (${list0.code}). Start the server with a temporary WHYNOTFREE_HOME first.`); process.exit(2); }
 if (list0.json.packs.some((x) => x.id === 'thu.goi-thu')) { console.log('The pack thu.goi-thu is installed on this server: remove it first and run again.'); process.exit(2); }
 const buf = fs.readFileSync(PACK);
 

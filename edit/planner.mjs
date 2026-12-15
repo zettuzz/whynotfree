@@ -145,7 +145,7 @@ function namesText(names) {
 // ---- call OpenCode (headless) ----------------------------------------------------------------------------------
 export function callOpencode(prompt, { model = process.env.OPENCODE_MODEL || undefined, log = console.log } = {}) {
   if (!findOpencode()) return Promise.reject(new Error('opencode command not found (install OpenCode or set OPENCODE_BIN)'));
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-edit-'));
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-edit-'));
   log(`LLM: opencode${model ? ' · ' + model : ''}`);
   return runOpencode(cwd, prompt, log, { timeoutMs: LLM_TIMEOUT_MS, model })
     .then((r) => {

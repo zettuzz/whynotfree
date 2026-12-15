@@ -150,8 +150,8 @@ function readBody(req, limit = 64 * 1024) {
 //  video: demo (site/dist/media/<id>.mp4) → local reference video → none
 const DEMO = path.join(ROOT, 'site', 'dist', 'media');
 const THUMBS = path.join(TEMPLATES, 'thumbs');
-// LUMREELS_NO_REF=1: skip templates/ref (simulates a fresh clone; used when taking docs screenshots).
-const USE_REF = process.env.LUMREELS_NO_REF !== '1';
+// WHYNOTFREE_NO_REF=1: skip templates/ref (simulates a fresh clone; used when taking docs screenshots).
+const USE_REF = process.env.WHYNOTFREE_NO_REF !== '1';
 function templateList() {
   // built-in + packs (packs/registry.mjs). Pack templates: thumbnail from the pack (/pack-thumbs/…) or an SVG poster; no demo video.
   return listTemplates().map((t) => {
@@ -485,7 +485,7 @@ tick();
 const PKG_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 let updateState = null;
 function checkUpdateBg() {
-  if (process.env.LUMREELS_SKIP_UPDATE === '1') return;
+  if (process.env.WHYNOTFREE_SKIP_UPDATE === '1') return;
   const p = spawn(process.execPath, [fileURLToPath(new URL('../scripts/update.mjs', import.meta.url)), '--json'], { windowsHide: true });
   let out = '';
   p.stdout.on('data', (d) => { out += d; });

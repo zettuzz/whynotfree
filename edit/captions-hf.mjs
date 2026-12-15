@@ -1,5 +1,5 @@
 // Main subtitles: one transparent HyperFrames scene (text only), rendered to WebM VP9 with alpha,
-// then ffmpeg overlays it on the background video. Fonts come from engine/fonts (LumReels fonts.css).
+// then ffmpeg overlays it on the background video. Fonts come from engine/fonts (WhynotFree fonts.css).
 // Word timestamps are converted from source to output seconds via the EDL's keep[] — same card-splitting rules as the draft subtitles (lumedit.py).
 // With a hook line (edl.hook) output = [hook] + keep: timelineOf(edl) shifts every timestamp; if the hook repeats, its words
 // show twice (at the clip start and the old spot). Every text animation is a function of t − c.start (pure render(t), gsap seek).
@@ -410,7 +410,7 @@ export function writeGraphicScene(edl, g, sceneDir, { accent, from, dur }) {
   return { duration: d };
 }
 
-// Format of the transparent text layer (HyperFrames → ffmpeg overlays it on the background). LUMREELS_CAPTION_LAYER=png|webm|webm-fast|mov.
+// Format of the transparent text layer (HyperFrames → ffmpeg overlays it on the background). WHYNOTFREE_CAPTION_LAYER=png|webm|webm-fast|mov.
 // Measured on a 32 s text layer (967 frames) on a 20-thread machine + RTX 3070 Ti, HF render / size / mux (overlay + NVENC):
 //   webm VP9 alpha 63.7 s / 0.9 MB / 5.7 s · webm --vp9-cpu-used 8 64.5 s (no faster: the bottleneck is frame capture, not VP9)
 //   mov ProRes 4444 55.7 s / 87 MB / 6.3 s · png (RGBA PNG sequence, no video encoding) 45.3 s / 33 MB / 5.9 s → png by default.
@@ -421,7 +421,7 @@ export const LAYERS = {
   png: { name: 'png', file: 'captions-png', hf: ['--format', 'png-sequence'], input: null },
   mov: { name: 'mov', file: 'captions.mov', hf: ['--format', 'mov'], input: [] },
 };
-export const LAYER = LAYERS[String(process.env.LUMREELS_CAPTION_LAYER || '').trim().toLowerCase()] || LAYERS.png;
+export const LAYER = LAYERS[String(process.env.WHYNOTFREE_CAPTION_LAYER || '').trim().toLowerCase()] || LAYERS.png;
 
 /** ffmpeg arguments reading the text layer (PNG sequence: file name pattern + first frame number). */
 export function layerInput(layer, file) {

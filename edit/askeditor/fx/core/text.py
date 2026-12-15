@@ -35,9 +35,9 @@ FACES = {
 }
 
 
-# [LumReels] Vietnamese: Poppins has no Vietnamese letters (ơ, ư, ạ, ằ…), so with FX_LANG=vi its
+# [WhynotFree] Vietnamese: Poppins has no Vietnamese letters (ơ, ư, ạ, ằ…), so with FX_LANG=vi its
 # faces are drawn in Be Vietnam Pro (OFL), which `node edit/setup.mjs` builds into
-# fonts/BeVietnamPro/ from LumReels' own font files.
+# fonts/BeVietnamPro/ from WhynotFree' own font files.
 import os as _os
 
 if _os.environ.get("FX_LANG", "").strip().lower() == "vi":

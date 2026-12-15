@@ -1,4 +1,4 @@
-"""LumReels Edit: the Python side, built on the AskEditor pack's core (edit/askeditor/fx, MIT).
+"""WhynotFree Edit: the Python side, built on the AskEditor pack's core (edit/askeditor/fx, MIT).
 
     python -X utf8 lumedit.py analyze <proxy.mp4> --out analysis.json
     python -X utf8 lumedit.py render <edl.json> --out base.mp4 [--draft-captions] [--no-check]

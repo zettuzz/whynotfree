@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" font-family="Be Vietnam Pro, Segoe UI, sans-serif">
-  <title>LumReels flow: agent → MCP/CLI/REST → LumReels → MP4 → Drive folder</title>
+  <title>WhynotFree flow: agent → MCP/CLI/REST → WhynotFree → MP4 → Drive folder</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0 0 10 5 0 10z" fill="#5b5b55"/>
     </marker>
   </defs>
   <rect width="1200" height="520" fill="#faf9f5"/>
-  <text x="40" y="52" font-size="28" font-weight="700" fill="#1a1a18">LumReels — who calls in, where the video goes</text>
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1a1a18">WhynotFree — who calls in, where the video goes</text>
 
   <!-- column 1: agent -->
   <g>
@@ -37,7 +37,7 @@
   <!-- column 3: app -->
   <g>
     <rect x="630" y="100" width="260" height="340" rx="18" fill="#1a1a18"/>
-    <text x="760" y="140" text-anchor="middle" font-size="22" font-weight="800" fill="#fff">LumReels</text>
+    <text x="760" y="140" text-anchor="middle" font-size="22" font-weight="800" fill="#fff">WhynotFree</text>
     <text x="660" y="185" font-size="15" fill="#d9d6cc">1. Template + guidance</text>
     <text x="660" y="220" font-size="15" fill="#d9d6cc">2. AI writes the HTML scene</text>
     <text x="660" y="255" font-size="15" fill="#d9d6cc">3. Scheduled (if any)</text>

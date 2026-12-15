@@ -25,7 +25,7 @@ function logPython(log) {
   if (pyLogged) return;
   pyLogged = true;
   const p = py();
-  log(`voice: python ${pythonLabel(p)}${p.mods?.edge_tts ? '' : ' (no edge-tts fallback!)'}${p.source === 'LUMREELS_PYTHON' ? ' [LUMREELS_PYTHON]' : ''}`);
+  log(`voice: python ${pythonLabel(p)}${p.mods?.edge_tts ? '' : ' (no edge-tts fallback!)'}${p.source === 'WHYNOTFREE_PYTHON' ? ' [WHYNOTFREE_PYTHON]' : ''}`);
 }
 
 /** Kokoro voices: a/b = American/British, f/m = female/male (af_heart, bm_george…). */
@@ -51,9 +51,9 @@ export function detectLang(text) {
 // Pronunciation rules for TTS; the on-screen text is left untouched. "Lum phin" is the only spelling whisper
 // transcribes back as "Lumfin" (7 variants were tested).
 const SAY = [
-  // founder's call 28/11: LumReels = "Lum Riu", Lumtek = "Lum Tếch", mascot LUM = "Lum"
+  // WhynotFree = "Why not free", Lumtek = "Lum Tếch", mascot LUM = "Lum"
   [/\breels\.lumtek\.net\b/gi, 'riu chấm Lum Tếch chấm nét'],
-  [/\blumreels\b/gi, 'Lum Riu'],
+  [/\bwhynotfree\b/gi, 'Why not free'],
   [/\blumtek\b/gi, 'Lum Tếch'],
   [/\blumfin\.net\b/gi, 'Lum phin chấm nét'],
   [/\blumfin\b/gi, 'Lum phin'],

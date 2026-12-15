@@ -145,7 +145,7 @@ for (const id of listStyles()) {
   const lk = JSON.stringify(st.look || null); const mine = JSON.stringify(LOOKS[id]);
   if (st.look) ok(lk === mine, `${id}: LOOKS matches the "look" block of the style card`);
 }
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-styles-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-styles-'));
 const runScene = (html) => {
   const js = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
   const calls = { set: 0, fromTo: 0, to: 0 };

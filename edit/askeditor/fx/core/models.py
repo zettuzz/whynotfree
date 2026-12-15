@@ -170,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m fx.core.models")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("fetch", help="fetch the models this pack needs, checking each file")
-    sub.add_parser("fetch-vision", help="[LumReels] fetch only the face and person models (the speech "
+    sub.add_parser("fetch-vision", help="[WhynotFree] fetch only the face and person models (the speech "
                    "model comes from FX_WHISPER instead)")
     sub.add_parser("check", help="say which models are present")
     args = ap.parse_args(argv)

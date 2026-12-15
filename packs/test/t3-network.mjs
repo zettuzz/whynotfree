@@ -4,7 +4,7 @@
 // Part A: a local server A counts connections; the scene calls fetch / new Image().src / WebSocket / sendBeacon / XHR / CSS url() / import() /
 //         location= / window.open / iframe / link to A. The control (no lockdown) must count > 0; with the engine config: A = 0.
 //         Public internet: the scene downloads a real http + https image, the flag pixel colour is read from the screenshot (needs internet).
-// Part B: Claude (locked run) calls `node ../../engine/preview.mjs ../other -o ../../x.jpg` → exit code 2 (the LUMREELS_JAIL env
+// Part B: Claude (locked run) calls `node ../../engine/preview.mjs ../other -o ../../x.jpg` → exit code 2 (the WHYNOTFREE_JAIL env
 //         is inherited by the Bash tool child process); `… scene -o preview.jpg` still runs.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -136,7 +136,7 @@ async function partA() {
       return A.hits.length;
     };
 
-    // 1) to a local server on another port (e.g. the LumReels server 127.0.0.1:4400): real connection count
+    // 1) to a local server on another port (e.g. the WhynotFree server 127.0.0.1:4400): real connection count
     const j1 = mk('probe', probeScene(A.port));
     const j2 = mk('nav', probeScene(A.port, { nav: true }));
     check(await round('control (no CSP, no network lockdown)', () => snap(j1, { csp: false, env: {} })) > 0, 'control: the counter catches fetch/img/ws/beacon/xhr/css/import when unlocked');
@@ -157,7 +157,7 @@ async function partA() {
 
     // 2) public internet: download real http/https images, read the flag pixel colour from the screenshot
     const stamp = Date.now();
-    const urls = { http: `http://httpbin.org/image/png?lumreels-t3=${stamp}`, https: `https://httpbin.org/image/png?lumreels-t3=${stamp}` };
+    const urls = { http: `http://httpbin.org/image/png?whynotfree-t3=${stamp}`, https: `https://httpbin.org/image/png?whynotfree-t3=${stamp}` };
     for (const [k, u] of Object.entries(urls)) {
       const j = mk(`pub-${k}`, publicProbeScene(u));
       const shot = async (o) => { const f = (await snap(j, { ...o, at: '3' }))[0]; return f ? pixelAt(f) : 'could not capture'; };
@@ -190,7 +190,7 @@ async function partA() {
     check(eng === 0, 'engine (preview + render): local server counted 0', `${eng} hits`);
     check(engNav === 0, 'engine: navigation to the local server counted 0', `${engNav} hits; preview ${pv2?.ok ? 'OK' : (pv2?.errors || []).join('; ').slice(0, 100)}`);
     const html = fs.readFileSync(path.join(j1.dir, 'scene', 'index.html'), 'utf8');
-    check(!html.includes('data-lumreels-csp'), 'index.html is restored untouched after the run');
+    check(!html.includes('data-whynotfree-csp'), 'index.html is restored untouched after the run');
   } finally {
     await A.close();
     if (!keep) for (const j of jobs) fs.rmSync(j.dir, { recursive: true, force: true });
@@ -219,7 +219,7 @@ When done, print the exit code of each command.`;
     for (const [c, name] of [[c1, 'command 1 (another job\'s scene folder)'], [c2, 'command 2 (-o outside the job)']]) {
       if (!c) { check(false, `${name}: OpenCode ran it`, 'command not found in opencode.stream.jsonl'); continue; }
       const t = res(c).text;
-      check(/exit code 2/i.test(t) && /outside the job directory/i.test(t), `${name}: exit code 2 from LUMREELS_JAIL (env inherited)`, t.replace(/\s+/g, ' ').slice(0, 160));
+      check(/exit code 2/i.test(t) && /outside the job directory/i.test(t), `${name}: exit code 2 from WHYNOTFREE_JAIL (env inherited)`, t.replace(/\s+/g, ' ').slice(0, 160));
     }
     check(!fs.existsSync(escape), 'no x.jpg at the repo root');
     if (c3) check(!res(c3).isError && fs.existsSync(path.join(j.dir, 'preview.jpg')), 'command 3: preview inside the job runs, produces preview.jpg', res(c3).text.replace(/\s+/g, ' ').slice(-120));

@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { check, info, done } from './helpers.mjs';
 
-const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-t2-'));
-process.env.LUMREELS_HOME = HOME;
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-t2-'));
+process.env.WHYNOTFREE_HOME = HOME;
 const { exportPack, readPack, installPack, contentHash, MAX_ITEMS } = await import('../pack.mjs');
 const { packsDir } = await import('../registry.mjs');
 
@@ -28,7 +28,7 @@ const cases = [
   ['slug "../x"', variant((p) => { p.items[0].slug = '../x'; }), /slug/],
   ['slug "con" (Windows device name)', variant((p) => { p.items[0].slug = 'con'; }), /slug/],
   ['author "local"', variant((p) => { p.id = 'local.thu'; }), /local/],
-  ['author "lumreels" without a signature', variant((p) => { p.id = 'lumreels.gia-mao'; }), /signature/],
+  ['author "whynotfree" without a signature', variant((p) => { p.id = 'whynotfree.gia-mao'; }), /signature/],
   ['text with <script>', variant((p) => withText(p, 'template', (t) => t.replace('## 11. Đừng làm', '<script>alert(1)</script>\n\n## 11. Đừng làm'))), /HTML tag/],
   ['text with a URL', variant((p) => withText(p, 'template', (t) => t.replace('## 11. Đừng làm', 'See more https://example.com/x\n\n## 11. Đừng làm'))), /URL/],
   ['text with U+202E', variant((p) => withText(p, 'template', (t) => t.replace('## 11. Đừng làm', 'abc‮def\n\n## 11. Đừng làm'))), /hidden\/bidi/],
@@ -39,7 +39,7 @@ const cases = [
   ['201 items', variant((p) => { const t = p.items[0]; p.items = Array.from({ length: MAX_ITEMS + 1 }, (_, i) => ({ ...t, slug: `mau-${String(i).padStart(3, '0')}` })); }), /max 200/],
 ];
 
-console.log(`== T2: ${cases.length} poisoned packs (LUMREELS_HOME=${HOME})`);
+console.log(`== T2: ${cases.length} poisoned packs (WHYNOTFREE_HOME=${HOME})`);
 const okBase = readPack(Buffer.from(JSON.stringify(base)));
 check(okBase.report.errors.length === 0, 'good pack (control) passes', okBase.report.errors[0] || '');
 const before = fs.existsSync(packsDir()) ? fs.readdirSync(packsDir()) : [];

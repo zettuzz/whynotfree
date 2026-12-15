@@ -6,8 +6,8 @@
 // If the scene lives in a job directory (jobs/<id>/scene) -> reads ../job.json: #root must match the aspect the job chose.
 // Always runs the font check too (fontcheck.mjs): FONT_FALLBACK / FONT_OUTSIDE / FONT_WEIGHT / FONT_DIGITS lines are warnings.
 // Disable the font check: VIDEOAI_FONTCHECK=0
-// Lockdown (engine/sandbox.mjs): with LUMREELS_JAIL the scene directory + output file must stay inside the jail (otherwise -> exit code 2);
-// HyperFrames runs with a CSP injected into the scene + a network-less Chromium (disable with LUMREELS_RESTRICT=off).
+// Lockdown (engine/sandbox.mjs): with WHYNOTFREE_JAIL the scene directory + output file must stay inside the jail (otherwise -> exit code 2);
+// HyperFrames runs with a CSP injected into the scene + a network-less Chromium (disable with WHYNOTFREE_RESTRICT=off).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,7 @@ import { dimsOf } from './ratio.mjs';
 
 const fontCheckOn = () => process.env.VIDEOAI_FONTCHECK !== '0';
 
-export async function preview(sceneDir, outFile, log = console.log, { frame, restricted = !!process.env.LUMREELS_JAIL, expect = null } = {}) {
+export async function preview(sceneDir, outFile, log = console.log, { frame, restricted = !!process.env.WHYNOTFREE_JAIL, expect = null } = {}) {
   sceneDir = path.resolve(sceneDir);
   const single = frame !== undefined && frame !== null && frame !== true;
   outFile = path.resolve(outFile || path.join(sceneDir, single ? `frame-${frame}s.jpg` : 'preview.jpg'));

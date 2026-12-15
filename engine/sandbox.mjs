@@ -1,6 +1,6 @@
 // Engine lockdown when building AI-written scenes (THIET-KE template bundle, rules L1–L4).
-//  - restrictMode(): the LUMREELS_RESTRICT flag = all | community | off (see DEFAULT_RESTRICT for the default).
-//  - assertJail(): when LUMREELS_JAIL is set (runClaude sets it for the Claude process), the scene directory and output file of
+//  - restrictMode(): the WHYNOTFREE_RESTRICT flag = all | community | off (see DEFAULT_RESTRICT for the default).
+//  - assertJail(): when WHYNOTFREE_JAIL is set (runClaude sets it for the Claude process), the scene directory and output file of
 //    preview/render must stay inside the jail, otherwise exit with code 2 (L3).
 //  - withCsp(): injects <meta CSP> + a navigation/popup blocking script into index.html while HyperFrames runs,
 //    then restores the original bytes + mtime (L4). This is the public-Internet blocking layer.
@@ -9,13 +9,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Default when LUMREELS_RESTRICT is not set. Change after running the 3 control jobs (THIET-KE §7, §9). */
+/** Default when WHYNOTFREE_RESTRICT is not set. Change after running the 3 control jobs (THIET-KE §7, §9). */
 export const DEFAULT_RESTRICT = 'all';
 export const RESTRICT_MODES = ['all', 'community', 'off'];
 
 /** 'all' (every template runs locked) | 'community' (only non-original templates) | 'off' (as before, no lock). */
 export function restrictMode(env = process.env) {
-  const v = String(env.LUMREELS_RESTRICT ?? '').trim().toLowerCase();
+  const v = String(env.WHYNOTFREE_RESTRICT ?? '').trim().toLowerCase();
   return RESTRICT_MODES.includes(v) ? v : DEFAULT_RESTRICT;
 }
 /** Whether a job from source template `source` ('builtin' | 'local' | 'pack') runs locked. Non-original templates: always locked, even when the flag = off. */
@@ -46,7 +46,7 @@ export const CSP = "default-src 'self' 'unsafe-inline' data: blob:; connect-src 
 //    this window and is blocked by the Navigation API; form.submit/requestSubmit neutralised; 3-argument document.open (= window.open) returns null;
 //  - MutationObserver strips again (final net, for tags already present in static HTML).
 // The function below is injected verbatim (through toString) into the scene page and uses no outer variables.
-function lumreelsGuard() {
+function whynotfreeGuard() {
   var W = window, D = Document.prototype, E = Element.prototype, N = Node.prototype, F = DocumentFragment.prototype;
   var dp = Object.defineProperty, gd = Object.getOwnPropertyDescriptor;
   var lock = function (o, k, v) { try { dp(o, k, { value: v, writable: false, configurable: false }); } catch (_) { /* ignore */ } };
@@ -88,7 +88,7 @@ function lumreelsGuard() {
     var k;
     try { k = nodeType.call(n); } catch (_) { return n; }
     if (k === 1) {
-      if (matches.call(n, DROP)) return createComment.call(document, 'lumreels: blocked tag removed');
+      if (matches.call(n, DROP)) return createComment.call(document, 'whynotfree: blocked tag removed');
       if (matches.call(n, LINK)) arm(n);
       clean(n);
     } else if (k === 11 || k === 9) clean(n);
@@ -240,9 +240,9 @@ function lumreelsGuard() {
     }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['target'] });
   } catch (_) { /* ignore */ }
 }
-const GUARD = `(${lumreelsGuard.toString()})();`;
-const CSP_TAG = `<meta http-equiv="Content-Security-Policy" content="${CSP}" data-lumreels-csp="1"><script data-lumreels-csp="1">${GUARD}</script>`;
-const CSP_RE = /<meta[^>]*data-lumreels-csp="1"[^>]*><script data-lumreels-csp="1">[\s\S]*?<\/script>\s*/gi;
+const GUARD = `(${whynotfreeGuard.toString()})();`;
+const CSP_TAG = `<meta http-equiv="Content-Security-Policy" content="${CSP}" data-whynotfree-csp="1"><script data-whynotfree-csp="1">${GUARD}</script>`;
+const CSP_RE = /<meta[^>]*data-whynotfree-csp="1"[^>]*><script data-whynotfree-csp="1">[\s\S]*?<\/script>\s*/gi;
 
 /**
  * Injects the CSP tag at the top of the document (right after <!doctype>, before every other tag, including scripts placed before <head>).
@@ -284,7 +284,7 @@ export function offlineEnv(on = true) {
 
 /** Exit code used for jail violations (preview.mjs / render.mjs catch this error and call process.exit(2)). */
 export class JailError extends Error {
-  constructor(msg) { super(msg); this.code = 'LUMREELS_JAIL'; }
+  constructor(msg) { super(msg); this.code = 'WHYNOTFREE_JAIL'; }
 }
 function real(p) {
   // file does not exist yet (e.g. -o preview.jpg on the first run): realpath of the nearest existing parent + the remaining part
@@ -302,9 +302,9 @@ function inside(child, parent) {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
-/** With LUMREELS_JAIL set: every path (scene directory, output file) must stay inside the jail after realpath. Otherwise -> JailError. */
+/** With WHYNOTFREE_JAIL set: every path (scene directory, output file) must stay inside the jail after realpath. Otherwise -> JailError. */
 export function assertJail(paths, env = process.env) {
-  const jail = env.LUMREELS_JAIL;
+  const jail = env.WHYNOTFREE_JAIL;
   if (!jail) return;
   const j = real(jail);
   for (const p of paths.filter(Boolean)) {

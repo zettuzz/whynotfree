@@ -29,7 +29,7 @@ from .face import FaceTrack
 from .layout import Rect
 
 PORTRAIT = (1080, 1920)
-SHAPES = {"9:16": 9 / 16, "4:5": 4 / 5, "1:1": 1.0, "16:9": 16 / 9, "4:3": 4 / 3, "3:4": 3 / 4}  # LumReels: + 4:3, 3:4
+SHAPES = {"9:16": 9 / 16, "4:5": 4 / 5, "1:1": 1.0, "16:9": 16 / 9, "4:3": 4 / 3, "3:4": 3 / 4}  # WhynotFree: + 4:3, 3:4
 CROWN_ROOM = 0.10  # the room kept above the top of the head, as a share of the frame's height
 MIN_FOUND = 0.5  # the face must be found in at least this share of frames to be followed
 

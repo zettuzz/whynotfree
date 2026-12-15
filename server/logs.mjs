@@ -112,12 +112,12 @@ let ringFile = null;
 let installed = false;
 /**
  * Captures console.log/info/warn/error into a ring buffer (keeps RING_MAX lines). If logs/server.log exists (or
- * LUMREELS_LOG_FILE) it also appends there — never creates the file. Call once at server startup.
+ * WHYNOTFREE_LOG_FILE) it also appends there — never creates the file. Call once at server startup.
  */
 export function installLogCapture(root) {
   if (installed) return;
   installed = true;
-  const f = process.env.LUMREELS_LOG_FILE || path.join(root, 'logs', 'server.log');
+  const f = process.env.WHYNOTFREE_LOG_FILE || path.join(root, 'logs', 'server.log');
   try { if (fs.statSync(f).isFile()) ringFile = f; } catch { /* no file: RAM only */ }
   for (const level of ['log', 'info', 'warn', 'error']) {
     const orig = console[level].bind(console);
@@ -191,8 +191,8 @@ export function jobLog(kind, id, { jobsDir, editsDir, readJob, readEdit }) {
 /** .txt to download / copy (header: status, step, error; then the raw log). */
 export function logText(v) {
   const head = v.kind === 'server'
-    ? [`LumReels — server log (${v.at})`, `source: ${v.source}, ${v.lines.length} lines`]
-    : [`LumReels — ${v.kind === 'edit' ? 'edit' : 'job'} log ${v.id}${v.title ? ` (${v.title})` : ''}`, `status: ${v.status}${v.step ? ` · failing step: ${v.step}` : ''}`,
+    ? [`WhynotFree — server log (${v.at})`, `source: ${v.source}, ${v.lines.length} lines`]
+    : [`WhynotFree — ${v.kind === 'edit' ? 'edit' : 'job'} log ${v.id}${v.title ? ` (${v.title})` : ''}`, `status: ${v.status}${v.step ? ` · failing step: ${v.step}` : ''}`,
       ...(v.error ? [`error: ${v.error}`] : []), ...(v.why ? [`error code: ${v.why}`] : []), `exported at: ${v.at}`];
   return `${head.join('\n')}\n${'-'.repeat(60)}\n${v.lines.join('\n')}\n`;
 }
@@ -213,7 +213,7 @@ export function handleLogRoute(req, res, p, url, ctx) {
     if (!v) { ctx.send(res, 404, { error: 'job not found' }); return true; }
   }
   if (url.searchParams.get('download') === '1') {
-    const name = v.kind === 'server' ? 'lumreels-server-log.txt' : `lumreels-${v.kind}-${v.id}-log.txt`;
+    const name = v.kind === 'server' ? 'whynotfree-server-log.txt' : `whynotfree-${v.kind}-${v.id}-log.txt`;
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(req.method === 'HEAD' ? undefined : logText(v));
     return true;

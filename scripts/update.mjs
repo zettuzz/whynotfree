@@ -3,7 +3,7 @@
 //   node scripts/update.mjs          : check, and if there is a new version ask to update (default Yes)
 //   node scripts/update.mjs --json   : check only, print JSON (the server uses it to show a notice in the UI)
 //   node scripts/update.mjs --yes    : update without asking when there is a new version
-// Skip: LUMREELS_SKIP_UPDATE=1. Without network / not a git clone it exits quietly and the app still runs.
+// Skip: WHYNOTFREE_SKIP_UPDATE=1. Without network / not a git clone it exits quietly and the app still runs.
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -54,8 +54,8 @@ function ask(q) {
 async function main() {
   const argv = process.argv.slice(2);
   if (argv.includes('--json')) { process.stdout.write(JSON.stringify(checkUpdate())); return; }
-  if (process.env.LUMREELS_SKIP_UPDATE === '1') return;
-  console.log('LumReels: checking GitHub for a new version…');
+  if (process.env.WHYNOTFREE_SKIP_UPDATE === '1') return;
+  console.log('WhynotFree: checking GitHub for a new version…');
   const r = checkUpdate();
   if (!r.ok) { console.log(`  Skipping update check: ${r.reason}.`); return; }
   if (!r.behind) { console.log('  Already on the latest version.'); return; }
@@ -67,7 +67,7 @@ async function main() {
     console.log('  Merge by hand: git stash && git pull && git stash pop   (then npm install if needed)\n');
     return;
   }
-  const yes = argv.includes('--yes') || process.env.LUMREELS_AUTO_UPDATE === '1' || (process.stdin.isTTY ? await ask('\n  Update now before starting? [Y/n] ') : false);
+  const yes = argv.includes('--yes') || process.env.WHYNOTFREE_AUTO_UPDATE === '1' || (process.stdin.isTTY ? await ask('\n  Update now before starting? [Y/n] ') : false);
   if (!yes) { console.log('  Running the current version. Update later with: git pull && npm install\n'); return; }
   const u = applyUpdate();
   if (u.ok) console.log(`  Updated (${u.files} files). Starting the new version…\n`);

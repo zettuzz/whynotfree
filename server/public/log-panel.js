@@ -145,7 +145,7 @@
     e.preventDefault(); e.stopPropagation();
     open({ kind: b.dataset.logKind, id: b.dataset.logId, title: b.dataset.logTitle || '' });
   }, true);
-  window.addEventListener('lumreels:lang', () => { if (dlg?.open) paint(); });
+  window.addEventListener('whynotfree:lang', () => { if (dlg?.open) paint(); });
 
   window.LumLog = { open, button };
 })();

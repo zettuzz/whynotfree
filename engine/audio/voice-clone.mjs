@@ -15,7 +15,7 @@ import { venvPython, WHISPER_MODEL } from '../../edit/env.mjs';
 import { cloneDir, newCloneId, cleanName, cleanRefText, readClone, writeClone, VOICES_DIR } from './voice-store.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const PY = process.env.LUMREELS_PYTHON || 'python';
+const PY = process.env.WHYNOTFREE_PYTHON || 'python';
 const SR = 48000;
 export const CLONE_LIMITS = { minS: 10, maxS: 180, maxBytes: 30 * 1024 * 1024, refMinS: 8, refMaxS: 15 };
 export const CLONE_EXT = new Set(['.wav', '.mp3', '.m4a', '.ogg', '.webm', '.oga', '.opus']);
@@ -28,7 +28,7 @@ const hasModule = (py, m) => {
   try { return spawnSync(py, ['-c', `import importlib.util,sys;sys.exit(0 if importlib.util.find_spec('${m}') else 1)`], { windowsHide: true, timeout: 20000 }).status === 0; } catch { return false; }
 };
 let whisperPy;
-/** Python with faster-whisper: edit/.venv (LumReels Edit) first, then the machine Python. null = not available. */
+/** Python with faster-whisper: edit/.venv (WhynotFree Edit) first, then the machine Python. null = not available. */
 export function whisperPython() {
   if (whisperPy !== undefined) return whisperPy;
   const cands = [venvPython(), PY].filter((p, i, a) => a.indexOf(p) === i && (p === PY || fs.existsSync(p)));
@@ -39,7 +39,7 @@ export function whisperPython() {
 export async function transcribe(file, { lang = 'vi', log = () => {} } = {}) {
   const py = whisperPython();
   if (!py) return null;
-  const model = process.env.LUMREELS_WHISPER || WHISPER_MODEL;
+  const model = process.env.WHYNOTFREE_WHISPER || WHISPER_MODEL;
   const r = await run(py, ['-X', 'utf8', path.join(HERE, 'whisper_ref.py'), file, model, lang], { env: { ...process.env, PYTHONIOENCODING: 'utf-8', HF_HUB_DISABLE_TELEMETRY: '1' }, timeoutMs: 10 * 60 * 1000 });
   const line = r.out.split(/\r?\n/).reverse().find((l) => l.startsWith('{"ok"'));
   try {

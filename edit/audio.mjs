@@ -1,5 +1,5 @@
 // Audio of the build: ORIGINAL VOICE (cut + 20 ms crossfade joined in the background) + the user's music (auto-ducked under speech,
-// keyed to the voice) + LumReels sound effects (engine/audio/sfx.mjs) → normalised to −14 LUFS, peak ≤ −1.5 dBTP.
+// keyed to the voice) + WhynotFree sound effects (engine/audio/sfx.mjs) → normalised to −14 LUFS, peak ≤ −1.5 dBTP.
 // The voice is never compressed or altered; only the whole mix is raised/lowered by one common amount and peak-limited.
 import fs from 'node:fs';
 import path from 'node:path';

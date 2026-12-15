@@ -3,7 +3,7 @@
 // (POST /api/edits/:id/manual, schema edit/manual.mjs).
 import { store, r2, tokens, untokens, plain } from './util.js';
 
-const KEY = (id) => `lumreels.studio.v1.${id}`;
+const KEY = (id) => `whynotfree.studio.v1.${id}`;
 const MAX_HIST = 200;
 let uid = 0;
 const nid = (p) => `${p}${++uid}`;

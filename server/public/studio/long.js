@@ -163,8 +163,8 @@ const BUSY = ['queued', 'downloading', 'scanning', 'selecting', 'building'];
 const RATIOS = ['9:16', '16:9', '4:3', '3:4'];
 const TREAT_UI = { reframe: ['face', 'fill', 'none'], captions: ['on', 'off'], graphics: ['on', 'off'], cut: ['tidy', 'keep'] };
 const S = {
-  opts: null, styles: [], noServer: false, src: ls.get('lumreels.lg.src', 'path'), file: null, style: ls.get('lumreels.lg.style', 'podcast-trich-doan'),
-  ratio: ls.get('lumreels.lg.ratio', '9:16'), allStyles: false, sending: false, list: null, id: null, v: null, timer: null, ytTimer: null, open: new Set(), words: new Map(), playEnd: null,
+  opts: null, styles: [], noServer: false, src: ls.get('whynotfree.lg.src', 'path'), file: null, style: ls.get('whynotfree.lg.style', 'podcast-trich-doan'),
+  ratio: ls.get('whynotfree.lg.ratio', '9:16'), allStyles: false, sending: false, list: null, id: null, v: null, timer: null, ytTimer: null, open: new Set(), words: new Map(), playEnd: null,
 };
 const root = $('#longTab');
 const styleById = (id) => S.styles.find((s) => s.id === id);
@@ -240,10 +240,10 @@ srcBox.append(srcH, seg, pathPane, urlPane, upPane);
 const optBox = el('section', 'lg-card lg-opts');
 const selLang = el('select', 'ed-in');
 ['auto', 'vi', 'en'].forEach((k) => selLang.append(txt('option', null, 'lg.lang.' + k, { value: k })));
-selLang.value = ls.get('lumreels.lg.lang', 'auto');
-const inCount = el('input', 'ed-in mono', null, { type: 'number', min: '1', max: '40', step: '1', value: String(ls.get('lumreels.lg.count', 12)) });
-const inMin = el('input', 'ed-in mono', null, { type: 'number', min: '10', max: '120', step: '5', value: String(ls.get('lumreels.lg.min', 20)), 'aria-label': t('lg.lenFrom'), id: 'lgMin' });
-const inMax = el('input', 'ed-in mono', null, { type: 'number', min: '15', max: '180', step: '5', value: String(ls.get('lumreels.lg.max', 60)), 'aria-label': t('lg.lenTo'), id: 'lgMax' });
+selLang.value = ls.get('whynotfree.lg.lang', 'auto');
+const inCount = el('input', 'ed-in mono', null, { type: 'number', min: '1', max: '40', step: '1', value: String(ls.get('whynotfree.lg.count', 12)) });
+const inMin = el('input', 'ed-in mono', null, { type: 'number', min: '10', max: '120', step: '5', value: String(ls.get('whynotfree.lg.min', 20)), 'aria-label': t('lg.lenFrom'), id: 'lgMin' });
+const inMax = el('input', 'ed-in mono', null, { type: 'number', min: '15', max: '180', step: '5', value: String(ls.get('whynotfree.lg.max', 60)), 'aria-label': t('lg.lenTo'), id: 'lgMax' });
 const lenRow = el('div', 'lg-len', null, { role: 'group', 'aria-labelledby': 'lgLenH' });
 lenRow.append(txt('span', null, 'lg.lenFrom'), inMin, txt('span', null, 'lg.lenTo'), inMax);
 const lenF = el('div', 'lg-f'); const lenH = txt('span', 'lg-lab', 'lg.len', { id: 'lgLenH' }); lenF.append(lenH, lenRow);
@@ -273,7 +273,7 @@ wireDemoHover(styLib);
 const moreBox = el('section', 'lg-card');
 const inNotes = el('textarea', null, null, { rows: '2', maxlength: '2000' }); inNotes.placeholder = t('lg.notesPh');
 const inNames = el('input', 'ed-in', null, { type: 'text', maxlength: '400', autocomplete: 'off' }); inNames.placeholder = t('lg.namesPh');
-inNames.value = (ls.get('lumreels.cr.names', []) || []).filter((x) => typeof x === 'string').join(', ');
+inNames.value = (ls.get('whynotfree.cr.names', []) || []).filter((x) => typeof x === 'string').join(', ');
 const autoChk = el('input', null, null, { type: 'checkbox', id: 'lgAuto' });
 const autoN = el('input', 'ed-in mono lg-autoN', null, { type: 'number', min: '1', max: '40', step: '1', value: '3', 'aria-label': t('lg.autoN') });
 const autoL = el('div', 'lg-autorow');
@@ -297,7 +297,7 @@ function paintSrc() {
   [pathPane, urlPane, upPane].forEach((p) => { p.hidden = p.dataset.pane !== S.src; });
   if (S.src === 'url') paintYt();
 }
-seg.addEventListener('click', (e) => { const b = e.target.closest('.lg-segb'); if (!b) return; S.src = b.dataset.src; ls.set('lumreels.lg.src', S.src); paintSrc(); err.textContent = ''; });
+seg.addEventListener('click', (e) => { const b = e.target.closest('.lg-segb'); if (!b) return; S.src = b.dataset.src; ls.set('whynotfree.lg.src', S.src); paintSrc(); err.textContent = ''; });
 seg.addEventListener('keydown', (e) => {
   const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return;
   e.preventDefault(); const ks = ['path', 'url', 'upload']; S.src = ks[(ks.indexOf(S.src) + d + 3) % 3]; paintSrc(); $(`.lg-segb[data-src="${S.src}"]`, seg).focus();
@@ -335,10 +335,10 @@ ytBtn.addEventListener('click', async () => {
 function paintRatio() {
   $$('.ratio', ratioRow).forEach((b) => { const on = b.dataset.ratio === S.ratio; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
 }
-ratioRow.addEventListener('click', (e) => { const b = e.target.closest('.ratio'); if (!b) return; S.ratio = b.dataset.ratio; ls.set('lumreels.lg.ratio', S.ratio); paintRatio(); });
+ratioRow.addEventListener('click', (e) => { const b = e.target.closest('.ratio'); if (!b) return; S.ratio = b.dataset.ratio; ls.set('whynotfree.lg.ratio', S.ratio); paintRatio(); });
 ratioRow.addEventListener('keydown', (e) => {
   const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
-  e.preventDefault(); S.ratio = RATIOS[(RATIOS.indexOf(S.ratio) + d + RATIOS.length) % RATIOS.length]; ls.set('lumreels.lg.ratio', S.ratio); paintRatio(); $('.ratio.on', ratioRow)?.focus();
+  e.preventDefault(); S.ratio = RATIOS[(RATIOS.indexOf(S.ratio) + d + RATIOS.length) % RATIOS.length]; ls.set('whynotfree.lg.ratio', S.ratio); paintRatio(); $('.ratio.on', ratioRow)?.focus();
 });
 const SHORT_N = 6;
 function paintStyles() {
@@ -353,7 +353,7 @@ function paintStyles() {
   styMore.textContent = t(S.allStyles ? 'lg.styleLess' : 'lg.styleMore') + (S.allStyles ? '' : ` (${S.styles.length})`);
   styMore.setAttribute('aria-expanded', String(S.allStyles));
 }
-function pickStyle(id) { if (!styleById(id)) return; S.style = id; ls.set('lumreels.lg.style', id); markCards(styLib, id); }
+function pickStyle(id) { if (!styleById(id)) return; S.style = id; ls.set('whynotfree.lg.style', id); markCards(styLib, id); }
 styLib.addEventListener('click', (e) => { const b = e.target.closest('.sty'); if (b) pickStyle(b.dataset.id); });
 styLib.addEventListener('dblclick', (e) => {
   const b = e.target.closest('.sty'); const s = b && styleById(b.dataset.id);
@@ -370,7 +370,7 @@ styMore.addEventListener('click', () => { S.allStyles = !S.allStyles; paintStyle
 // ---- sending ----
 function params() {
   const minSec = Math.round(Number(inMin.value)); const maxSec = Math.round(Number(inMax.value));
-  ls.set('lumreels.lg.lang', selLang.value); ls.set('lumreels.lg.count', Number(inCount.value)); ls.set('lumreels.lg.min', minSec); ls.set('lumreels.lg.max', maxSec);
+  ls.set('whynotfree.lg.lang', selLang.value); ls.set('whynotfree.lg.count', Number(inCount.value)); ls.set('whynotfree.lg.min', minSec); ls.set('whynotfree.lg.max', maxSec);
   return {
     lang: selLang.value, count: Math.round(Number(inCount.value)) || 12, minSec, maxSec, style: S.style, ratio: S.ratio,
     sourceCaptions: capsChk.checked ? 'yes' : 'no', content: inNotes.value.trim(), names: inNames.value.trim(),
@@ -723,7 +723,7 @@ candBox.addEventListener('click', (e) => {
   if (s) { if (!vid.src) return; player.hidden = false; S.playEnd = null; vid.currentTime = Number(s.dataset.s) || 0; vid.play().catch(() => {}); return; }
   const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
   if (k === 'play') playRange(c);
-  else if (k === 'studio') { try { sessionStorage.setItem('lumreels.back', 'long:' + S.id); } catch { /* ignore */ } }
+  else if (k === 'studio') { try { sessionStorage.setItem('whynotfree.back', 'long:' + S.id); } catch { /* ignore */ } }
   else if (k === 'sin' || k === 'sout') { const sid = Number(e.target.closest('[data-id]').dataset.id); const [a, b] = c.sent; patch(c.id, { sent: k === 'sin' ? [sid, b] : [a, sid] }); }
   else if (/^(in|out)[+-]1$/.test(k)) { const [, side, sign] = /^(in|out)([+-])1$/.exec(k); patch(c.id, { nudge: { [side]: sign === '+' ? 1 : -1 } }); }
   else if (k === 'del') {
@@ -795,12 +795,12 @@ function route() {
   if (m) openLong(m[1]); else if (S.id) closeLong();
 }
 window.addEventListener('hashchange', route);
-window.addEventListener('lumreels:tab', (e) => {
+window.addEventListener('whynotfree:tab', (e) => {
   if (e.detail?.tab !== 'long') { clearTimeout(S.timer); vid.pause(); return; }
   if (!S.opts && !S.noServer) init().then(route); else { route(); if (!S.id) loadList(); else poll(); }
 });
-window.addEventListener('lumreels:packs', async () => { try { const o = await getJSON('/api/edit-options'); S.styles = o.styles || []; paintStyles(); } catch { /* ignore */ } });
-window.addEventListener('lumreels:lang', () => {
+window.addEventListener('whynotfree:packs', async () => { try { const o = await getJSON('/api/edit-options'); S.styles = o.styles || []; paintStyles(); } catch { /* ignore */ } });
+window.addEventListener('whynotfree:lang', () => {
   inPath.placeholder = t('lg.pathPh'); inUrl.placeholder = t('lg.urlPh'); inNotes.placeholder = t('lg.notesPh'); inNames.placeholder = t('lg.namesPh');
   autoN.setAttribute('aria-label', t('lg.autoN')); topN.setAttribute('aria-label', t('lg.autoN')); allStyleSel.setAttribute('aria-label', t('lg.style'));
   inMin.setAttribute('aria-label', t('lg.lenFrom')); inMax.setAttribute('aria-label', t('lg.lenTo'));
@@ -810,4 +810,4 @@ window.addEventListener('lumreels:lang', () => {
   paintYt(); paintStyles(); if (S.list) paintList(); if (S.v) paintOne();
 });
 // create.js runs first (modules in order): the tab was already open when the page loaded → load it ourselves
-if (!root.hidden) window.dispatchEvent(new CustomEvent('lumreels:tab', { detail: { tab: 'long' } }));
+if (!root.hidden) window.dispatchEvent(new CustomEvent('whynotfree:tab', { detail: { tab: 'long' } }));

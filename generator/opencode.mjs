@@ -2,7 +2,7 @@
 // Long prompts are written to a .opencode-task.md file in cwd and the agent is told to read it
 // (the command-line length limit on Windows is far lower than PROMPT.md).
 // Output: --format json = one JSON event per line; text parts are collected into the answer.
-// Child-process env: secret-carrying variables removed (see engine/sandbox.mjs stripSecrets), LUMREELS_JAIL kept for the preview.
+// Child-process env: secret-carrying variables removed (see engine/sandbox.mjs stripSecrets), WHYNOTFREE_JAIL kept for the preview.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -173,7 +173,7 @@ export function opencodeArgs({ model, agent } = {}) {
 }
 
 /**
- * Project config for the job directory (only when running restricted): agent "lumreels" edits only inside the job directory,
+ * Project config for the job directory (only when running restricted): agent "whynotfree" edits only inside the job directory,
  * runs only the exact preview command; no network. The agent's rules are appended AFTER the global config so they beat the user's "allow".
  * If opencode.json already exists, leave it alone (never overwrite the user's config).
  */
@@ -183,8 +183,8 @@ export function writeJailConfig(cwd) {
   fs.writeFileSync(f, JSON.stringify({
     $schema: 'https://opencode.ai/config.json',
     agents: {
-      lumreels: {
-        description: 'LumReels scene builder: edits only inside the job folder, runs the preview command only, no network.',
+      whynotfree: {
+        description: 'WhynotFree scene builder: edits only inside the job folder, runs the preview command only, no network.',
         mode: 'primary',
         permissions: [
           { action: 'external_directory', resource: '*', effect: 'deny' },
@@ -202,7 +202,7 @@ export function writeJailConfig(cwd) {
 /**
  * Runs `opencode run` headless. The prompt is written to .opencode-task.md in cwd (verbatim).
  * Returns { ok, error?, result? } (result = text the agent replied).
- * restricted: writes the job-folder jail config + uses the "lumreels" agent.
+ * restricted: writes the job-folder jail config + uses the "whynotfree" agent.
  * timeoutMs: 25 minutes by default.
  */
 export function runOpencode(cwd, prompt, log = console.log, { timeoutMs = 25 * 60 * 1000, model, restricted = false } = {}) {
@@ -210,11 +210,11 @@ export function runOpencode(cwd, prompt, log = console.log, { timeoutMs = 25 * 6
   if (!bin) return Promise.resolve({ ok: false, error: 'opencode command not found (set OPENCODE_BIN or add it to PATH)' });
   const taskFile = path.join(cwd, '.opencode-task.md');
   fs.writeFileSync(taskFile, prompt);
-  const agent = restricted && writeJailConfig(cwd) ? 'lumreels' : undefined;
+  const agent = restricted && writeJailConfig(cwd) ? 'whynotfree' : undefined;
   const message = 'Read .opencode-task.md in the current directory and follow it exactly. Work only inside this directory.';
   return new Promise((resolve) => {
     log(`opencode: ${bin}${model ? ' · model ' + model : ''}${agent ? ' · agent ' + agent : ''} (cwd ${cwd})`);
-    const env = opencodeEnv({ LUMREELS_JAIL: path.resolve(cwd) });
+    const env = opencodeEnv({ WHYNOTFREE_JAIL: path.resolve(cwd) });
     let p;
     try { p = spawnOpencode([...opencodeArgs({ model, agent }), message], { cwd, windowsHide: true, env }); }
     catch (e) { return resolve({ ok: false, error: e.message }); }

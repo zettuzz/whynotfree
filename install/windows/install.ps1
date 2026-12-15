@@ -1,21 +1,21 @@
-﻿# LumReels: one-click installer for Windows 10/11.
-#   Double-click LumReels-Setup.cmd, or in PowerShell:
+﻿# WhynotFree: one-click installer for Windows 10/11.
+#   Double-click WhynotFree-Setup.cmd, or in PowerShell:
 #     powershell -ExecutionPolicy Bypass -File install\windows\install.ps1 [-DryRun] [-NoLaunch]
-#     powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/lumtekvn/lumreels/main/install/windows/install.ps1 | iex"
+#     powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/zettuzz/whynotfree/main/install/windows/install.ps1 | iex"
 # What it does: checks and installs what is missing (via winget): Node 22+, ffmpeg, Google Chrome, Git → clones/updates the code into
-#   %LOCALAPPDATA%\LumReels\app → npm install → "LumReels" shortcut on the Desktop + Start Menu → opens the app.
+#   %LOCALAPPDATA%\WhynotFree\app → npm install → "WhynotFree" shortcut on the Desktop + Start Menu → opens the app.
 # Safe to re-run: what exists is skipped, an already cloned repo is only updated.
 # -Ref: tag/commit/branch to install. Default: the latest release tag (v*) on GitHub; if the repo has no tag yet,
 #   the default branch (main) is used and a warning is printed. Pinning a tag means the app does not report new versions (reinstall to move to a new tag).
 # -DryRun: only check and print what would be done, installs nothing, downloads nothing, creates nothing (except the log file).
-# Log: %LOCALAPPDATA%\LumReels\install.log
+# Log: %LOCALAPPDATA%\WhynotFree\install.log
 # This file must be saved as UTF-8 with BOM (Windows PowerShell 5.1 only reads non-ASCII text correctly then).
 param(
   [switch]$DryRun,
   [switch]$NoLaunch,
   [switch]$NoShortcut,
-  [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'LumReels\app'),
-  [string]$Repo = 'https://github.com/lumtekvn/lumreels.git',
+  [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'WhynotFree\app'),
+  [string]$Repo = 'https://github.com/zettuzz/whynotfree.git',
   [string]$Ref = ''
 )
 
@@ -30,7 +30,7 @@ try {
   $OutputEncoding = $utf8
 } catch { }
 
-$BaseDir = Join-Path $env:LOCALAPPDATA 'LumReels'
+$BaseDir = Join-Path $env:LOCALAPPDATA 'WhynotFree'
 $LogFile = Join-Path $BaseDir 'install.log'
 $script:Failed = 0
 $script:Warned = 0
@@ -163,16 +163,16 @@ function New-Shortcut([string]$lnk, [string]$target, [string]$workDir, [string]$
   $s.TargetPath = $target
   $s.WorkingDirectory = $workDir
   $s.WindowStyle = 7
-  $s.Description = 'LumReels: build vertical videos from templates'
+  $s.Description = 'WhynotFree: build vertical videos from templates'
   if ($icon -and (Test-Path -LiteralPath $icon)) { $s.IconLocation = $icon }
   $s.Save()
 }
 
 function Invoke-Main {
   Write-Log '================================================================'
-  Write-Log ("Installing LumReels{0}. InstallDir=$InstallDir" -f $(if ($DryRun) { ' (DryRun)' } else { '' }))
+  Write-Log ("Installing WhynotFree{0}. InstallDir=$InstallDir" -f $(if ($DryRun) { ' (DryRun)' } else { '' }))
   Write-Host ''
-  Write-Host 'LumReels: Windows installer' -ForegroundColor White
+  Write-Host 'WhynotFree: Windows installer' -ForegroundColor White
   if ($DryRun) { Write-Host '(-DryRun: check only, installs nothing)' -ForegroundColor Cyan }
   Write-Host ("Log: $LogFile") -ForegroundColor DarkGray
 
@@ -182,14 +182,14 @@ function Invoke-Main {
   if ($os.Major -ge 10) { Say 'ok' ("Windows $($os.Major).$($os.Minor) build $($os.Build)") }
   else { Say 'fail' "Windows too old ($os)" 'Windows 10 or 11 required.' }
   Say 'ok' ("PowerShell $($PSVersionTable.PSVersion)")
-  if (-not [Environment]::Is64BitOperatingSystem) { Say 'fail' 'Windows 32-bit' 'LumReels needs 64-bit Windows.' }
+  if (-not [Environment]::Is64BitOperatingSystem) { Say 'fail' 'Windows 32-bit' 'WhynotFree needs 64-bit Windows.' }
 
   $drive = (Split-Path -Qualifier ([System.IO.Path]::GetFullPath($InstallDir)))
   try {
     $disk = Get-CimInstance -ClassName Win32_LogicalDisk -Filter ("DeviceID='{0}'" -f $drive)
     $freeGB = [math]::Round($disk.FreeSpace / 1GB, 1)
     if ($freeGB -ge $MIN_FREE_GB) { Say 'ok' ("Drive $drive has $freeGB GB free") }
-    else { Say 'fail' ("Drive $drive has only $freeGB GB left (needs at least $MIN_FREE_GB GB)") 'Free up some files, or install on another drive: install.ps1 -InstallDir D:\LumReels\app' }
+    else { Say 'fail' ("Drive $drive has only $freeGB GB left (needs at least $MIN_FREE_GB GB)") 'Free up some files, or install on another drive: install.ps1 -InstallDir D:\WhynotFree\app' }
   } catch { Say 'warn' 'Could not read the disk size' }
 
   $online = Test-Online
@@ -236,7 +236,7 @@ function Invoke-Main {
       'git' { $ok = [bool](Find-Exe 'git') }
     }
     if ($ok) { Say 'ok' ("$($d.label): installed") }
-    else { Say 'fail' ("$($d.label): install failed (winget code $code)") ("Close this window, reopen LumReels-Setup.cmd (the new PATH only exists in a new window). Still failing, install by hand: " + $d.manual) }
+    else { Say 'fail' ("$($d.label): install failed (winget code $code)") ("Close this window, reopen WhynotFree-Setup.cmd (the new PATH only exists in a new window). Still failing, install by hand: " + $d.manual) }
   }
 
   $n = Get-NodeMajor
@@ -247,8 +247,8 @@ function Invoke-Main {
     return 1
   }
 
-  # ---- 3. LumReels code ----
-  Say 'head' '3. LumReels code'
+  # ---- 3. WhynotFree code ----
+  Say 'head' '3. WhynotFree code'
   $want = $Ref
   if (-not $want) {
     if (Find-Exe 'git') { $want = Get-LatestTag }
@@ -311,10 +311,10 @@ function Invoke-Main {
       $launcher = Join-Path $ldir 'start.cmd'
     }
   }
-  $icon = Join-Path $BaseDir 'lumreels.ico'
+  $icon = Join-Path $BaseDir 'whynotfree.ico'
   $desktop = [Environment]::GetFolderPath('Desktop')
-  $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'LumReels.lnk'
-  $desk = Join-Path $desktop 'LumReels.lnk'
+  $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'WhynotFree.lnk'
+  $desk = Join-Path $desktop 'WhynotFree.lnk'
   if ($NoShortcut) { Say 'info' 'Skipping shortcuts (-NoShortcut)' }
   elseif ($DryRun) {
     foreach ($l in @($desk, $startMenu)) {
@@ -327,7 +327,7 @@ function Invoke-Main {
     try {
       New-Shortcut $desk $launcher $InstallDir $icon
       New-Shortcut $startMenu $launcher $InstallDir $icon
-      Say 'ok' 'Created the "LumReels" shortcuts on the Desktop and Start Menu'
+      Say 'ok' 'Created the "WhynotFree" shortcuts on the Desktop and Start Menu'
     } catch { Say 'warn' ('Shortcut creation failed: ' + $_.Exception.Message) "Open the app with: `"$launcher`"" }
   }
 
@@ -342,10 +342,10 @@ function Invoke-Main {
     Say 'fail' "Install finished but $($script:Failed) items failed (see ✗ above, details in $LogFile)"
     return 1
   }
-  Say 'ok' 'Install finished. Open LumReels with the "LumReels" shortcut on the Desktop.'
+  Say 'ok' 'Install finished. Open WhynotFree with the "WhynotFree" shortcut on the Desktop.'
   Write-Host '    On first launch the app shows the "Machine check" screen to enter an AI key or connect Claude Code.' -ForegroundColor DarkGray
   if (-not $NoLaunch -and (Test-Path -LiteralPath $launcher)) {
-    Say 'info' 'Opening LumReels…'
+    Say 'info' 'Opening WhynotFree…'
     Start-Process -FilePath $launcher -WorkingDirectory $InstallDir -WindowStyle Minimized
   }
   return 0

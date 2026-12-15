@@ -1,15 +1,15 @@
 {
-  "name": "lumreels",
+  "name": "whynotfree",
   "version": "0.5.0",
   "private": true,
   "license": "MIT",
-  "homepage": "https://reels.lumtek.net",
+  "homepage": "https://github.com/zettuzz/whynotfree",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lumtekvn/lumreels.git"
+    "url": "git+https://github.com/zettuzz/whynotfree.git"
   },
   "bugs": {
-    "url": "https://github.com/lumtekvn/lumreels/issues"
+    "url": "https://github.com/zettuzz/whynotfree/issues"
   },
   "type": "module",
   "description": "Text content + a video template -> AI writes HTML scenes -> vertical 1080x1920 MP4",

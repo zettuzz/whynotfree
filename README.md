@@ -27,7 +27,7 @@ this copy are our own. It is not affiliated with Lumtek or the LumReels project.
 - **Filipino voice-over** through Piper (CPU-only, light) with edge-tts as fallback. The Vietnamese edge voices and the voice-clone panel are removed in this copy.
 - **No updates pulled from LumReels**: this fork tracks its own repository, so the app only updates from `zettuzz/whynotfree`.
 
-Internal identifiers were kept on purpose so existing installs, settings and packs keep working: the npm package is still named `lumreels`, and the config folder is still `~/.lumreels`.
+Internal identifiers were renamed too: the npm package is `whynotfree`, the config folder is `~/.whynotfree` (override with `WHYNOTFREE_HOME`), and the environment variables use the `WHYNOTFREE_` prefix. Existing data in `~/.lumreels` is moved to `~/.whynotfree` on first start, and saved browser settings are carried over.
 
 ## Quick start
 
@@ -41,11 +41,10 @@ npm start        # opens http://127.0.0.1:4400
 ```
 
 `npm start` checks **this** repository for a newer version first and offers to update (`git pull` + `npm install`
-when dependencies changed). Skip with `LUMREELS_SKIP_UPDATE=1`, auto-accept with `LUMREELS_AUTO_UPDATE=1`.
+when dependencies changed). Skip with `WHYNOTFREE_SKIP_UPDATE=1`, auto-accept with `WHYNOTFREE_AUTO_UPDATE=1`.
 
-The Windows installer scripts in `install/windows/` are inherited from LumReels and still carry its name
-(`LumReels-Setup.cmd`, installs into `%LOCALAPPDATA%\LumReels`); the manual install above is the tested path in
-this fork.
+The Windows installer scripts in `install/windows/` (`WhynotFree-Setup.cmd`, installs into `%LOCALAPPDATA%\WhynotFree`)
+work, but the manual install above is the tested path in this fork.
 
 ## What it does (inherited engine)
 

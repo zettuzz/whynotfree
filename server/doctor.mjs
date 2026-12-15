@@ -1,7 +1,7 @@
 // "Machine check" screen: GET /api/doctor + enter/check the Anthropic key.
 //   GET    /api/doctor             → { requiredOk, items[], key, jobsCount, videosCount, firstVideo }   (?refresh=1: re-detect voices)
 //          only accepted from the app itself (Origin / Sec-Fetch-Site), result cached 30 s + duplicate calls coalesced.
-//   POST   /api/doctor/key         { key }  → save the key to ~/.lumreels/credentials.json then check it right away
+//   POST   /api/doctor/key         { key }  → save the key to ~/.whynotfree/credentials.json then check it right away
 //   POST   /api/doctor/key/test             → check the key in use (GET /v1/models, costs no tokens)
 //   DELETE /api/doctor/key                  → delete the key entered in the app (falls back to env var / .env if present)
 // Each item: { id, level: required|optional, status: ok|missing|warn|off|bad (bad key), value, fix: { cmd | url | action } }.
@@ -30,8 +30,8 @@ export const FIRST_VIDEO = {
   durationS: 10,
   aspect: '9:16',
   content: {
-    vi: 'Mỗi tháng để dành 2 triệu, lãi giả định 6%/năm, gộp lãi hằng tháng. Sau 10 năm có khoảng 328 triệu, trong đó tiền tự bỏ vào là 240 triệu, phần lãi khoảng 88 triệu. Kênh: LumReels. CTA: Theo dõi để xem thêm mẹo tiền.',
-    en: 'Save $200 a month at an assumed 6% a year, compounded monthly. After 10 years you have about $32,800: $24,000 you put in and about $8,800 of interest. Channel: LumReels. CTA: Follow for more money tips.',
+    vi: 'Mỗi tháng để dành 2 triệu, lãi giả định 6%/năm, gộp lãi hằng tháng. Sau 10 năm có khoảng 328 triệu, trong đó tiền tự bỏ vào là 240 triệu, phần lãi khoảng 88 triệu. Kênh: WhynotFree. CTA: Theo dõi để xem thêm mẹo tiền.',
+    en: 'Save $200 a month at an assumed 6% a year, compounded monthly. After 10 years you have about $32,800: $24,000 you put in and about $8,800 of interest. Channel: WhynotFree. CTA: Follow for more money tips.',
   },
 };
 

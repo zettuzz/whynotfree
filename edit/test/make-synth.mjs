@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build a synthetic test clip for LumReels Edit when no real footage exists yet:
+// Build a synthetic test clip for WhynotFree Edit when no real footage exists yet:
 // concatenate video (out.silent.mp4) + clean voice (voice-*.wav placed at the exact t marks) from a few jobs with voice,
 // insert 1 long silence and 1 broken sentence (starts speaking, then restarts from the beginning).
 //   node edit/test/make-synth.mjs <out.mp4> [--wide]   (--wide: 16:9 frame with blurred background, to test reframe)

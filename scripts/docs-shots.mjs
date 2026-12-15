@@ -7,7 +7,7 @@ import { findChrome } from '../engine/fontcheck.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const IMG = path.join(ROOT, 'docs', 'img');
-const URL = process.env.DOCS_URL || 'http://127.0.0.1:4400/'; // docs screenshots: run the server with LUMREELS_NO_REF=1 so private reference videos do not leak
+const URL = process.env.DOCS_URL || 'http://127.0.0.1:4400/'; // docs screenshots: run the server with WHYNOTFREE_NO_REF=1 so private reference videos do not leak
 
 const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true });
 const page = await browser.newPage();

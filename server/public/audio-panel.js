@@ -197,7 +197,7 @@
   }
 
   // Language switch: repaint the audio block, keeping the current choices.
-  window.addEventListener('lumreels:lang', () => {
+  window.addEventListener('whynotfree:lang', () => {
     if (mount) {
       const title = `<div class="ap-title">${esc(t('ap.title'))}</div>`;
       if ($('[data-ap="music"]', mount)) renderMount(readControls(mount)); else mount.innerHTML = title + `<div class="hint">${esc(t('ap.loadingOpts'))}</div>`;

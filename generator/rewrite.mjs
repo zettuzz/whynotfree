@@ -110,7 +110,7 @@ async function viaApi(prompt) {
 
 /** OpenCode headless in its own empty directory: reads no project config, only takes the reply. */
 async function viaOpencode(prompt) {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-rewrite-'));
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-rewrite-'));
   try {
     const r = await runOpencode(cwd, prompt, () => {}, { timeoutMs: REWRITE_TIMEOUT_MS, model: process.env.REWRITE_OPENCODE_MODEL || process.env.OPENCODE_MODEL || undefined });
     if (!r.ok) throw new Error(r.error);

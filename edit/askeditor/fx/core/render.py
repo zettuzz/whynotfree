@@ -102,7 +102,7 @@ def render(clip: Clip, timeline: Timeline, framing: Framing, draw: Optional[Draw
         for j in range(n_out):
             k = timeline.source_frame(j, fps, info.frames)
             if k < k_read:
-                # LumReels: a timeline may jump back in the source (a hook pulled to the front, then the clip from
+                # WhynotFree: a timeline may jump back in the source (a hook pulled to the front, then the clip from
                 # its start): the reader only runs forward, so open it again rather than hold the last frame.
                 close = getattr(reader, "close", None)
                 if close is not None:

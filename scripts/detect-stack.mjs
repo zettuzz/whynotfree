@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Classifies an animation-style repo before installing it as a LumReels template:
+// Classifies an animation-style repo before installing it as a WhynotFree template:
 //   three3d   → a browser three.js engine (vendor the engine, engine: three3d)
 //   browser2d → browser HTML/canvas/SVG/DOM (distil into standard guidance)
 //   offline   → Blender / After Effects / Python renderer (guidance-only distillation)

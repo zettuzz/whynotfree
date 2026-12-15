@@ -62,7 +62,7 @@ const crossSite = (req, allowedHosts) => String(req.headers['sec-fetch-site'] ||
 const libInfo = () => ({ items: listLib(), keys: brollKeyHints(), providers: providersReady(), fixture: fixtureOn(), folder: path.basename(libDir()) });
 
 async function llmForSpots() {
-  if (process.env.LUMREELS_BROLL_LLM === 'off') return null;
+  if (process.env.WHYNOTFREE_BROLL_LLM === 'off') return null;
   const { textEngine, callText } = await import('./llm-text.mjs');
   if (!textEngine()) return null;
   return async (prompt) => (await callText(prompt, { log: () => {}, maxTokens: 1500, timeoutMs: 120e3 })).text;
@@ -141,7 +141,7 @@ export async function handleBrollRoute(req, res, p, url, { send, readBody, serve
     if (m && req.method === 'DELETE') { removeBrollKey(m[1]); send(res, 200, { keys: brollKeyHints(), providers: providersReady() }); return true; }
 
     // ---- free-clip search ----
-    if ((p === '/api/broll/search' || p.startsWith('/api/broll/thumb/') || p.startsWith('/api/broll/yt/')) && get && crossSite(req, allowedHosts)) { send(res, 403, { error: 'only callable from the LumReels page on this machine' }); return true; }
+    if ((p === '/api/broll/search' || p.startsWith('/api/broll/thumb/') || p.startsWith('/api/broll/yt/')) && get && crossSite(req, allowedHosts)) { send(res, 403, { error: 'only callable from the WhynotFree page on this machine' }); return true; }
     if (p === '/api/broll/search' && req.method === 'GET') {
       if (!providersReady().length) { send(res, 412, { error: 'no Pexels or Pixabay key yet', needKey: true }); return true; }
       const ratio = url.searchParams.get('ratio') || '9:16';

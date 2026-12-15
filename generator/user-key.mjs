@@ -1,4 +1,4 @@
-// Anthropic key entered by the user in the app (the "Machine check" screen), stored outside the repo: <LUMREELS_HOME|~/.lumreels>/credentials.json.
+// Anthropic key entered by the user in the app (the "Machine check" screen), stored outside the repo: <WHYNOTFREE_HOME|~/.whynotfree>/credentials.json.
 // Priority order (config.mjs applies it at startup and on every save/remove):
 //   1. key entered in the app (this file)  2. the process environment variable ANTHROPIC_API_KEY  3. ANTHROPIC_API_KEY in .env at the repo root
 // NEVER write a key to a log/response: the only thing that goes out is the last 4 characters (keyHint).
@@ -8,8 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { home as appHome } from '../engine/home.mjs';
 
-export const userHome = () => path.resolve(process.env.LUMREELS_HOME || path.join(os.homedir(), '.lumreels'));
+export const userHome = () => appHome();
 export const credFile = () => path.join(userHome(), 'credentials.json');
 
 /** The key looks valid in shape (no network call): 20–300 characters, no spaces, no control characters. */
@@ -48,7 +49,7 @@ function readCred({ forWrite = false } = {}) {
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
     if (e.code === 'ENOENT') return {};
-    if (forWrite) throw Object.assign(new Error('Cannot read the key file ~/.lumreels/credentials.json (' + e.code + '), not overwriting.'), { code: 'cred_unreadable' });
+    if (forWrite) throw Object.assign(new Error('Cannot read the key file ~/.whynotfree/credentials.json (' + e.code + '), not overwriting.'), { code: 'cred_unreadable' });
     return {};
   }
   try {
@@ -57,7 +58,7 @@ function readCred({ forWrite = false } = {}) {
   } catch { /* corrupt -> move it aside below */ }
   const moved = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
   try { fs.renameSync(file, moved); corrupt = { file: path.basename(moved), at: new Date().toISOString() }; } catch (e) {
-    throw Object.assign(new Error('The key file ~/.lumreels/credentials.json is corrupt and could not be moved aside, not overwriting.'), { code: 'cred_corrupt' });
+    throw Object.assign(new Error('The key file ~/.whynotfree/credentials.json is corrupt and could not be moved aside, not overwriting.'), { code: 'cred_corrupt' });
   }
   return {};
 }

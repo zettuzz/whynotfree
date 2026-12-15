@@ -7,7 +7,7 @@
 // Safe downloading: https only, official CDN hosts only (list below), re-check the host on every redirect, block private IPs
 // at DNS resolution time (a lookup dedicated to the socket), size + time limits; self-generated file names, ffprobe checks.
 // Keys: sent only to the origin they were saved for; never written to logs/errors/child process env.
-// Simulation (no network/key): LUMREELS_BROLL_FIXTURE=1 → sample results from ffmpeg-generated clips in <library>/.cache/fixture/.
+// Simulation (no network/key): WHYNOTFREE_BROLL_FIXTURE=1 → sample results from ffmpeg-generated clips in <library>/.cache/fixture/.
 import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
@@ -25,7 +25,7 @@ export const MAX_THUMB_BYTES = 3 * 1024 ** 2;
 const SEARCH_TTL = 24 * 3600e3; // Pixabay requires 24 h caching (shared by both)
 const LICENSE = { pexels: 'Pexels License (free to use, attribution not required)', pixabay: 'Pixabay Content License (free to use)' };
 const httpErr = (code, msg) => Object.assign(new Error(msg), { code });
-export const fixtureOn = () => process.env.LUMREELS_BROLL_FIXTURE === '1';
+export const fixtureOn = () => process.env.WHYNOTFREE_BROLL_FIXTURE === '1';
 const readJson = (f, d = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 
 /** Which providers are usable (key present, or simulating). */
@@ -84,7 +84,7 @@ export async function safeDownload(url, out, { maxBytes = MAX_VIDEO_BYTES, timeo
     const r = await new Promise((resolve, reject) => {
       const left = deadline - Date.now();
       if (left <= 0) return reject(httpErr(504, 'clip download timed out'));
-      const req = request(cur, { lookup: safeLookup, timeout: Math.min(left, 30e3), headers: { 'User-Agent': 'LumReels/1 (b-roll)', Accept: '*/*' } }, (res) => resolve({ res, req }));
+      const req = request(cur, { lookup: safeLookup, timeout: Math.min(left, 30e3), headers: { 'User-Agent': 'WhynotFree/1 (b-roll)', Accept: '*/*' } }, (res) => resolve({ res, req }));
       req.on('timeout', () => req.destroy(httpErr(504, 'clip download timed out')));
       req.on('error', reject);
     });

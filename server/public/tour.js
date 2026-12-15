@@ -5,8 +5,8 @@
 (() => {
   const I = window.I18N;
   const t = (k, v) => I.t(k, v);
-  const KEY = 'lumreels-tour-v1';       // 'done' once finished or skipped
-  const SKEY = 'lumreels-tour-state';   // {active, step} while the tour spans pages
+  const KEY = 'whynotfree-tour-v1';       // 'done' once finished or skipped
+  const SKEY = 'whynotfree-tour-state';   // {active, step} while the tour spans pages
 
   // One ordered tour across both pages. `page` decides where a step renders,
   // `target` is a CSS selector (none = centred welcome), `cta` replaces Next

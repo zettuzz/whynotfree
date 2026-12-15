@@ -1,4 +1,4 @@
-"""Builds Be Vietnam Pro TTF files (600, 700, 800) for the draft captions, by joining LumReels' own
+"""Builds Be Vietnam Pro TTF files (600, 700, 800) for the draft captions, by joining WhynotFree' own
 woff2 subsets (latin, latin-ext, vietnamese) from engine/fonts with fontTools. PIL needs one file
 per face; the subsets split the letters across three.
 

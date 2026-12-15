@@ -2,7 +2,7 @@
 // → AI writes guidance following the GUIDANCE-SPEC shape + seen.json → check (lint L6 + code-side brand scrubbing) → render 1 locked test job
 // → measure the test render, compare with the reference → AI reviews 2 contact sheets + revises the guidance once → "ready" draft → user Saves
 // (into the local.mine pack, "Mine") or Discards.
-//   Storage: ~/.lumreels/drafts/<draftId>/ (override with LUMREELS_HOME). The reference video and frames NEVER enter a pack,
+//   Storage: ~/.whynotfree/drafts/<draftId>/ (override with WHYNOTFREE_HOME). The reference video and frames NEVER enter a pack,
 //   they are deleted on Save/Discard (draft.json + study.json + guidance are kept).
 //   AI writes guidance: OpenCode inside the draft's work/ folder; or the selected provider API (no tools) when the mode is api.
 // States: uploaded → measuring → writing → testing → comparing → revising → ready | error; after ready: saved | discarded.
@@ -81,7 +81,7 @@ function runProc(cmd, args, { cwd, onLine, timeoutMs = 10 * 60 * 1000, env } = {
   });
 }
 function pythonBin() {
-  if (process.env.LUMREELS_PYTHON) return process.env.LUMREELS_PYTHON;
+  if (process.env.WHYNOTFREE_PYTHON) return process.env.WHYNOTFREE_PYTHON;
   const venv = process.platform === 'win32' ? path.join(ROOT, 'edit', '.venv', 'Scripts', 'python.exe') : path.join(ROOT, 'edit', '.venv', 'bin', 'python');
   if (fs.existsSync(venv)) return venv;
   return process.platform === 'win32' ? 'python' : 'python3';
@@ -204,16 +204,16 @@ async function apiWriter(cwd, prompt, { images, files, model, log }) {
   return { ok: true, costUSD: c ?? 0, ...(c === null ? { costUnknown: true } : {}), outTokens: msg.usage.output_tokens };
 }
 /** AI engine for drafts: like a job (auto → api if a key / configured provider exists → opencode). */
-export function learnEngine(mode = process.env.LUMREELS_LEARN_MODE || 'auto') {
+export function learnEngine(mode = process.env.WHYNOTFREE_LEARN_MODE || 'auto') {
   if (mode === 'api') return mode;
   if (mode === 'claude' || mode === 'opencode') return 'opencode';
   if (llmReady()) return 'api';
   if (findOpencode()) return 'opencode';
   return null;
 }
-/** LUMREELS_LEARN_MODEL: a Claude model name (claude-…, opus/sonnet/haiku) is not sent to a non-Anthropic provider. */
+/** WHYNOTFREE_LEARN_MODEL: a Claude model name (claude-…, opus/sonnet/haiku) is not sent to a non-Anthropic provider. */
 function learnModelOverride(engine) {
-  const m = String(process.env.LUMREELS_LEARN_MODEL || '').trim();
+  const m = String(process.env.WHYNOTFREE_LEARN_MODEL || '').trim();
   if (!m) return null;
   if (engine === 'api' && activeProviderId() !== 'anthropic' && /^claude-|^(opus|sonnet|haiku)$/i.test(m)) return null;
   return m;
@@ -420,7 +420,7 @@ export function setFrontmatter(text, { id, title }) {
 
 /**
  * Runs one draft from its current state to ready (or error). opts: {log, runTest(jobId) → job}.
- * Writes real time + cost per step into draft.json (steps, runs) and ~/.lumreels/drafts/learn-log.jsonl.
+ * Writes real time + cost per step into draft.json (steps, runs) and ~/.whynotfree/drafts/learn-log.jsonl.
  */
 export async function runDraft(id, { log: extLog = () => {}, runTest = defaultRunTest } = {}) {
   if (running && running !== id) throw httpErr(429, 'Another template is being created, wait for it to finish and try again');
@@ -533,7 +533,7 @@ async function testAndCompare(id, { log, runTest }) {
   const seen = loadSeen(id);
   // fallback sample content is in Vietnamese on purpose: the guidance output is Vietnamese
   if (!content || seenHits(content, seen).length) content = scrubSeen(content, seen).trim() || 'Ba mẹo nhỏ giúp góc học tập gọn hơn mỗi sáng.\nMẹo 1: dọn bàn 2 phút trước khi ngủ.\nKênh: Góc Nhỏ.';
-  const job = createJob({ templateId: `draft:${id}`, content, durationS: 8, mode: process.env.LUMREELS_LEARN_TEST_MODE || 'auto', model: process.env.LUMREELS_LEARN_TEST_MODEL || 'auto', source: 'draft-test' });
+  const job = createJob({ templateId: `draft:${id}`, content, durationS: 8, mode: process.env.WHYNOTFREE_LEARN_TEST_MODE || 'auto', model: process.env.WHYNOTFREE_LEARN_TEST_MODEL || 'auto', source: 'draft-test' });
   patchDraft(id, { testJobId: job.id, testContent: content });
   log(`test render: job ${job.id} (locked, sample draft:${id})`);
   let j = await runTest(job.id);

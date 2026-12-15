@@ -1,7 +1,7 @@
 // .lumpack template packs: the "Import pack" dialog (pick a file → preview → Install) and the "My packs" page (view, remove, export).
 // API: packs/http.mjs. L9: EVERY string taken from a pack (name, author, contact, description, guidance) only goes into textContent;
 // never innerHTML, never href/src/style taken from a pack (images are assembled by the server from a validated id/slug).
-// Notifies app.js / edit-panel.js through the window event 'lumreels:packs' {detail:{show?, removed?}}.
+// Notifies app.js / edit-panel.js through the window event 'whynotfree:packs' {detail:{show?, removed?}}.
 (() => {
   const I = window.I18N;
   const t = (k, v) => I.t(k, v);
@@ -21,7 +21,7 @@
   const KINDS = ['template', 'edit-style'];
   const kindLabel = (k) => t('kind.' + (KINDS.includes(k) ? k : 'template'));
   const PROV = ['original', 'own-video', 'style-study'];
-  const notify = (detail = {}) => window.dispatchEvent(new CustomEvent('lumreels:packs', { detail }));
+  const notify = (detail = {}) => window.dispatchEvent(new CustomEvent('whynotfree:packs', { detail }));
 
   /** Guidance text with words that need care highlighted (mark), built from text nodes — never parsed as HTML. */
   function markedText(text, words) {
@@ -401,7 +401,7 @@
     if (e.target.closest?.('[data-pack-import]')) { e.preventDefault(); openImport(); }
     else if (e.target.closest?.('[data-packs-open]')) { e.preventDefault(); openMine(); }
   });
-  window.addEventListener('lumreels:lang', () => {
+  window.addEventListener('whynotfree:lang', () => {
     if (imp.dlg?.open) renderImport();
     if (mine.dlg?.open) renderMine();
     for (const d of [imp.dlg, mine.dlg]) if (d) I.apply(d);

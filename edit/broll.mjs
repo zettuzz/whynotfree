@@ -1,7 +1,7 @@
 // B-roll for video edits: my clip library (the user's own footage), picking insertion spots from the speech, placement rules,
 // clip preparation (trim/scale/crop to the output frame) and the overlay layer at the mux step. Free clips (Pexels/Pixabay) live in broll-stock.mjs.
 //
-// Library: <LUMREELS_BROLL_LIB | <repo root>/broll-lib>/  (gitignored)
+// Library: <WHYNOTFREE_BROLL_LIB | <repo root>/broll-lib>/  (gitignored)
 //   <name>.mp4|.mov|.jpg…   safely renamed files (lowercase, a-z0-9-, generated from the original name — never a path)
 //   tags.txt               tags, compatible with askeditor match.py: "rice-field.mp4: rice field, paddy"
 //   .meta.json             {name: {kind, duration, width, height, size, addedAt, orig}}
@@ -35,7 +35,7 @@ export const RULES = Object.freeze({ minLen: 1.5, maxLen: 3.5, minGap: 4, hook: 
 /** Studio manual-adjust limits (output seconds). */
 export const MANUAL_LEN = [0.5, 10];
 
-export const libDir = () => path.resolve(process.env.LUMREELS_BROLL_LIB || path.join(ROOT, 'broll-lib'));
+export const libDir = () => path.resolve(process.env.WHYNOTFREE_BROLL_LIB || path.join(ROOT, 'broll-lib'));
 const metaFile = () => path.join(libDir(), '.meta.json');
 const tagsFile = () => path.join(libDir(), 'tags.txt');
 export const thumbOf = (name) => path.join(libDir(), '.thumbs', name.replace(/\.[^.]+$/, '') + '.jpg');
@@ -126,7 +126,7 @@ export function readTags() {
   return out;
 }
 function writeTags(all) {
-  const lines = ['# My clip tags (LumReels): "file name: tag, tag". Edit in the app or edit this file by hand.'];
+  const lines = ['# My clip tags (WhynotFree): "file name: tag, tag". Edit in the app or edit this file by hand.'];
   for (const [name, tags] of Object.entries(all).sort(([a], [b]) => a.localeCompare(b))) if (tags.length) lines.push(`${name}: ${tags.join(', ')}`);
   fs.mkdirSync(libDir(), { recursive: true });
   const tmp = `${tagsFile()}.${process.pid}.tmp`;

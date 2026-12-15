@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Sets up the LumReels Edit environment (safe to re-run, only does what is missing):
+// Sets up the WhynotFree Edit environment (safe to re-run, only does what is missing):
 //   1. find Python 3.10–3.12 (installs NOTHING into the system Python) → create edit/.venv
 //   2. pip install edit/askeditor/requirements.txt (+ brotli to read woff2 fonts)
 //   3. NVIDIA GPU (Windows/Linux) → add cuBLAS + cuDNN (nvidia-* wheels) so whisper uses the GPU; --cpu skips it
@@ -96,7 +96,7 @@ if (args.has('--ytdlp')) pip(['--upgrade', `yt-dlp[default]>=${YTDLP_MIN}`], `In
 {
   const fontsSrc = path.join(ROOT, 'engine', 'fonts');
   if (!fs.existsSync(path.join(fontsSrc, 'be-vietnam-pro-vietnamese-700-normal.woff2'))) {
-    fail('NEED_NPM', 'engine/fonts is missing (npm install has not been run in the LumReels root).');
+    fail('NEED_NPM', 'engine/fonts is missing (npm install has not been run in the WhynotFree root).');
   }
   const dest = path.join(PACK, 'fonts', 'BeVietnamPro');
   const r = sh(PY, ['-X', 'utf8', path.join(EDIT, 'py', 'fonts.py'), fontsSrc, dest], { env: pyEnv(), stdio: 'inherit' });

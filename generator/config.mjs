@@ -1,5 +1,5 @@
 // Reads .env at the repo root (without overriding existing env vars). NEVER print/log key values.
-// Anthropic key priority: 1. key entered in the app (~/.lumreels/credentials.json, see user-key.mjs)
+// Anthropic key priority: 1. key entered in the app (~/.whynotfree/credentials.json, see user-key.mjs)
 //   2. ANTHROPIC_API_KEY from the environment  3. ANTHROPIC_API_KEY in .env. The winning key is put into process.env.ANTHROPIC_API_KEY
 //   so every API caller (scene generation, script rewriting, narration) shares it.
 import fs from 'node:fs';

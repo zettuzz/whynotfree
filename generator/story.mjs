@@ -350,7 +350,7 @@ async function viaApi(prompt) {
 }
 
 async function viaOpencode(prompt, opencodeModel) {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-story-'));
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-story-'));
   try {
     const r = await runOpencode(cwd, prompt, () => {}, { timeoutMs: STORY_TIMEOUT_MS, model: opencodeModel || process.env.STORY_OPENCODE_MODEL || process.env.OPENCODE_MODEL || undefined });
     if (!r.ok) throw new Error(r.error);

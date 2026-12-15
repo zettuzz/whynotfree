@@ -58,7 +58,7 @@ export function readPack(input, { source = 'file' } = {}) {
   let j;
   try { j = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf)); } catch { return { ...fail('not a pack file (.lumpack is UTF-8 JSON)'), fileSha256 }; }
   if (!j || typeof j !== 'object' || Array.isArray(j)) return { ...fail('not a pack file'), fileSha256 };
-  if (j.lumpack !== 1) return { ...fail('not a LumReels pack (missing "lumpack": 1) or a newer format'), fileSha256 };
+  if (j.lumpack !== 1) return { ...fail('not a WhynotFree pack (missing "lumpack": 1) or a newer format'), fileSha256 };
   const extra = Object.keys(j).filter((k) => !TOP_KEYS.includes(k));
   if (extra.length) errors.push(`unknown keys in the pack: ${extra.slice(0, 5).join(', ')}`);
   const str = (v, max, name, { required = true } = {}) => {
@@ -70,7 +70,7 @@ export function readPack(input, { source = 'file' } = {}) {
   else {
     const author = j.id.split('.')[0];
     if (author === 'local' && source !== 'local') errors.push('author "local" is only for templates created on this machine');
-    if (['lumreels', 'lumtek'].includes(author) && source !== 'export') errors.push(`author "${author}" is only accepted with a valid signature (this build does not verify signatures)`);
+    if (['whynotfree', 'lumtek'].includes(author) && source !== 'export') errors.push(`author "${author}" is only accepted with a valid signature (this build does not verify signatures)`);
   }
   if (typeof j.version !== 'string' || !SEMVER.test(j.version)) errors.push('version must look like 1.0.0');
   str(j.name, 60, 'name'); str(j.nameEn, 60, 'nameEn', { required: false }); str(j.description, 300, 'description', { required: false });
@@ -82,7 +82,7 @@ export function readPack(input, { source = 'file' } = {}) {
   }
   if (!LICENSES.includes(j.license)) errors.push(`license must be one of ${LICENSES.join(', ')}`);
   if (!j.engine || typeof j.engine !== 'object' || Object.keys(j.engine).some((k) => k !== 'min') || typeof j.engine.min !== 'string' || !SEMVER.test(j.engine.min)) errors.push('engine must be {min: "x.y.z"}');
-  else if (cmpVersion(j.engine.min, ENGINE_VERSION) > 0) errors.push(`pack needs LumReels ≥ ${j.engine.min} (this machine: ${ENGINE_VERSION})`);
+  else if (cmpVersion(j.engine.min, ENGINE_VERSION) > 0) errors.push(`pack needs WhynotFree ≥ ${j.engine.min} (this machine: ${ENGINE_VERSION})`);
   if (j.createdAt !== undefined && (typeof j.createdAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(j.createdAt))) errors.push('createdAt must be YYYY-MM-DD');
   if (!PROVENANCE.includes(j.provenance)) errors.push(`provenance must be one of ${PROVENANCE.join(', ')}`);
   if (j.sig !== null && j.sig !== undefined) warnings.push('the pack is signed but this build does not verify signatures: skipped (no extra trust)');

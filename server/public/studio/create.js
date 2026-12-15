@@ -17,13 +17,13 @@ function show(which) {
   $('main.layout').hidden = which !== 'tpl';
   $('#editTab').hidden = which !== 'edit';
   const lg = $('#longTab'); if (lg) lg.hidden = which !== 'long';
-  try { localStorage.setItem('lumreels.tab', which); } catch { /* ignore */ }
+  try { localStorage.setItem('whynotfree.tab', which); } catch { /* ignore */ }
   if (which === 'edit' && !S.opts && !S.noServer) init();
   if (which === 'edit' && location.hash !== '#edit' && !/^#\/edit\//.test(location.hash)) history.replaceState(null, '', '#edit');
   if (which === 'long' && !/^#long(\/|$)/.test(location.hash)) history.replaceState(null, '', '#long');
   if (which !== 'long' && /^#long(\/|$)/.test(location.hash)) history.replaceState(null, '', which === 'edit' ? '#edit' : location.pathname + location.search);
   if (which === 'tpl' && location.hash === '#edit') history.replaceState(null, '', location.pathname + location.search);
-  window.dispatchEvent(new CustomEvent('lumreels:tab', { detail: { tab: which } })); // long.js loads when the tab opens
+  window.dispatchEvent(new CustomEvent('whynotfree:tab', { detail: { tab: which } })); // long.js loads when the tab opens
 }
 tabs.forEach((x) => x.addEventListener('click', () => show(x.dataset.tab)));
 document.addEventListener('keydown', (e) => {
@@ -33,7 +33,7 @@ document.addEventListener('keydown', (e) => {
 });
 // open Studio from the long-clip tab → Studio's back button (#edit) returns to that long clip file
 function backToLong() {
-  let b = null; try { b = sessionStorage.getItem('lumreels.back'); sessionStorage.removeItem('lumreels.back'); } catch { /* ignore */ }
+  let b = null; try { b = sessionStorage.getItem('whynotfree.back'); sessionStorage.removeItem('whynotfree.back'); } catch { /* ignore */ }
   const m = /^long:(L\d{12}-[0-9a-f]{4})$/.exec(b || '');
   return m ? `#long/${m[1]}` : null;
 }
@@ -42,7 +42,7 @@ window.addEventListener('hashchange', () => {
   else if (/^#long(\/|$)/.test(location.hash)) show('long');
 });
 // close Studio → back to the create screen, reload the list (a new version may just have been published); coming from a long clip → long-clip tab
-window.addEventListener('lumreels:studio', (e) => {
+window.addEventListener('whynotfree:studio', (e) => {
   if (e.detail.open || /^#reel\//.test(location.hash)) return;
   if (/^#long(\/|$)/.test(location.hash)) { show('long'); return; }
   show('edit'); if (S.opts) loadList();
@@ -56,7 +56,7 @@ async function init() {
     $('#edSetup').hidden = false; $('#edSetupText').textContent = t('ed.setupText'); $('#edSetupCmd').textContent = o.setup;
     fetch('/api/edit-setup').then((r) => r.json()).then((st) => { if (st.running) watchInstall(); }).catch(() => {});
   } else $('#edSetup').hidden = true;
-  S.style = ls.get('lumreels.cr.style') || o.styles[0]?.id || null;
+  S.style = ls.get('whynotfree.cr.style') || o.styles[0]?.id || null;
   if (!styleById(S.style)) S.style = o.styles[0]?.id || null;
   renderStyles(); renderMusic(); renderNames(); renderLen(); renderRatio(); renderClip(); setStep(1); loadList();
   renderBroll(); loadBroll();
@@ -132,7 +132,7 @@ function renderStyleDesc() {
 /** Select a style by id: saved as before, marked in both the library and the step-2 grid. */
 function selectStyle(id) {
   if (!styleById(id)) return;
-  S.style = id; ls.set('lumreels.cr.style', S.style);
+  S.style = id; ls.set('whynotfree.cr.style', S.style);
   markCards($('#edStyles'), id); markCards($('#edLib'), id);
   renderStyleDesc(); refreshFoot();
   const s = styleById(S.style); if (s?.target && S.target == null) renderLen();
@@ -165,7 +165,7 @@ $('#edStyles').addEventListener('keydown', (e) => {
   if (step) { e.preventDefault(); pickStyle(list[(i + step + list.length) % list.length], true); }
   else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); pickStyle(e.key === 'Home' ? list[0] : list[list.length - 1], true); }
 });
-window.addEventListener('lumreels:packs', async () => {
+window.addEventListener('whynotfree:packs', async () => {
   if (!S.opts) return;
   try {
     const o = await fetch('/api/edit-options').then((r) => r.json());
@@ -199,7 +199,7 @@ $('#edMusicFile').addEventListener('change', (e) => { const f = e.target.files[0
 
 // ---- frame (output ratio): 9:16 · 16:9 · 4:3 · 3:4 — landscape clip + 16:9 keeps the frame, no cropping ----
 const RATIO_DIMS = { '9:16': [1080, 1920], '16:9': [1920, 1080], '4:3': [1440, 1080], '3:4': [1080, 1440] };
-S.ratio = RATIO_DIMS[ls.get('lumreels.cr.ratio')] ? ls.get('lumreels.cr.ratio') : '9:16';
+S.ratio = RATIO_DIMS[ls.get('whynotfree.cr.ratio')] ? ls.get('whynotfree.cr.ratio') : '9:16';
 function renderRatio(focus) {
   $$('#crRatio .ratio').forEach((b) => { const on = b.dataset.ratio === S.ratio; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
   const [w, h] = RATIO_DIMS[S.ratio];
@@ -210,7 +210,7 @@ function renderRatio(focus) {
   $('#crRatioHint').textContent = same ? t('cr.ratioSame') : t('cr.ratioHint.' + S.ratio.replace(':', 'x'));
   refreshFoot();
 }
-function setRatio(r, focus) { if (!RATIO_DIMS[r]) return; S.ratio = r; ls.set('lumreels.cr.ratio', r); renderRatio(focus); }
+function setRatio(r, focus) { if (!RATIO_DIMS[r]) return; S.ratio = r; ls.set('whynotfree.cr.ratio', r); renderRatio(focus); }
 $('#crRatio').addEventListener('click', (e) => { const b = e.target.closest('.ratio'); if (b) setRatio(b.dataset.ratio); });
 $('#crRatio').addEventListener('keydown', (e) => {
   const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
@@ -253,13 +253,13 @@ function addNames(v) {
   for (const n of String(v).split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)) if (!S.names.includes(n) && S.names.length < 40) S.names.push(n.slice(0, 60));
   saveNames(); renderNames();
 }
-const saveNames = () => ls.set('lumreels.cr.names', S.names);
+const saveNames = () => ls.set('whynotfree.cr.names', S.names);
 $('#edNames').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addNames(e.target.value); e.target.value = ''; }
   else if (e.key === 'Escape') { e.target.value = ''; e.target.hidden = true; }
 });
 $('#edNames').addEventListener('blur', (e) => { if (e.target.value.trim()) addNames(e.target.value); e.target.value = ''; e.target.hidden = true; });
-S.names = (ls.get('lumreels.cr.names', []) || []).filter((x) => typeof x === 'string').slice(0, 40);
+S.names = (ls.get('whynotfree.cr.names', []) || []).filter((x) => typeof x === 'string').slice(0, 40);
 
 // ---- clip ----
 const drop = $('#edDrop');
@@ -471,7 +471,7 @@ $('#edInstall').addEventListener('click', async () => {
 });
 
 // ---- switch VI/EN: redraw the JS-generated parts ----
-window.addEventListener('lumreels:lang', () => {
+window.addEventListener('whynotfree:lang', () => {
   if (S.noServer) $('#edSetupText').textContent = t('ed.noServer');
   else if (S.opts && !S.opts.ready) $('#edSetupText').textContent = t('ed.setupText');
   if (lastInstall) paintInstall(lastInstall);
@@ -484,7 +484,7 @@ renderClip(); renderNames();
 
 // reopen the tab selected last time; #/edit/<id> (Studio) also belongs to the Edit tab
 let saved = 'tpl';
-try { saved = localStorage.getItem('lumreels.tab') || 'tpl'; } catch { /* ignore */ }
+try { saved = localStorage.getItem('whynotfree.tab') || 'tpl'; } catch { /* ignore */ }
 if (location.hash === '#edit' || /^#\/edit\//.test(location.hash)) saved = 'edit';
 else if (/^#long(\/|$)/.test(location.hash)) saved = 'long';
 if (saved === 'long' && !$('#longTab')) saved = 'edit';

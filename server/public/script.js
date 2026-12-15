@@ -4,8 +4,8 @@
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const T = (window.I18N?.srv) || ((s) => s); // translate server error text into English
-  const PENDING_KEY = 'lumreels.pendingStory';
-  const DRAFT_KEY = 'lumreels.scriptDraft';
+  const PENDING_KEY = 'whynotfree.pendingStory';
+  const DRAFT_KEY = 'whynotfree.scriptDraft';
   const MAX_CHARS = 4000;
 
   const state = {
@@ -188,7 +188,7 @@
 
   // ---------- OpenCode model (same as the video build page; one shared setting) ----------
   let ocInfo = null;
-  const OC_KEY = 'lumreels.ocModel';
+  const OC_KEY = 'whynotfree.ocModel';
   const ocStored = () => { try { return localStorage.getItem(OC_KEY) || ''; } catch { return ''; } };
   function ocHint(extra) {
     const h = $('#ssOcHint');
@@ -342,7 +342,7 @@
     const blob = new Blob([JSON.stringify(state.result.story, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'lumreels-script.json';
+    a.download = 'whynotfree-script.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     toast('story.json downloaded.');

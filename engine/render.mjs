@@ -3,7 +3,7 @@
 // H.264 30fps MP4 through HyperFrames, sized by the scene's #root (1080x1920 or another frame: engine/ratio.mjs).
 // --audio: mux a single audio file (voiceover/music) after the picture is rendered.
 // With <sceneDir>/audio.json the engine mixes music + sfx + voice lines (engine/audio/) and muxes it; the silent cut stays at out.silent.mp4.
-// Locked down like preview.mjs: LUMREELS_JAIL (exit code 2 when the scene / output file / --audio is outside the jail), CSP, offline Chromium.
+// Locked down like preview.mjs: WHYNOTFREE_JAIL (exit code 2 when the scene / output file / --audio is outside the jail), CSP, offline Chromium.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ import { loadAudioSpec, addAudio } from './audio/mix.mjs';
 import { applyAudioPrefs } from './audio/prefs.mjs';
 import { assertJail, withCsp, offlineEnv, lockEngine, JailError } from './sandbox.mjs';
 
-export async function render(sceneDir, outFile, { audio, audioPrefs, quality = 'looks', log = console.log, restricted = !!process.env.LUMREELS_JAIL, expect = null } = {}) {
+export async function render(sceneDir, outFile, { audio, audioPrefs, quality = 'looks', log = console.log, restricted = !!process.env.WHYNOTFREE_JAIL, expect = null } = {}) {
   sceneDir = path.resolve(sceneDir);
   outFile = path.resolve(outFile || path.join(sceneDir, 'out.mp4'));
   assertJail([sceneDir, outFile, audio && path.resolve(audio)]);

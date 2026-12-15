@@ -1,9 +1,16 @@
 // Ngôn ngữ giao diện VI / EN. Chỉ dịch chữ giao diện; tên mẫu, nội dung người dùng, lỗi server giữ nguyên.
 // HTML: data-i18n (textContent), data-i18n-placeholder, data-i18n-aria (aria-label).
-// JS: window.I18N.t(key, vars) · I18N.lang · I18N.set('vi'|'en') · I18N.srv(chuỗi server) · sự kiện window 'lumreels:lang'.
+// JS: window.I18N.t(key, vars) · I18N.lang · I18N.set('vi'|'en') · I18N.srv(chuỗi server) · sự kiện window 'whynotfree:lang'.
 // Giá trị trong bảng là chuỗi (thay {tên}) hoặc hàm (vars) => chuỗi (dùng cho số nhiều).
 (() => {
   const S = (n) => (n === 1 ? '' : 's');
+
+  // One-time carry-over of the settings saved before the rename (lumreels.* → whynotfree.*).
+  try {
+    const old = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('lumreels')) old.push(k); }
+    for (const k of old) { const nk = k.replace(/^lumreels/, 'whynotfree'); if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k)); }
+  } catch { /* storage blocked */ }
 
   const en = {
     'meta.title': 'WhynotFree — vertical videos from templates',
@@ -53,7 +60,7 @@
     'tpl.playDemo': 'Play demo video for template {id}',
     'tpl.playRef': 'Play reference video for template {id}',
     // ---- template packs (.lumpack) ----
-    'src.builtin': 'LumReels',
+    'src.builtin': 'WhynotFree',
     'src.local': 'Mine',
     'src.pack': 'Community',
     'grid.emptySrc.local': 'No templates of your own yet. Ones you create or import from your own pack show up here.',
@@ -953,7 +960,7 @@
     'llm.maxTok': 'Max output tokens per call', 'llm.maxTokPh': 'default {n}', 'llm.maxTokPh0': 'default',
     'llm.save': 'Save and use', 'llm.useAnth': 'Use Anthropic', 'llm.test': 'Test connection', 'llm.rmKey': 'Remove saved key', 'llm.docs': 'Get a key / docs',
     'llm.anthNote': 'Anthropic uses the key in "Anthropic API key" just below.',
-    'llm.note': 'Keys stay on this computer (~/.lumreels/credentials.json, readable only by your account), one key per provider, sent only to the Base URL it was saved for. The "OpenCode" engine uses OpenCode\'s own configuration.',
+    'llm.note': 'Keys stay on this computer (~/.whynotfree/credentials.json, readable only by your account), one key per provider, sent only to the Base URL it was saved for. The "OpenCode" engine uses OpenCode\'s own configuration.',
     'llm.saved': 'Saved. Now using {label}.', 'llm.savedKey': ' Key {hint} saved.',
     'llm.keyCleared': ' The Base URL moved to a different server, so the old key was dropped: paste the key for the new server.',
     'llm.unsafe': ' Warning: the key file could not be locked down; other accounts on this computer may read it.',
@@ -982,10 +989,10 @@
     'llm.err.redirect': 'The server redirects to another address. WhynotFree does not follow redirects so your key is never sent elsewhere: enter the final Base URL.',
     'llm.err.private_host': 'Connection tests over https to private network addresses (10.x, 172.16–31.x, 192.168.x, 169.254.x) are blocked.',
     'llm.err.refusal': 'The model refused to answer.',
-    'llm.err.cred_corrupt': 'The key file is damaged and could not be moved aside, so nothing was saved. Check ~/.lumreels/credentials.json.',
-    'llm.err.cred_unreadable': 'Could not read the key file ~/.lumreels/credentials.json, so it was not overwritten.',
+    'llm.err.cred_corrupt': 'The key file is damaged and could not be moved aside, so nothing was saved. Check ~/.whynotfree/credentials.json.',
+    'llm.err.cred_unreadable': 'Could not read the key file ~/.whynotfree/credentials.json, so it was not overwritten.',
     'llm.err.restrict': 'Could not lock the key file to your account only, so nothing was saved. Use environment variables instead.',
-    'llm.credCorrupt': 'The key file ~/.lumreels/credentials.json was damaged, so it was renamed to {file} (not deleted). Keys saved in the app need to be pasted again.',
+    'llm.credCorrupt': 'The key file ~/.whynotfree/credentials.json was damaged, so it was renamed to {file} (not deleted). Keys saved in the app need to be pasted again.',
     'llm.detail': ' Server said: "{d}"',
     'job.apiNoCost': 'API: {i}k in · {o}k out · cost unknown',
     'rw.costUnknown': ' · cost unknown',
@@ -1256,7 +1263,7 @@
     [/^(.+?): máy chủ từ chối yêu cầu \(lỗi (\S+)\)\./, '$1: the server rejected the request ($2).'],
     [/^(.+?): đang bị giới hạn lượt gọi hoặc hết hạn mức \(lỗi 429\)\. Thử lại sau\./, '$1: rate limited or out of quota (429). Try again later.'],
     [/^(.+?): máy chủ đang lỗi \(lỗi (\S+)\)\. Thử lại sau\./, '$1: the server is failing ($2). Try again later.'],
-    [/^(.+?): máy chủ chuyển hướng sang địa chỉ khác \(lỗi (\S+)\)\. LumReels không theo chuyển hướng để khoá không bị gửi đi nơi khác: điền đúng Base URL cuối cùng\./, '$1: the server redirects elsewhere ($2). LumReels does not follow redirects, so your key is not sent to another host: enter the final Base URL.'],
+    [/^(.+?): máy chủ chuyển hướng sang địa chỉ khác \(lỗi (\S+)\)\. WhynotFree không theo chuyển hướng để khoá không bị gửi đi nơi khác: điền đúng Base URL cuối cùng\./, '$1: the server redirects elsewhere ($2). WhynotFree does not follow redirects, so your key is not sent to another host: enter the final Base URL.'],
     [/^(.+?): quá (\S+) giây không trả lời\. Máy chủ chậm hoặc model quá nặng\./, '$1: no answer after $2 seconds. The server is slow or the model is too heavy.'],
     [/^(.+?): không kết nối được (.+?)\. Kiểm tra mạng, Base URL, hoặc phần mềm local \(Ollama\/LM Studio\) đã bật chưa\./, '$1: cannot reach $2. Check your connection, the Base URL, or whether the local app (Ollama/LM Studio) is running.'],
     [/^(.+?): trả về dữ liệu không đúng dạng API \(Base URL có trỏ đúng API không\?\)\./, '$1: returned data that is not the API shape (is the Base URL pointing at the right API?).'],
@@ -1325,7 +1332,7 @@
     [/^không tải từ máy chủ lạ \((.+)\)$/, 'refusing to download from an unknown server ($1)'],
     [/^máy chủ (\S+) trỏ về địa chỉ nội bộ, chặn$/, 'server $1 points to a local network address; blocked'],
     ['edit này chưa dựng xong lần đầu', 'this edit has not finished its first build'],
-    ['chỉ gọi được từ trang LumReels trên máy này', 'only the LumReels page on this computer can call this'],
+    ['chỉ gọi được từ trang WhynotFree trên máy này', 'only the WhynotFree page on this computer can call this'],
     [/^B-roll thứ (\d+): mốc thời gian không hợp lệ\.$/, 'B-roll #$1: invalid time.'],
     [/^B-roll thứ (\d+): tên file cảnh không hợp lệ\. Chọn lại cảnh trong kho hoặc tìm cảnh khác\.$/, 'B-roll #$1: invalid clip file name. Pick the clip again from your library or search for another.'],
     [/^B-roll thứ (\d+): nguồn cảnh phải là cảnh của tôi, Pexels hoặc Pixabay\.$/, 'B-roll #$1: the source must be My clips, Pexels or Pixabay.'],

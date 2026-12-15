@@ -26,11 +26,11 @@ The core product:
 
 ## What stays the same?
 
-The configuration format and folder (`~/.lumreels`), the pack format, the template and guidance formats, the CLI and MCP interfaces, and the MIT license. Keys, voices and packs made for LumReels keep working here - internal identifiers were kept on purpose so nothing breaks.
+The pack format, the template and guidance formats, the CLI and MCP interfaces, and the MIT license. Packs made for LumReels still load here. The config folder was renamed to `~/.whynotfree` - on first start the old `~/.lumreels` folder is moved over, so keys, voices and packs carry.
 
-## Why is the package still called "lumreels"?
+## Did the fork rename internal identifiers?
 
-Only the user-facing brand changed. Internal identifiers - the npm package name, the `~/.lumreels` config folder, the `.lumpack` extension, `LUMREELS_HOME`, `lumreels:*` browser events and `lumreels.*` storage keys - were deliberately left alone so existing installs, saved settings and packs keep working. Renaming them would be a separate migration.
+Yes. The npm package is `whynotfree`, the config folder is `~/.whynotfree` (`WHYNOTFREE_HOME`), the environment variables use the `WHYNOTFREE_` prefix, and the browser storage keys and events use `whynotfree`. Nothing is lost: the old `~/.lumreels` folder is migrated on first start and the old `lumreels.*` browser settings are copied over. The `.lumpack` pack extension stays as it is, because it is the shared pack format.
 
 ## Where can I see exactly what changed?
 

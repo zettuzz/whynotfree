@@ -94,7 +94,7 @@ export class Timeline {
    * the first 2 words of the median caption block fully (~6.4 px/character at 11 px + 16 px margin). Long video → scroll horizontally.
    */
   openDefault() {
-    const saved = Number(ls.get('lumreels.studio.pps'));
+    const saved = Number(ls.get('whynotfree.studio.pps'));
     let p = Number.isFinite(saved) && saved >= PPS_MIN && saved <= PPS_MAX ? saved : null;
     if (p == null) {
       const need = (this.ctx.store.doc?.lines || []).filter((l) => l.end - l.start > 0.05).map((l) => {
@@ -106,7 +106,7 @@ export class Timeline {
     }
     this.setPps(p, true); this.sc.scrollLeft = 0;
   }
-  remember() { ls.set('lumreels.studio.pps', Math.round(this.pps * 10) / 10); }
+  remember() { ls.set('whynotfree.studio.pps', Math.round(this.pps * 10) / 10); }
 
   // ---- draw everything (load / doc change / zoom) ----
   layout() {

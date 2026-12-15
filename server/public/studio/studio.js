@@ -22,7 +22,7 @@ class Studio {
     this.build();
     this.store.on((what) => this.onStore(what));
     window.addEventListener('hashchange', () => this.route());
-    window.addEventListener('lumreels:lang', () => { if (this.id) this.repaintAll(); });
+    window.addEventListener('whynotfree:lang', () => { if (this.id) this.repaintAll(); });
     document.addEventListener('keydown', (e) => this.onKey(e), true);
     this.route();
   }
@@ -135,7 +135,7 @@ class Studio {
     this.id = null; this.rev = null; this.job = null; this.store.view = null; this.sel = null;
     this.R.hidden = true; document.body.classList.remove('studio-on');
     document.title = t('meta.title');
-    window.dispatchEvent(new CustomEvent('lumreels:studio', { detail: { open: false } }));
+    window.dispatchEvent(new CustomEvent('whynotfree:studio', { detail: { open: false } }));
   }
   async open(id, rev) {
     const same = id === this.id;
@@ -166,7 +166,7 @@ class Studio {
     if (!v.readOnly) this.loadEdl();
     this.repaintAll();
     document.title = `${this.job.sourceName || id} · Studio`;
-    window.dispatchEvent(new CustomEvent('lumreels:studio', { detail: { open: true, id } }));
+    window.dispatchEvent(new CustomEvent('whynotfree:studio', { detail: { open: true, id } }));
   }
   async loadMedia(v) {
     const id = this.id;
@@ -577,7 +577,7 @@ class Studio {
   // ---- "Review": AI-fixed text + uncertain numbers; walk through them one by one, the playhead jumps to each spot ----
   makeReview() {
     const S = this; let list = []; let idx = 0; let id = null; let res = {};
-    const key = () => `lumreels.studio.review.${id}`;
+    const key = () => `whynotfree.studio.review.${id}`;
     const toOut = (src) => {
       const e = S.edl; if (!e || !Number.isFinite(src)) return null;
       const h = e.hook; const hd = h ? h.end - h.start : 0;

@@ -33,13 +33,13 @@ CACHE_VERSION = 1
 # the "um"s, the restarts and the repeated words instead of tidying them away, which is what lets
 # clean-cut find them.
 PROMPT = "Um, so, uh, I- I think, like... okay."
-# [LumReels] The language and the speech model come from the environment, so the same code serves
+# [WhynotFree] The language and the speech model come from the environment, so the same code serves
 # English (the pack's default: small.en on the CPU) and Vietnamese (large-v3, on the GPU when there
 # is one). FX_LANG: "en" | "vi" | another Whisper code. FX_WHISPER: a faster-whisper model name or
 # path ("large-v3"); unset keeps the pack's own pinned model. FX_DEVICE: "cuda" | "cpu" | "auto".
 LANG = os.environ.get("FX_LANG", "en").strip().lower() or "en"
 # No nudging prompt outside English: on Vietnamese a prompt made large-v3-turbo invent a whole
-# "subscribe to the channel" sentence over real speech (LumReels spike, 28 November 2026).
+# "subscribe to the channel" sentence over real speech (WhynotFree spike, 28 November 2026).
 PROMPTS = {"en": PROMPT}
 # Sentences Whisper says over sound it cannot make out, per language (lower case, no punctuation).
 # A first-listen segment containing one of them is dropped before anything reads the words.
@@ -51,11 +51,11 @@ INVENTED = {
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
 _PUNCT_EDGES = re.compile(r"^[^\w']+|[^\w']+$")
 FILLERS = {"um", "umm", "uh", "uhh", "erm", "er", "ah", "hmm", "mm", "mhm", "eh",
-           "ờ", "ờm", "ừm", "ơ", "hừm", "ừa"}  # [LumReels] Vietnamese fillers
+           "ờ", "ờm", "ừm", "ơ", "hừm", "ừa"}  # [WhynotFree] Vietnamese fillers
 # The sounds that hold a place while the speaker thinks: never shown as a caption, and cut by
 # clean-cut unless asked to keep them. ("ah" and "eh" can be real interjections, so they stay.)
 HESITATIONS = {"um", "umm", "uhm", "uh", "uhh", "erm", "er", "hmm", "hm", "mm", "mhm",
-               "ờ", "ờm", "ừm", "ơ", "hừm"}  # [LumReels] Vietnamese ("à", "ừ" can be words, so they stay)
+               "ờ", "ờm", "ừm", "ơ", "hừm"}  # [WhynotFree] Vietnamese ("à", "ừ" can be words, so they stay)
 
 
 @dataclass(frozen=True)
@@ -216,20 +216,20 @@ def _engine(model: str):
     return WhisperModel(override, device="cpu", compute_type="int8", cpu_threads=threads)
 
 
-# [LumReels] Where the last engine of this process runs ("cuda float16" | "cpu int8 (why)"), written into the
+# [WhynotFree] Where the last engine of this process runs ("cuda float16" | "cpu int8 (why)"), written into the
 # words cache so a silent fall back to the CPU shows in the edit's log.
 DEVICE = ""
 
 
 def model_key(model: str) -> str:
-    """[LumReels] What a words cache records as its model: the model and the language when they come
+    """[WhynotFree] What a words cache records as its model: the model and the language when they come
     from the environment, so changing either transcribes again."""
     override = os.environ.get("FX_WHISPER", "").strip()
     return f"{override}:{LANG}" if override else model
 
 
 def cuda_libraries() -> None:
-    """[LumReels] CTranslate2 loads cuBLAS and cuDNN at run time. pip's nvidia-cublas-cu12 and
+    """[WhynotFree] CTranslate2 loads cuBLAS and cuDNN at run time. pip's nvidia-cublas-cu12 and
     nvidia-cudnn-cu12 wheels put them in site-packages/nvidia/*/bin (Windows) or */lib (Linux).
     On Windows they are added here; on Linux the caller sets LD_LIBRARY_PATH before Python starts
     (a library path cannot change inside a running process). macOS has no CUDA."""
@@ -266,7 +266,7 @@ def _listen(engine, samples) -> list[dict]:
     for seg in segments:
         said = " ".join(seg.text.lower().split())
         if invented and any(x in said for x in invented):
-            continue  # [LumReels] a sentence the transcriber makes up over noise or music
+            continue  # [WhynotFree] a sentence the transcriber makes up over noise or music
         words = [Word(w.word.strip(), float(w.start), float(w.end), float(w.probability))
                  for w in seg.words or [] if w.word.strip()]
         out.append({"text": seg.text.strip(), "no_speech_prob": float(seg.no_speech_prob),
@@ -350,7 +350,7 @@ MOST_PER_SECOND = 5.0  # 3. more words than this per second of the stretch is a 
 NEARBY = 8.0  # 4. a word added is one said within this many seconds (clean-cut's retake window)
 # 3. What the transcriber says to sound it cannot make out.
 _HALLUCINATIONS = {"thank you", "thanks for watching", "you", "bye", "thank you for watching", "so",
-                   "cảm ơn các bạn", "cảm ơn các bạn đã theo dõi", "hẹn gặp lại"}  # [LumReels] + Vietnamese
+                   "cảm ơn các bạn", "cảm ơn các bạn đã theo dõi", "hẹn gặp lại"}  # [WhynotFree] + Vietnamese
 
 
 def plausible_length(word: Word) -> float:

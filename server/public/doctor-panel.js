@@ -37,7 +37,7 @@
     'dr.apikey.n': 'Anthropic API key', 'dr.apikey.off': 'Pay per use, fastest builds. Without a key, Claude Code is used.',
     'dr.apikey.ok': 'Key {hint} is valid ({src}).', 'dr.apikey.bad': 'Key {hint} ({src}) was rejected: wrong, expired or revoked.', 'dr.apikey.warn': 'Could not check key {hint} ({src}): offline or the server is busy.',
     'dr.opencode.n': 'OpenCode', 'dr.opencode.off': 'On-machine agent that uses OpenCode\'s own models and config. Install it, then run opencode to sign in.', 'dr.opencode.ok': 'Installed.',
-    'dr.apikey.unsafe': 'Key {hint} is valid but the key file could NOT be locked down: other accounts on this computer may read it. Remove the key from the app and use an environment variable, or fix the permissions of ~/.lumreels/credentials.json yourself.',
+    'dr.apikey.unsafe': 'Key {hint} is valid but the key file could NOT be locked down: other accounts on this computer may read it. Remove the key from the app and use an environment variable, or fix the permissions of ~/.whynotfree/credentials.json yourself.',
     'dr.key.unsafe': ' Warning: the key file could not be locked down; other accounts on this computer may read it.',
     'dr.key.shape': 'That does not look like a key: paste the whole key starting with sk-ant-, no spaces.',
     'dr.voice.n': 'Voice-over', 'dr.voice.ok': 'Local voices available ({list}).', 'dr.voice.warn': 'Only edge-tts (needs internet). Install VieNeu for offline Vietnamese voices.', 'dr.voice.off': 'No voices yet. Videos still get music and sound effects.',
@@ -45,7 +45,7 @@
     'dr.ollama.n': 'Ollama', 'dr.ollama.ok': 'Running. Can be picked as an AI provider.', 'dr.ollama.warn': 'Installed but not running.', 'dr.ollama.off': 'Not needed yet.',
     'dr.key.label': 'Paste your Anthropic key', 'dr.key.ph': 'sk-ant-…', 'dr.key.save': 'Save and check', 'dr.key.test': 'Check current key', 'dr.key.remove': 'Remove key from app',
     'dr.key.where': 'Get a key at console.anthropic.com',
-    'dr.key.note': 'The key stays on this computer (~/.lumreels/credentials.json, readable only by your account) and is only sent to Anthropic. A key set here wins over one in an environment variable or .env.',
+    'dr.key.note': 'The key stays on this computer (~/.whynotfree/credentials.json, readable only by your account) and is only sent to Anthropic. A key set here wins over one in an environment variable or .env.',
     'dr.key.checking': 'Checking…', 'dr.key.empty': 'Paste a key into the box first.',
     'dr.key.valid': 'Key {hint} is valid and saved.', 'dr.key.validTest': 'Key {hint} is valid.',
     'dr.key.invalid': 'Key {hint} was rejected (401): wrong or revoked. Check it and paste again.',
@@ -95,8 +95,8 @@
   let loading = false;
   let keyMsg = null; // { cls, text }
   let fvState = { hidden: false, sending: false, started: false, err: '', forced: false };
-  const SEEN = 'lumreels.doctor.seen';
-  const FV_HIDE = 'lumreels.firstVideo.hidden';
+  const SEEN = 'whynotfree.doctor.seen';
+  const FV_HIDE = 'whynotfree.firstVideo.hidden';
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
   fvState.hidden = store.get(FV_HIDE) === '1';
 
@@ -235,7 +235,7 @@
         else {
           input.value = ''; report(j, true);
           if (j.restricted === false) keyMsg = { cls: 'warn', text: keyMsg.text + t('dr.key.unsafe') };
-          window.dispatchEvent(new Event('lumreels:config'));
+          window.dispatchEvent(new Event('whynotfree:config'));
         }
       } catch { keyMsg = { cls: 'bad', text: t('dr.loadErr') }; }
       await load({ quiet: true });
@@ -259,7 +259,7 @@
         try {
           const r = await fetch('/api/doctor/key', { method: 'DELETE' }); const j = await r.json();
           keyMsg = r.ok ? { cls: 'ok', text: t('dr.key.removed') + (j.key?.present ? t('dr.key.nowUsing', { hint: j.key.hint, src: srcName(j.key.source) }) : '') } : { cls: 'bad', text: I.srv(j.error) };
-          window.dispatchEvent(new Event('lumreels:config'));
+          window.dispatchEvent(new Event('whynotfree:config'));
         } catch { keyMsg = { cls: 'bad', text: t('dr.loadErr') }; }
         await load({ quiet: true });
       });
@@ -379,7 +379,7 @@
           llmMsg = { cls: j.restricted === false || j.keyCleared ? 'warn' : 'ok',
             text: t('llm.saved', { label: plabel(np.label) || t('llm.p.' + d.provider) }) + (j.keySaved ? t('llm.savedKey', { hint: np.hint || '' }) : '') + (j.keyCleared ? t('llm.keyCleared') : '') + (j.restricted === false && j.keySaved ? t('llm.unsafe') : '') };
           delete llmDrafts[d.provider]; // drop the draft (with the key) from page memory
-          window.dispatchEvent(new Event('lumreels:config'));
+          window.dispatchEvent(new Event('whynotfree:config'));
           // immediately test the saved config (one very short request) so this item reports OK / error right away; the server spaces clicks 0.8 s apart
           if (np.missing?.length === 0) {
             msg.textContent = llmMsg.text + ' ' + t('llm.testing');
@@ -413,7 +413,7 @@
         try {
           const { r, j } = await call('DELETE', '/api/doctor/llm/key', { provider: d.provider });
           llmMsg = !r.ok ? { cls: 'bad', text: llmErrText(j) } : { cls: 'ok', text: j.removed ? t('llm.removed', { label: plabel(p.label) || t('llm.p.' + d.provider) }) : t('llm.removedNone') };
-          window.dispatchEvent(new Event('lumreels:config'));
+          window.dispatchEvent(new Event('whynotfree:config'));
         } catch { llmMsg = { cls: 'bad', text: t('dr.loadErr') }; }
         await load({ quiet: true });
       });
@@ -510,7 +510,7 @@
     const go = h('button.go.fv-go', { type: 'button', icon: IC.play, disabled: fvState.sending || fvState.started }, h('span', {}, fvState.sending ? t('fv.sending') : t('fv.go')));
     go.addEventListener('click', startFirst);
     const edit = h('button.mini.fv-edit', { type: 'button' }, t('fv.edit'));
-    edit.addEventListener('click', () => window.dispatchEvent(new CustomEvent('lumreels:prefill', { detail: { templateId: fv.templateId, content: fvContent(), durationS: fv.durationS, ratio: fv.aspect } })));
+    edit.addEventListener('click', () => window.dispatchEvent(new CustomEvent('whynotfree:prefill', { detail: { templateId: fv.templateId, content: fvContent(), durationS: fv.durationS, ratio: fv.aspect } })));
     const thumb = h('img', { src: `/thumbs/${fv.templateId}.webp`, alt: '', width: '90', height: '160', loading: 'lazy' });
     thumb.addEventListener('error', () => { if (!thumb.dataset.f) { thumb.dataset.f = '1'; thumb.src = `/poster/${fv.templateId}.svg`; } }, { once: false });
     const card = h('article.fv', { 'aria-labelledby': 'fvH' },
@@ -540,7 +540,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(I.srv(j.error) || String(r.status));
       fvState = { ...fvState, sending: false, started: true };
-      window.dispatchEvent(new Event('lumreels:jobs-reload'));
+      window.dispatchEvent(new Event('whynotfree:jobs-reload'));
     } catch (e) {
       fvState = { ...fvState, sending: false, err: e.message };
     }
@@ -548,7 +548,7 @@
     slot.querySelector('.fv-ok, .fv-err')?.focus?.();
   }
 
-  window.addEventListener('lumreels:lang', () => { paintBtn(); if (dlg.open) render(); renderCard(); });
+  window.addEventListener('whynotfree:lang', () => { paintBtn(); if (dlg.open) render(); renderCard(); });
 
   // ---------- first run ----------
   paintBtn();

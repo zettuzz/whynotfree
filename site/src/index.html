@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>LumReels: vertical 9:16 video, built from code, styled by templates</title>
-<meta name="description" content="LumReels turns written content into vertical 9:16 video. Pick a style template, the AI writes HTML/SVG/WebGL scenes, then renders an MP4. Works with Claude and ChatGPT over MCP. Open source under MIT.">
+<title>WhynotFree: vertical 9:16 video, built from code, styled by templates</title>
+<meta name="description" content="WhynotFree turns written content into vertical 9:16 video. Pick a style template, the AI writes HTML/SVG/WebGL scenes, then renders an MP4. Works with Claude and ChatGPT over MCP. Open source under MIT.">
 <link rel="canonical" href="{{SITE_URL}}/">
 <meta name="theme-color" content="#F4F1EB" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B0B0C" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="LumReels">
+<meta property="og:site_name" content="WhynotFree">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="{{SITE_URL}}/">
-<meta property="og:title" content="LumReels: vertical video built from code">
-<meta property="og:description" content="Bring the content, pick a style template. The AI writes the scenes, LumReels renders a 1080×1920 MP4. Works with Claude and ChatGPT over MCP.">
+<meta property="og:title" content="WhynotFree: vertical video built from code">
+<meta property="og:description" content="Bring the content, pick a style template. The AI writes the scenes, WhynotFree renders a 1080×1920 MP4. Works with Claude and ChatGPT over MCP.">
 <meta property="og:image" content="{{SITE_URL}}/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -25,7 +25,7 @@
 <link rel="preload" href="fonts/be-vietnam-pro-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LumReels","applicationCategory":"MultimediaApplication","operatingSystem":"Windows, macOS, Linux","url":"{{SITE_URL}}/","description":"Builds vertical 9:16 video from code, styled by templates: the AI writes HTML/SVG/WebGL scenes, LumReels renders an MP4. Connect AI agents over MCP, CLI or REST.","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"Lumtek"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"WhynotFree","applicationCategory":"MultimediaApplication","operatingSystem":"Windows, macOS, Linux","url":"{{SITE_URL}}/","description":"Builds vertical 9:16 video from code, styled by templates: the AI writes HTML/SVG/WebGL scenes, WhynotFree renders an MP4. Connect AI agents over MCP, CLI or REST.","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"Lumtek"}}
 </script>
 </head>
 <body>
@@ -33,9 +33,9 @@
 
 <header class="top">
   <div class="wrap top-in">
-    <a class="logo" href="#" aria-label="LumReels, back to top">
+    <a class="logo" href="#" aria-label="WhynotFree, back to top">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="2" width="18" height="28" rx="4" class="logo-frame"/><path d="M13 11v10l8-5z" class="logo-play"/></svg>
-      <span>LumReels</span>
+      <span>WhynotFree</span>
     </a>
     <nav class="nav" aria-label="Main">
       <a href="#moi">New</a>
@@ -58,7 +58,7 @@
       <div class="hero-copy">
         <p class="kicker"><span class="dot" aria-hidden="true"></span>MIT open source</p>
         <h1>Vertical video,<br><em>built from code.</em></h1>
-        <p class="lead">Bring the content. Pick a style template. The AI writes HTML, SVG and WebGL scenes. LumReels renders a 9:16 MP4.</p>
+        <p class="lead">Bring the content. Pick a style template. The AI writes HTML, SVG and WebGL scenes. WhynotFree renders a 9:16 MP4.</p>
         <p class="lead-sub">Do it yourself, or let Claude and ChatGPT do it over MCP.</p>
         <div class="cta">
           <a class="btn btn-primary" href="#mau">See {{COUNT}} sample videos</a>
@@ -172,7 +172,7 @@
       <div class="sec-head">
         <p class="eyebrow">Template library</p>
         <h2 id="mau-h">Every template is a style.<br>The content is yours.</h2>
-        <p class="sec-lead">{{COUNT}} videos below were built by LumReels from short scripts. Hover or tap to watch.</p>
+        <p class="sec-lead">{{COUNT}} videos below were built by WhynotFree from short scripts. Hover or tap to watch.</p>
       </div>
 
       <div class="filters" role="group" aria-label="Filter templates">
@@ -194,7 +194,7 @@
 {{GALLERY}}
       </ul>
       <p class="empty" id="empty" hidden>No template matches this filter yet. <button type="button" class="link" id="reset">Clear filters</button></p>
-      <p class="note">The library grows with every build round. Style names are set by LumReels.</p>
+      <p class="note">The library grows with every build round. Style names are set by WhynotFree.</p>
     </div>
   </section>
 
@@ -282,22 +282,22 @@
           <p>Add this to <code>claude_desktop_config.json</code>, then restart Claude Desktop:</p>
 <pre><code>{
   "mcpServers": {
-    "lumreels": {
+    "whynotfree": {
       "command": "node",
-      "args": ["/path/to/lumreels/mcp/server.mjs"]
+      "args": ["/path/to/whynotfree/mcp/server.mjs"]
     }
   }
 }</code></pre>
         </div>
         <div role="tabpanel" id="p-cc" aria-labelledby="t-cc" class="panel" hidden>
           <p>One command:</p>
-<pre><code>claude mcp add lumreels -- node /path/to/lumreels/mcp/server.mjs</code></pre>
+<pre><code>claude mcp add whynotfree -- node /path/to/whynotfree/mcp/server.mjs</code></pre>
         </div>
         <div role="tabpanel" id="p-cx" aria-labelledby="t-cx" class="panel" hidden>
           <p>Add this to <code>~/.codex/config.toml</code>:</p>
-<pre><code>[mcp_servers.lumreels]
+<pre><code>[mcp_servers.whynotfree]
 command = "node"
-args = ["/path/to/lumreels/mcp/server.mjs"]</code></pre>
+args = ["/path/to/whynotfree/mcp/server.mjs"]</code></pre>
         </div>
         <div role="tabpanel" id="p-cli" aria-labelledby="t-cli" class="panel" hidden>
           <p>For people, and for agents running shell commands:</p>
@@ -322,7 +322,7 @@ GET  /api/templates   ·   POST /api/jobs/&lt;jobId&gt;/render</code></pre>
       <div class="agent-grid">
         <div class="ask">
           <p class="ask-label">Something you might say to Claude or ChatGPT</p>
-          <blockquote>"Use LumReels, find a template like a text-message story. Make an 8-second video with this: <i>Mum texts for the first time to ask how much I spent this month</i>. Send me the file when it's rendered."</blockquote>
+          <blockquote>"Use WhynotFree, find a template like a text-message story. Make an 8-second video with this: <i>Mum texts for the first time to ask how much I spent this month</i>. Send me the file when it's rendered."</blockquote>
           <p class="ask-foot">The agent calls <code>list_templates</code> → <code>create_video</code> → <code>get_job</code>.</p>
         </div>
         <div class="tools">
@@ -352,7 +352,7 @@ GET  /api/templates   ·   POST /api/jobs/&lt;jobId&gt;/render</code></pre>
       </div>
       <div>
 <pre class="pre-lg"><code>git clone {{GITHUB}}
-cd lumreels
+cd whynotfree
 npm install
 npm start          # opens http://127.0.0.1:4400</code></pre>
         <ul class="env">
@@ -370,7 +370,7 @@ npm start          # opens http://127.0.0.1:4400</code></pre>
 
 <footer class="foot">
   <div class="wrap foot-in">
-    <p><strong>LumReels</strong> · © 2026 Lumtek · MIT licence</p>
+    <p><strong>WhynotFree</strong> · © 2026 Lumtek · MIT licence</p>
     <p class="foot-sub">Be Vietnam Pro font (<a href="fonts/OFL-be-vietnam-pro.txt">OFL</a>). Updated {{BUILD_DATE}}.</p>
   </div>
 </footer>

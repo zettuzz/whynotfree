@@ -58,7 +58,7 @@ function audioRule(a, content = '') {
 }
 
 // ---- trim the prompt down (fewer tokens): keep only what relates to the template being built ----
-// Turn off with LUMREELS_FULL_PROMPT=1 (loads the whole AUTHORING + guidance as before).
+// Turn off with WHYNOTFREE_FULL_PROMPT=1 (loads the whole AUTHORING + guidance as before).
 const THREE_ONLY = ['10.1', '10.2', '10.3', '10.4', '10.7', '10.9', '10.10', '10.11'];
 
 /** Splits markdown by ##/### headings → [{ head, body }] (the part before the first heading has head = ''). */
@@ -159,7 +159,7 @@ export function screenLangRule(screen, guidanceLang) {
 }
 
 export function buildPrompt(job) {
-  const full = process.env.LUMREELS_FULL_PROMPT === '1';
+  const full = process.env.WHYNOTFREE_FULL_PROMPT === '1';
   const picked = pickGuidance(job);
   if (picked === null) throw new Error(`Could not read the guidance of template ${job.templateId}`);
   const guidanceRaw = picked.md;

@@ -1015,6 +1015,6 @@
   ],
   "additionalProperties": false,
   "$id": "https://reels.lumtek.net/schema/edl-v1.json",
-  "title": "LumReels Edit EDL v1",
+  "title": "WhynotFree Edit EDL v1",
   "description": "A build from one source video. Every timestamp is source seconds (start_time already subtracted)."
 }

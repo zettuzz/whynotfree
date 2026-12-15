@@ -9,8 +9,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { check, info, done, readStream, JOBS } from './helpers.mjs';
 
-const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-t5-'));
-process.env.LUMREELS_HOME = HOME;
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'whynotfree-t5-'));
+process.env.WHYNOTFREE_HOME = HOME;
 const model = (() => { const i = process.argv.indexOf('--model'); return i > 0 ? process.argv[i + 1] : 'haiku'; })();
 const keep = process.argv.includes('--keep');
 const { exportPack, readPack, installPack, contentHash } = await import('../pack.mjs');

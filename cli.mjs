@@ -31,7 +31,7 @@ const out = (o) => console.log(opt.json ? JSON.stringify(o, null, 2) : o);
 const audioOpts = () => ({ music: opt.music === true ? undefined : opt.music, voice: opt.voice === true ? undefined : opt.voice, sfx: opt['no-sfx'] ? false : opt.sfx ? true : undefined });
 
 function usage() {
-  console.log(`LumReels CLI
+  console.log(`WhynotFree CLI
   make --template <id>[,<id>…] --content <file|string> [--duration 8] [--ratio 9:16] [--mode manual|opencode|api|auto] [--model auto|opus|sonnet|haiku] [--guidance-lang auto|vi|en] [--at <time>] [--json]
        --template 009,045,062 : several templates (max ${MAX_BATCH}) → one job per template, same content + options, run one after another.
                                 Everything is checked first: one bad id / missing guidance and no job is created.
@@ -86,7 +86,7 @@ function usage() {
                        --target 45: long clip (5–20 minutes) → the LLM picks the best stretch (hook … ending) into a ≈ 45 s short
   broll-lib [--json] · broll-lib add <file…> · broll-lib tags <name> "tag, tag"
   broll-lib add-yt <YouTube link> [--from 0:10 --to 0:20]   downloads EXACTLY that stretch (≤ 60 s) into the library, records the source (link, channel, timestamps)
-                       my clip library for b-roll (copies files in, tags stored in tags.txt); relocate: LUMREELS_BROLL_LIB
+                       my clip library for b-roll (copies files in, tags stored in tags.txt); relocate: WHYNOTFREE_BROLL_LIB
   edit-revise <editId> "<text>" | --file <f>   revise in words ("drop the first 3 seconds", "zoom less") then re-render, no re-analysis
   edit-show <editId> [--json]     status, progress, LLM-fixed text, log
   edit-run <editId>               run one created edit (used by MCP/REST)
@@ -105,14 +105,14 @@ function usage() {
   voice-add <file> --name "Name" --consent [--text "sample text"] [--json]
                                   clones a voice from one file (wav/mp3/m4a/ogg/webm, 10 seconds – 3 minutes, ≤ 30 MB).
                                   --consent: confirm this is your voice, or that the person allowed you to use it.
-                                  Stored in ~/.lumreels/voices/<id>/ (override with LUMREELS_VOICES_DIR). Use: make … --voice <id>
+                                  Stored in ~/.whynotfree/voices/<id>/ (override with WHYNOTFREE_VOICES_DIR). Use: make … --voice <id>
   voice-rename <id> "Name"  ·  voice-rm <id>
   learn <video> --kind template --consent [--name "Template name"] [--from 0] [--note "what this video is"] [--category faceless|ads|multi-style|viet-nam] [--no-test] [--json]
                        creates a template from one local video (mp4/mov/webm, 4 seconds – 3 minutes, ≤ 200 MB): measure → AI writes guidance
                        → one test build (sandboxed) → compare with the original → one revision round → draft. Learns the STYLE, never copies text/logo/characters.
                        --consent: confirm this video is yours, or that you only use it to study the style.
                        --from: start second of the 8-second stretch learned (default 0). --no-test: skip the test build (at your own risk).
-                       Draft in ~/.lumreels/drafts/<id>/ (override with LUMREELS_HOME); the reference video never enters a pack.
+                       Draft in ~/.whynotfree/drafts/<id>/ (override with WHYNOTFREE_HOME); the reference video never enters a pack.
   drafts [--json]      list drafts  ·  draft-show <id> [--json] [--text]  (prints the draft guidance with --text)
   draft-save <id> --slug <slug> --name "Name"   saves it as a "Mine" template: make --template local.mine/<slug>
   draft-rm <id>        discard a draft (deletes the reference video + the draft)`);
@@ -225,7 +225,7 @@ async function packCmd() {
     const m = pk.manifest;
     if (m) {
       console.log(`Pack: ${m.id} ${m.version} — ${m.name}`);
-      console.log(`Author: ${m.author?.name || '?'}${m.author?.contact ? ' (' + m.author.contact + ')' : ''} · license ${m.license} · provenance ${m.provenance} · needs LumReels ≥ ${m.engine?.min}`);
+      console.log(`Author: ${m.author?.name || '?'}${m.author?.contact ? ' (' + m.author.contact + ')' : ''} · license ${m.license} · provenance ${m.provenance} · needs WhynotFree ≥ ${m.engine?.min}`);
       const k = (kind) => pk.items.filter((x) => x.kind === kind).length;
       console.log(`Items: ${k('template')} templates, ${k('edit-style')} edit styles · file sha256 ${pk.fileSha256}`);
     }

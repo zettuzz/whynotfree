@@ -5,7 +5,7 @@
 //   openai-compatible     — POST <baseURL>/chat/completions via node:http(s) (no extra library, no stream,
 //                            no fetch's 300 s headersTimeout). Converts text+image messages to the OpenAI form and
 //                            returns the exact shape the calling code reads: { content:[{type:'text',text}], usage:{input_tokens,output_tokens}, stop_reason }.
-// Settings: the "Machine check" screen (~/.lumreels/credentials.json, see user-key.mjs) beats the LLM_* environment variables (.env.example).
+// Settings: the "Machine check" screen (~/.whynotfree/credentials.json, see user-key.mjs) beats the LLM_* environment variables (.env.example).
 // Safety:
 //   - base URL only http(s), http only for localhost/127.0.0.1/[::1]; 3xx redirects are never followed (the key never goes to another host);
 //   - one key per provider, bound to the origin when saved (app key) or the origin of LLM_BASE_URL/preset (.env key):
@@ -244,7 +244,7 @@ export function friendly(code, { label = 'AI provider', status, model, host, det
     case 'bad_request': return `${label}: the server rejected the request (${status ?? '?'}).${d}`;
     case 'rate_limited': return `${label}: rate limited or out of quota (429). Try again later.${d}`;
     case 'server': return `${label}: the server is failing (${status ?? '?'}). Try again later.`;
-    case 'redirect': return `${label}: the server redirected to another address (${status ?? '3xx'}). LumReels does not follow redirects so the key is never sent elsewhere: enter the final Base URL.`;
+    case 'redirect': return `${label}: the server redirected to another address (${status ?? '3xx'}). WhynotFree does not follow redirects so the key is never sent elsewhere: enter the final Base URL.`;
     case 'timeout': return `${label}: no answer for ${timeoutS ?? '?'} seconds. The server is slow or the model too heavy.`;
     case 'network': return `${label}: could not connect to ${host || 'the server'}. Check the network, the Base URL, or whether the local app (Ollama/LM Studio) is running.`;
     case 'bad_response': return `${label}: returned data that is not in the API shape (is the Base URL pointing at the right API?).${d}`;
@@ -297,7 +297,7 @@ function postJSON(url, body, headers, timeoutMs) {
 }
 
 /** fetch for the SDK: no redirects (3xx → a 400 error with a marker, no retry) + response size cap (stream included). */
-const REDIRECT_MARK = 'LUMREELS_REDIRECT_BLOCKED';
+const REDIRECT_MARK = 'WHYNOTFREE_REDIRECT_BLOCKED';
 async function guardedFetch(url, init) {
   const r = await fetch(url, { ...init, redirect: 'manual' });
   if (r.status >= 300 && r.status < 400) {

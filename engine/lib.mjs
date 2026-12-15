@@ -13,7 +13,7 @@ const HF_BIN = path.join(ROOT, 'node_modules', 'hyperframes', 'bin', 'hyperframe
 // No telemetry, no update check at render time.
 // HyperFrames' machine-wide render lock (HYPERFRAMES_RENDER_LOCK) gets stuck on Windows when several processes run at once
 // (2026-11-27: 14 snapshot processes waited forever, lock directory empty) -> disable it and use our own queue (acquireSlot) that limits
-// how many HyperFrames run in parallel (LUMREELS_HF_SLOTS, default 3).
+// how many HyperFrames run in parallel (WHYNOTFREE_HF_SLOTS, default 3).
 export function hfEnv() {
   const env = stripSecrets(process.env); // HyperFrames needs no keys at all (L2)
   return {
@@ -27,10 +27,10 @@ export function hfEnv() {
 }
 export const HF_ENV = hfEnv();
 
-const SLOT_DIR = path.join(os.tmpdir(), 'lumreels-hf-slots');
+const SLOT_DIR = path.join(os.tmpdir(), 'whynotfree-hf-slots');
 const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 /** Grabs 1 HyperFrames execution slot (shared across every process on the machine). Returns a release function. */
-export async function acquireSlot({ max = Number(process.env.LUMREELS_HF_SLOTS) || 3, onWait } = {}) {
+export async function acquireSlot({ max = Number(process.env.WHYNOTFREE_HF_SLOTS) || 3, onWait } = {}) {
   fs.mkdirSync(SLOT_DIR, { recursive: true });
   let warned = false;
   for (;;) {
@@ -191,7 +191,7 @@ export async function runHF(args, { cwd, onLine, env, timeoutMs = hfTimeoutMs(sc
     return await new Promise((resolve) => {
       const p = spawn(process.execPath, [HF_BIN, ...args], { cwd, env: { ...hfEnv(), ...(env || {}) }, windowsHide: true });
       let out = '';
-      const timer = setTimeout(() => { out += `\n[lumreels] HyperFrames exceeded ${Math.round(timeoutMs / 1000)}s, stopping\n`; p.kill(); }, timeoutMs);
+      const timer = setTimeout(() => { out += `\n[whynotfree] HyperFrames exceeded ${Math.round(timeoutMs / 1000)}s, stopping\n`; p.kill(); }, timeoutMs);
       const feed = (d) => {
         const s = d.toString();
         out += s;
