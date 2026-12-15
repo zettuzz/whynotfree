@@ -30,6 +30,7 @@ import { handleLogRoute, installLogCapture, redact } from './logs.mjs';
 import { readEditJob, EDITS } from '../edit/jobs.mjs';
 import { handleDoctorRoute } from './doctor.mjs';
 import { prereqStatus, startPrereqInstall } from './prereq.mjs';
+import { openTerminal } from './terminal.mjs';
 
 installLogCapture(ROOT); // log server vào ring buffer (GET /api/logs/server)
 
@@ -310,6 +311,13 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const r = startPrereqInstall(body.id);
       return send(res, r.started ? 202 : 409, r.started ? prereqStatus() : { error: r.reason });
+    }
+    if (p === '/api/terminal/open' && req.method === 'POST') {
+      const bin = findOpencode();
+      if (!bin) return send(res, 409, { error: 'OpenCode is not installed (npm i -g opencode-ai)' });
+      const r = await openTerminal(ROOT, bin, []);
+      if (r.ok) console.log(`[terminal] opened OpenCode in a ${r.terminal} window`);
+      return send(res, r.ok ? 200 : 500, r);
     }
     if (p === '/api/opencode/default' && req.method === 'POST') {
       const body = await readBody(req);

@@ -767,6 +767,19 @@
   loadOpencode();
   window.addEventListener('focus', () => { if (ocInfo) loadOpencode(); });
 
+  // Terminal mode: open OpenCode in a terminal window (it gets this app's tools over MCP from opencode.json).
+  $('#terminalOpen')?.addEventListener('click', async () => {
+    const hint = $('#terminalHint');
+    try {
+      const r = await fetch('/api/terminal/open', { method: 'POST' });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || String(r.status));
+      hint.textContent = t('term.opened', { kind: j.terminal });
+    } catch (e) {
+      hint.textContent = t('term.err') + ' ' + e.message;
+    }
+  });
+
   // ---------- prerequisites: opencode + English voices, installed right inside the app ----------
   let preq = null;
   let preqTimer = null;
