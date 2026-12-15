@@ -1,8 +1,8 @@
-// Chạy lô thử Lumfin bằng Anthropic API (khóa trong .env).
-//  - Mẫu đã "rendered" → bỏ qua.
-//  - Mẫu "coded" (đã có scene) → chỉ render (không tốn API).
-//  - Mẫu chưa có gì → Haiku viết kịch bản (nếu chưa có) → job mode api (Haiku dựng cảnh, Opus duyệt 2 vòng) → render.
-// Dùng: node tools/batch-lumfin.mjs [--budget 40] [--concurrency 3] [--only 001,002]
+// Run the Lumfin test batch through the Anthropic API (key in .env).
+//  - Template already "rendered" → skip.
+//  - Template "coded" (scene exists) → render only (no API cost).
+//  - Template with nothing yet → Haiku writes the script (if missing) → api-mode job (Haiku builds the scene, Opus reviews 2 rounds) → render.
+// Usage: node tools/batch-lumfin.mjs [--budget 40] [--concurrency 3] [--only 001,002]
 import fs from 'node:fs';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
@@ -30,20 +30,20 @@ const writeRes = (id, d) => fs.writeFileSync(path.join(RES, id + '.json'), JSON.
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 3 });
 
-const LUMFIN = `Lumfin là app quản lý tiền cá nhân cho người Việt trẻ: ghi chi tiêu mỗi ngày, đặt ngân sách, để dành theo mục tiêu, học kiến thức tiền bạc qua bài ngắn. Giọng: thẳng, gần gũi, hơi hài.`;
+const LUMFIN = `Lumfin is a personal money-management app for young Vietnamese people: track daily spending, set budgets, save towards goals, learn money skills through short lessons. Voice: direct, friendly, a bit funny.`;
 
 async function writeScript(id, guidance, category) {
   const kind = category === 'ads'
-    ? 'Quảng cáo cho app Lumfin (một tính năng/lợi ích + CTA "Tải Lumfin miễn phí"). Giữ phong cách hình của mẫu, đổi chủ thể cho hợp với tiền bạc (heo đất, ví, hoá đơn, sổ chi tiêu...).'
-    : 'Một mẩu chuyện / mẹo / phép tính về tiền, kết bằng "Lumfin – <câu chốt ngắn>".';
+    ? 'An ad for the Lumfin app (one feature/benefit + the CTA "Download Lumfin for free"). Keep the visual style of the template, change the subject to something money-related (piggy bank, wallet, bills, spending notebook...).'
+    : 'A short story / tip / money calculation, ending with "Lumfin – <short closing line>".';
   const msg = await client.messages.create({
     model: config.genModel(), max_tokens: 1500,
     messages: [{ role: 'user', content: `${LUMFIN}
 
-Viết kịch bản cho 1 video dọc 8 giây theo mẫu dưới. ${kind}
-Luật: 3–6 câu tiếng Việt đủ dấu; hợp với mục 2 "Hợp với nội dung nào"; chữ trên màn hình vừa giới hạn ký tự của từng ô ở mục 3; số tròn, nhẩm được, phép tính đúng; không hứa lãi, không bịa thống kê như thật (cần lãi suất thì ghi "giả định"). Chỉ trả về kịch bản, không giải thích.
+Write a script for 1 8-second vertical video following the template below. ${kind}
+Rules: 3–6 Vietnamese sentences with full diacritics; fits section 2 "Fits which content"; on-screen text within the character limits of each slot in section 3; round, computable numbers, correct arithmetic; no promised returns, no fake statistics presented as real (if a rate is needed, write "assumed"). Return only the script, no explanation.
 
-GUIDANCE MẪU ${id}:
+SAMPLE GUIDANCE ${id}:
 ${guidance.split(/\n## 4\./)[0]}` }],
   });
   const c = costOf(config.genModel(), msg.usage);
@@ -55,15 +55,15 @@ async function doOne(t) {
   const id = t.id;
   const r = readRes(id);
   if (r?.stage === 'rendered') return;
-  // đã có cảnh → chỉ render
+  // scene already exists → render only
   if (r?.jobId && fs.existsSync(path.join(jobDir(r.jobId), 'scene', 'index.html'))) {
-    log(id, 'render cảnh có sẵn', r.jobId);
+    log(id, 'render existing scene', r.jobId);
     const j = await renderJob(r.jobId);
     writeRes(id, { stage: j.status === 'done' ? 'rendered' : 'render_failed', error: j.error });
     log(id, j.status, j.error || '');
     return;
   }
-  if (state.spentUSD >= BUDGET) { log(id, 'bỏ qua: chạm trần', BUDGET); return; }
+  if (state.spentUSD >= BUDGET) { log(id, 'skip: budget reached', BUDGET); return; }
   const guidance = fs.readFileSync(path.join(ROOT, 'templates', 'guidance', id + '.md'), 'utf8');
   const sf = path.join(SCR, id + '.txt');
   let scriptCost = 0;
@@ -80,16 +80,16 @@ async function doOne(t) {
   const cost = (done.usage?.costUSD || 0) + scriptCost;
   state.spentUSD += done.usage?.costUSD || 0; saveState();
   writeRes(id, { stage: done.status === 'done' ? 'rendered' : 'failed', engine: 'api', costUSD: +cost.toFixed(4), error: done.error });
-  log(id, done.status, `$${cost.toFixed(3)}`, `tổng $${state.spentUSD.toFixed(2)}`, done.error || '');
+  log(id, done.status, `$${cost.toFixed(3)}`, `total $${state.spentUSD.toFixed(2)}`, done.error || '');
 }
 
 const queue = loadCatalog().filter((t) => !ONLY || ONLY.includes(t.id));
-log(`lô ${queue.length} mẫu, trần $${BUDGET}, đã tiêu $${state.spentUSD.toFixed(2)}, chạy song song ${CONC}`);
+log(`batch of ${queue.length} templates, budget $${BUDGET}, spent $${state.spentUSD.toFixed(2)}, concurrency ${CONC}`);
 let i = 0;
 await Promise.all(Array.from({ length: CONC }, async () => {
   while (i < queue.length) {
     const t = queue[i++];
-    try { await doOne(t); } catch (e) { log(t.id, 'LỖI', e.message); writeRes(t.id, { id: t.id, stage: 'failed', error: e.message }); }
+    try { await doOne(t); } catch (e) { log(t.id, 'ERROR', e.message); writeRes(t.id, { id: t.id, stage: 'failed', error: e.message }); }
   }
 }));
-log(`XONG. Tổng đã tiêu ước tính $${state.spentUSD.toFixed(2)}`);
+log(`DONE. Estimated total spent $${state.spentUSD.toFixed(2)}`);

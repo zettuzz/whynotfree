@@ -1,16 +1,16 @@
-"""Đo 1 video tham khảo để AI viết guidance mẫu dựng (THIET-KE gói mẫu §4.1). Chỉ đọc file trên máy.
+"""Measure 1 reference video so the AI can write template guidance (THIET-KE template pack §4.1). Only reads local files.
 
-    python tools/study.py <video> <thư mục ra> [--from 0] [--dur 8] [--no-audio] [--no-whisper] [--no-frames]
+    python tools/study.py <video> <output dir> [--from 0] [--dur 8] [--no-audio] [--no-whisper] [--no-frames]
 
-Ra trong <thư mục ra>:
-    study.json          số đo (bảng màu, độ sáng, điểm cắt, sự kiện hình/giây, chuyển động, mặt người, tiếng)
-    sheet.jpg           lưới 4x4, 16 khung cách 0,5 s (đọc trái→phải, trên→dưới), 360 px mỗi ô
-    frames/f_01..16.jpg 16 khung rời 540 px (cùng mốc với lưới)
-Dòng cuối stdout: "@result {...}" (tóm tắt), các bước in "@progress {...}".
+Writes into <output dir>:
+    study.json          measurements (palette, brightness, cut marks, visual events/second, motion, faces, audio)
+    sheet.jpg           4x4 grid, 16 frames 0.5 s apart (read left→right, top→bottom), 360 px per cell
+    frames/f_01..16.jpg 16 individual 540 px frames (same marks as the grid)
+Last stdout line: "@result {...}" (summary), steps print "@progress {...}".
 
-Không đo được bằng code: font, chất liệu, kiểu chuyển động từng phần tử — phần đó AI nhìn khung.
-Lời chép (nếu có Whisper) chỉ dùng để tính tốc độ nói, KHÔNG ghi chữ vào study.json (không chép lời thoại người khác).
-Cần ffmpeg/ffprobe trong PATH, numpy. Tuỳ chọn: opencv (dò mặt), faster-whisper (tốc độ nói, chỉ khi model đã có trên máy).
+What code cannot measure: font, material, per-element motion type — the AI looks at the frames for that.
+The transcript (if Whisper is available) is only used to compute speech rate, it is NOT written into study.json (no copying other people's speech).
+Needs ffmpeg/ffprobe in PATH, numpy. Optional: opencv (face detection), faster-whisper (speech rate, only when the model is already on the machine).
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-W_SMALL, H_SMALL = 108, 192  # khung nhỏ để đo (giữ tỉ lệ 9:16, video khác tỉ lệ thì co vào)
+W_SMALL, H_SMALL = 108, 192  # small frame to measure (keeps 9:16, other ratios letterbox in)
 
 
 def emit(kind: str, obj: dict) -> None:
@@ -41,11 +41,11 @@ def probe(video: Path) -> dict:
     p = run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height,r_frame_rate",
              "-of", "json", str(video)])
     if p.returncode != 0:
-        raise SystemExit("ffprobe không đọc được video: " + p.stderr.strip()[-300:])
+        raise SystemExit("ffprobe could not read the video: " + p.stderr.strip()[-300:])
     j = json.loads(p.stdout or "{}")
     v = next((s for s in j.get("streams", []) if s.get("codec_type") == "video"), None)
     if not v:
-        raise SystemExit("file không có hình")
+        raise SystemExit("file has no video stream")
     num, _, den = str(v.get("r_frame_rate", "30/1")).partition("/")
     fps = float(num) / float(den or 1) if float(den or 1) else 30.0
     return {
@@ -56,7 +56,7 @@ def probe(video: Path) -> dict:
 
 
 def grab(video: Path, start: float, dur: float, fps: float, w: int, h: int, gray: bool) -> np.ndarray:
-    """Khung đã co về w×h (đệm viền đen nếu khác tỉ lệ) ở fps cho trước → mảng (n, h, w[, 3]) uint8."""
+    """Frames scaled to w×h (padded with black if the ratio differs) at the given fps → array (n, h, w[, 3]) uint8."""
     pix = "gray" if gray else "rgb24"
     vf = f"fps={fps},scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"
     p = run(["ffmpeg", "-v", "error", "-ss", f"{start}", "-t", f"{dur}", "-i", str(video), "-vf", vf,
@@ -86,7 +86,7 @@ def to_hex(c) -> str:
 
 
 def palette(frames_rgb: np.ndarray, k: int = 6) -> list[dict]:
-    """k-means (tất định: tâm khởi đầu theo phân vị độ sáng) trên điểm ảnh của khung mẫu → [{hex, share}] xếp theo diện tích."""
+    """k-means (deterministic: initial centres by brightness quantiles) over the sample frame pixels → [{hex, share}] sorted by area."""
     px = frames_rgb.reshape(-1, 3).astype(np.float32)
     if len(px) > 60000:
         px = px[:: math.ceil(len(px) / 60000)]
@@ -112,7 +112,7 @@ def scene_cuts(video: Path, start: float, dur: float, thr: float) -> list[float]
 
 
 def motion_stats(gray4: np.ndarray, fps: float) -> dict:
-    """Chênh lệch khung ở 4 fps: mức chuyển động 0–1 mỗi bước, đoạn gần đứng im (≥ 0,75 s dưới ngưỡng)."""
+    """Frame difference at 4 fps: motion level 0–1 per step, near-still spans (≥ 0.75 s below the threshold)."""
     if len(gray4) < 2:
         return {"mean": 0.0, "p90": 0.0, "curve": [], "stillSpans": [], "stillShare": 0.0}
     g = gray4.astype(np.int16)
@@ -136,7 +136,7 @@ def motion_stats(gray4: np.ndarray, fps: float) -> dict:
 
 
 def visual_events(gray10: np.ndarray, fps: float) -> dict:
-    """"Sự kiện hình": lúc tỉ lệ điểm ảnh đổi mạnh vọt lên (phần tử mới xuất hiện, đổi cảnh). Đếm theo sườn lên, mỗi giây."""
+    """"Visual events": when the share of strongly changed pixels spikes (a new element appears, a scene change). Counted on rising edges, per second."""
     if len(gray10) < 2:
         return {"count": 0, "perSecond": 0.0, "times": [], "perSecondCurve": []}
     g = gray10.astype(np.int16)
@@ -170,7 +170,7 @@ def faces(frames_dir: Path) -> dict:
             continue
         found = casc.detectMultiScale(img, scaleFactor=1.15, minNeighbors=6, minSize=(max(24, img.shape[1] // 12),) * 2)
         hits += 1 if len(found) else 0
-    return {"available": True, "share": round(hits / len(files), 3) if files else 0.0, "method": "opencv haar (ước lượng)"}
+    return {"available": True, "share": round(hits / len(files), 3) if files else 0.0, "method": "opencv haar (estimate)"}
 
 
 def audio_stats(video: Path, start: float, dur: float, whisper: bool) -> dict:
@@ -188,16 +188,16 @@ def audio_stats(video: Path, start: float, dur: float, whisper: bool) -> dict:
     out["silences"] = len(st)
     if out["lufs"] is not None and out["lufs"] < -60:
         out["present"] = False
-    # tốc độ nói: chỉ khi faster-whisper + model đã có sẵn trên máy (không tải mạng)
+    # speech rate: only with faster-whisper + a model already on the machine (no network download)
     out["speech"] = None
     if whisper and out["present"]:
         out["speech"] = speech_rate(video, start, dur)
-    # đoán: nhiều khoảng lặng ngắn xen kẽ = lời nói; gần như không lặng = nhạc nền phủ kín
+    # guess: many short alternating silences = speech; almost no silence = continuous background music
     sp = out["speech"]
     if sp and sp.get("words", 0) >= 3:
         out["narrationGuess"] = True
     elif out["present"]:
-        out["narrationGuess"] = None  # không chắc: để AI ghi "(đoán)"
+        out["narrationGuess"] = None  # not sure: let the AI write "(guess)"
     else:
         out["narrationGuess"] = False
     out["musicBedGuess"] = bool(out["present"] and (out["silenceShare"] or 0) < 0.1)
@@ -220,7 +220,7 @@ def speech_rate(video: Path, start: float, dur: float) -> dict | None:
         os.close(fd)
         run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start}", "-t", f"{dur}", "-i", str(video), "-vn", "-ac", "1", "-ar", "16000", wav])
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
-        # CPU int8: 8 giây tiếng chạy vài giây, khỏi phụ thuộc thư viện CUDA (máy thiếu cublas thì "auto" hỏng lúc chạy)
+        # CPU int8: 8 seconds of audio takes a few seconds, and it does not depend on CUDA libraries (on machines without cublas "auto" breaks at runtime)
         model = WhisperModel(name, device="cpu", compute_type="int8")
         segs, info = model.transcribe(wav, vad_filter=True, word_timestamps=False)
         words, voiced = 0, 0.0
@@ -245,14 +245,14 @@ def brightness(frames_rgb: np.ndarray) -> dict:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Đo video tham khảo cho guidance mẫu dựng")
+    ap = argparse.ArgumentParser(description="Measure a reference video for template guidance")
     ap.add_argument("video")
     ap.add_argument("out")
     ap.add_argument("--from", dest="start", type=float, default=0.0)
     ap.add_argument("--dur", type=float, default=8.0)
     ap.add_argument("--no-audio", action="store_true")
     ap.add_argument("--no-whisper", action="store_true")
-    ap.add_argument("--no-frames", action="store_true", help="không xuất sheet/frames (đo bản dựng thử chỉ cần số)")
+    ap.add_argument("--no-frames", action="store_true", help="do not write sheet/frames (measuring a test render only needs the numbers)")
     a = ap.parse_args(argv)
     t0 = time.time()
     video = Path(a.video).resolve()
@@ -265,9 +265,9 @@ def main(argv=None) -> int:
     if not a.no_frames:
         sheet_and_frames(video, start, out, dur)
     emit("progress", {"step": "pixels"})
-    rgb16 = grab(video, start + dur / 32, dur, 16 / dur, 64, 114, gray=False)  # 16 khung giữa mỗi ô lưới
+    rgb16 = grab(video, start + dur / 32, dur, 16 / dur, 64, 114, gray=False)  # 16 frames at the middle of each grid cell
     gray10 = grab(video, start, dur, 10, W_SMALL, H_SMALL, gray=True)
-    gray4 = gray10[::2] if len(gray10) else gray10  # 5 fps gần 4 fps của thiết kế; dùng chung 1 lần giải mã
+    gray4 = gray10[::2] if len(gray10) else gray10  # 5 fps is close to the design's 4 fps; reuses one decode pass
     emit("progress", {"step": "cuts"})
     cuts30 = scene_cuts(video, start, dur, 0.30)
     cuts15 = scene_cuts(video, start, dur, 0.15)

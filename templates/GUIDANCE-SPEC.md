@@ -1,84 +1,84 @@
-# Khuôn viết guidance cho 1 mẫu video
+# Guidance authoring format for 1 video template
 
-Mỗi mẫu trong `templates/catalog.json` có đúng 1 file `templates/guidance/<id>.md`.
-Người đọc file này là **AI dựng cảnh**: nó nhận nội dung mới của người dùng + file guidance, rồi viết code cảnh mới ra video cùng phong cách với mẫu. Nó KHÔNG xem video gốc, nên guidance phải đủ để dựng lại mà không cần nhìn mẫu.
+Each template in `templates/catalog.json` has exactly 1 `templates/guidance/<id>.md` file.
+The reader of this file is the **scene-building AI**: it receives the user's new content + the guidance file, then writes new scene code into a video in the same style as the template. It does NOT watch the original video, so the guidance must be enough to rebuild the style without looking at the template.
 
-## Nguồn để viết
-- Video tham chiếu của chính mày (tự quay, tự dựng, hoặc video mày có quyền dùng), tách khung bằng `python tools/fetch_refs.py` (xem README, mục "Thêm mẫu mới"). Thư mục `templates/ref/` chỉ nằm trên máy mày, không đưa lên repo.
-- `templates/ref/<id>/sheet.jpg`: lưới 4x4, 16 khung, cách nhau 0,5 giây, đọc trái→phải, trên→dưới (khung 1 = 0,0s, khung 16 = 7,5s).
-- `templates/ref/<id>/frames/f_01..16.jpg`: từng khung to hơn, mở khi cần xem chi tiết (chữ nhỏ, hoạ tiết, chuyển cảnh).
-- `templates/catalog.json`: tên phong cách, nhóm (faceless / ads / multi-style).
-- Không nghe được audio: phần âm thanh suy ra từ hình + mô tả, ghi rõ là "đề xuất".
+## What to write from
+- Your own reference video (self-shot, self-made, or one you have the right to use), frames extracted with `python tools/fetch_refs.py` (see README, "Adding a new template"). `templates/ref/` lives only on your machine, it is never pushed to the repo.
+- `templates/ref/<id>/sheet.jpg`: 4x4 grid, 16 frames, 0.5 seconds apart, read left→right, top→bottom (frame 1 = 0.0s, frame 16 = 7.5s).
+- `templates/ref/<id>/frames/f_01..16.jpg`: each frame larger, open when you need detail (small text, patterns, transitions).
+- `templates/catalog.json`: style name, group (faceless / ads / multi-style).
+- If you cannot hear the audio: infer the sound part from the image + description and mark it clearly as a "suggestion".
 
-## Luật viết
-1. Tả cái nhìn thấy, bằng số đo: màu ghi mã hex ước lượng, vị trí ghi theo % khung 1080×1920, thời điểm ghi theo giây.
-2. Tách **phong cách** (giữ nguyên với mọi nội dung) khỏi **nội dung mẫu** (thay được). KHÔNG chép tên thương hiệu, tên quán/kênh/handle, tên nhân vật, khẩu hiệu, giá hay thông số của video tham chiếu vào guidance — kể cả ở cột ví dụ: AI dựng cảnh sẽ chép thẳng ví dụ vào video. Ví dụ ô dùng chỗ giữ (`<tên quán>`, `@tenkenh`) hoặc ví dụ trung tính tiếng Việt tự đặt.
-3. Mỗi luật phải kiểm được trên khung hình ("tiêu đề 2 dòng, dòng 2 có 1 cụm màu vàng"), không viết kiểu "đẹp, hiện đại".
-4. Không bịa chi tiết không thấy trong khung. Chỗ đoán thì ghi "(đoán)".
-5. Dài 80–160 dòng. Tiếng Việt.
-6. Kỹ thuật phải chạy được với engine: chỉ Three.js lõi (không addon `examples/jsm`), font trong AUTHORING §4, ngân sách hiệu năng AUTHORING §10.8.
+## Writing rules
+1. Describe what is visible, with measurements: colours as estimated hex codes, positions as % of the 1080×1920 frame, timing in seconds.
+2. Separate **style** (constant across all content) from **sample content** (replaceable). Do NOT copy brand names, venue/channel/handle names, character names, slogans, prices or specs of the reference video into the guidance — including in the example column: the scene AI copies examples straight into the video. Example slots use placeholders (`<tên quán>` → `<shop name>`, `@tenkenh` → `@channelhandle`) or neutral self-made Vietnamese examples.
+3. Every rule must be checkable on a frame ("title on 2 lines, line 2 has 1 yellow phrase"), never "pretty, modern".
+4. Do not invent details you cannot see in the frame. Guesses are marked "(đoán)" → "(guess)".
+5. 80–160 lines. In Vietnamese (the English version goes to `templates/guidance-en/`).
+6. The technique must run in the engine: Three.js core only (no `examples/jsm` addons), fonts from AUTHORING §4, performance budget AUTHORING §10.8.
 
-## Cấu trúc bắt buộc (giữ đúng tên mục, đúng thứ tự)
+## Mandatory structure (keep the exact section names, in order)
 
 ```
 ---
 id: "009"
-title: Biểu đồ lãi kép tăng dần   # tên phong cách = name trong catalog.json
+title: Compound-interest chart growing   # style name = name in catalog.json
 category: faceless            # faceless | ads | multi-style
-genre: tài chính cá nhân
+genre: personal finance
 technique: [svg, dom]         # svg | dom | canvas2d | webgl-shader | three
-difficulty: 2                 # 1 dễ (2D phẳng) … 5 khó (3D + shader + nhân vật diễn)
+difficulty: 2                 # 1 easy (flat 2D) … 5 hard (3D + shader + acting characters)
 aspect: "9:16"
 duration_s: 8
-narration: false              # mẫu gốc có lời đọc không (đoán theo mô tả)
+narration: false              # does the original template have narration? (guess from the description)
 ---
 
-## 1. Một câu
-Video này là gì, cho kênh/ngành nào, cái gì làm người xem dừng lại.
+## 1. One line
+What this video is, for which channel/industry, what makes viewers stop.
 
-## 2. Hợp với nội dung nào
-3–5 gạch: loại nội dung đổ vào mẫu này thì hợp; 1–2 gạch: loại không hợp.
+## 2. Fits which content
+3–5 bullets: kinds of content that fit this template; 1–2 bullets: kinds that don't.
 
-## 3. Ô nội dung
-Dòng đầu mục luôn là: "Ví dụ chỉ để hiểu định dạng ô; không chép ví dụ vào video."
-Bảng: tên ô | bắt buộc? | giới hạn (số chữ, số dòng, kiểu dữ liệu) | ví dụ trung tính (không lấy chữ của video tham chiếu).
-Đây là thứ AI phải rút ra từ nội dung người dùng trước khi dựng.
+## 3. Content slots
+The first line of the section is always: "Examples only show the slot format; do not copy the examples into the video."
+Table: slot name | required? | limit (words, lines, data type) | neutral example (never text from the reference video).
+This is what the AI must extract from the user content before building.
 
-## 4. Phong cách hình
-Bảng màu (hex + vai trò), font (kiểu chữ + font Google gần nhất), chất liệu/texture,
-nét vẽ, ánh sáng, hạt/nhiễu, độ sâu. Thứ gì luôn có mặt trên khung.
+## 4. Visual style
+Palette (hex + role), fonts (typeface + closest Google font), material/texture,
+line work, lighting, grain/noise, depth. What is always present on the frame.
 
-## 5. Bố cục
-Các vùng trên khung 1080×1920 theo % (trên xuống dưới), cái gì nằm ở đâu, lề an toàn.
+## 5. Layout
+Regions of the 1080×1920 frame in % (top to bottom), what sits where, safe margins.
 
-## 6. Dòng thời gian
-Bảng theo nhịp: mốc giây | chuyện gì xảy ra | phần tử nào vào/ra | kiểu chuyển động (easing, độ dài).
-Phải phủ hết 0–8s. Ghi rõ nhịp hook (0–1s), cao trào, và khung kết.
+## 6. Timeline
+Rhythm table: second mark | what happens | which element enters/leaves | motion type (easing, duration).
+Must cover all 0–8s. State the hook beat (0–1s), the climax, and the closing frame.
 
-## 7. Luật chuyển động
-Nhịp chung (bao lâu có 1 phần tử mới), easing đặc trưng, chuyển động nền liên tục,
-camera (đứng yên / đẩy / bay), chuyển cảnh. Thứ gì KHÔNG BAO GIỜ đứng im.
+## 7. Motion rules
+Overall rhythm (how often a new element appears), characteristic easing, continuous background motion,
+camera (static / push / fly), transitions. What NEVER stands still.
 
-## 8. Cách dựng bằng code
-Gợi ý kỹ thuật cụ thể để ra đúng chất: thành phần nào SVG, thành phần nào canvas/shader/three,
-mẹo tạo texture bằng thủ tục (không dùng ảnh ngoài), công thức nếu có.
+## 8. How to build in code
+Concrete technique hints to get the exact look: which parts SVG, which canvas/shader/three,
+procedural texture tricks (no external images), formulas if any.
 
-## 9. Âm thanh (đề xuất)
-Nhạc nền kiểu gì, tiếng động gắn vào mốc nào, có lời đọc không và giọng thế nào.
+## 9. Sound (suggested)
+What kind of background music, sound effects on which marks, whether there is narration and what the voice is like.
 
-## 10. Khi nội dung dài hơn 8 giây
-Cách nhân mẫu thành nhiều cảnh: cảnh nào lặp, cái gì giữ xuyên suốt, chuyển cảnh ra sao.
+## 10. When content runs longer than 8 seconds
+How to multiply the template into several scenes: which scene repeats, what stays continuous, how transitions work.
 
-## 11. Đừng làm
-3–6 lỗi sẽ làm video lệch khỏi phong cách mẫu.
+## 11. Don't
+3–6 mistakes that would push the video away from the template style.
 
-## 12. Tự kiểm
-5–8 câu hỏi có/không để so khung hình vừa dựng với mẫu.
+## 12. Self-check
+5–8 yes/no questions to compare the rendered frame with the template.
 ```
 
-Mẫu tham khảo đã viết xong: `templates/guidance/009.md`.
+Finished reference example: `templates/guidance/009.md`.
 
-## Bản tiếng Anh (`templates/guidance-en/<id>.md`)
-Nội dung người dùng tiếng Anh → `generator/prompt.mjs` nạp bản Anh nếu có (không có thì dùng bản Việt + luật "mọi chữ trên màn bằng tiếng Anh").
-Bản Anh giữ nguyên frontmatter (chỉ dịch `title`, `genre`), giữ nguyên tên ô §3, đủ 12 mục với tên: 1. One line · 2. Fits which content · 3. Content slots · 4. Visual style · 5. Layout · 6. Timeline · 7. Motion rules · 8. How to build in code · 9. Sound (suggested) · 10. When content runs longer than 8 seconds · 11. Don't · 12. Self-check.
-Kiểm: `node scripts/guidance-en.mjs check`. Dịch hàng loạt: `prep` → công cụ batch → `apply` (xem đầu file script).
+## English version (`templates/guidance-en/<id>.md`)
+English user content → `generator/prompt.mjs` loads the English version if present (otherwise the Vietnamese version + the rule "all on-screen text in English").
+The English version keeps the frontmatter (only translate `title`, `genre`), keeps the §3 slot names, and has all 12 sections with the names: 1. One line · 2. Fits which content · 3. Content slots · 4. Visual style · 5. Layout · 6. Timeline · 7. Motion rules · 8. How to build in code · 9. Sound (suggested) · 10. When content runs longer than 8 seconds · 11. Don't · 12. Self-check.
+Check: `node scripts/guidance-en.mjs check`. Batch translation: `prep` → batch tool → `apply` (see the top of the script).

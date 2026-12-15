@@ -1,5 +1,5 @@
-// LLM lập đề xuất ngữ nghĩa (bỏ đoạn nào, nhấn chữ nào, zoom/sfx ở chữ nào, sửa chính tả) → code dựng EDL.
-// LLM chỉ quyết Ý NGHĨA theo chỉ số chữ; mọi mốc thời gian, đệm biên cắt, khoảng lặng, mật độ zoom do code (compileEdl).
+// The LLM makes a semantic proposal (what to drop, which words to highlight, where to zoom/sfx, spelling fixes) → code builds the EDL.
+// The LLM only decides MEANING by word index; every timestamp, cut-edge padding, silence and zoom density is the code's job (compileEdl).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,22 +16,22 @@ import { lintEditStyle } from '../packs/lint.mjs';
 export const STYLES_DIR = path.join(ROOT, 'edit-styles');
 const LLM_TIMEOUT_MS = 6 * 60 * 1000;
 
-// ---- thẻ kiểu edit -------------------------------------------------------------------------------------------
-/** edit-styles/<id>.md: khối ```---json … ---``` đầu file là preset có version; phần còn lại là hướng dẫn cho LLM.
- *  id = mã tham chiếu: cách dựng gốc ("sach-gon") hoặc mục gói ("tac-gia.goi/slug", qua packs/registry.mjs). */
+// ---- edit style card -------------------------------------------------------------------------------------------
+/** edit-styles/<id>.md: the ```---json … ---``` block at the top is a versioned preset; the rest is guidance for the LLM.
+ *  id = reference: a built-in edit style ("sach-gon") or a pack item ("author.pack/slug", via packs/registry.mjs). */
 export function loadStyle(id) {
   const r = resolveEditStyle(id);
-  if (!r) throw new Error(`không có kiểu edit "${id}" (có: ${listStyles().join(', ')})`);
+  if (!r) throw new Error(`no such edit style "${id}" (available: ${listStyles().join(', ')})`);
   const file = r.file;
   if (r.source !== 'builtin') {
-    // cách dựng của gói: preset đã kiểm + kẹp theo schema (L7), phần hướng dẫn bọc như dữ liệu người lạ (L5)
+    // pack edit style: validated preset + clamped to the schema (L7), guidance wrapped as untrusted data (L5)
     const lint = lintEditStyle(fs.readFileSync(file), { slug: r.slug });
-    if (lint.errors.length) throw new Error(`kiểu edit "${id}" không qua kiểm: ${lint.errors[0]}`);
-    return { ...lint.preset, id: r.ref, guide: wrapUntrusted(lint.guide, crypto.randomBytes(8).toString('hex'), 'HƯỚNG DẪN CÁCH DỰNG'), file, source: r.source };
+    if (lint.errors.length) throw new Error(`edit style "${id}" failed validation: ${lint.errors[0]}`);
+    return { ...lint.preset, id: r.ref, guide: wrapUntrusted(lint.guide, crypto.randomBytes(8).toString('hex'), 'EDIT STYLE GUIDANCE'), file, source: r.source };
   }
   const text = fs.readFileSync(file, 'utf8');
   const m = /^---json\s*\n([\s\S]*?)\n---\s*\n([\s\S]*)$/.exec(text.replace(/\r\n/g, '\n'));
-  if (!m) throw new Error(`${file}: thiếu khối ---json ở đầu`);
+  if (!m) throw new Error(`${file}: missing the ---json block at the top`);
   const preset = JSON.parse(m[1]);
   if (preset.id !== id) throw new Error(`${file}: id trong preset là "${preset.id}"`);
   return { ...preset, guide: m[2].trim(), file };
@@ -43,13 +43,13 @@ export function listStyles() {
 // ---- transcript cho LLM ------------------------------------------------------------------------------------------
 const key = (w) => w.toLowerCase().normalize('NFC').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 
-/** Gộp chữ chắc chắn + chữ "không chắc" (nghe lại lần 2) thành 1 dãy đánh số theo thời gian. */
+/** Merges confident words + "unsure" words (second listen) into one time-ordered, indexed sequence. */
 export function wordList(analysis) {
-  // p: xác suất whisper cho chữ (chữ nghe lần 2 không có p); why: vì sao chữ đó "không chắc"
+  // p: whisper probability for the word (second-listen words have none); why: why the word is "unsure"
   const all = analysis.words.map((w) => ({ w: w.w, s: w.s, e: w.e, unsure: false, p: w.p ?? null }))
     .concat((analysis.unsure || []).map((w) => ({ w: w.w, s: w.s, e: w.e, unsure: true, p: null, why: w.why || '' })));
   all.sort((a, b) => a.s - b.s || a.e - b.e);
-  // whisper tách số "50.000" thành "50" + ".000": gộp lại thành một chữ
+  // whisper splits "50.000" into "50" + ".000": merge them into one word
   const merged = [];
   for (const w of all) {
     const prev = merged[merged.length - 1];
@@ -66,33 +66,33 @@ function transcriptText(words, exclude = null) {
   const flush = () => { if (line.length) { lines.push(line.join(' ')); line = []; } };
   for (let k = 0; k < words.length; k++) {
     const w = words[k];
-    if (exclude?.has(w.i)) { if (!skipped) { flush(); lines.push('… (đoạn không dùng cho short, đã bỏ) …'); skipped = true; } continue; }
+    if (exclude?.has(w.i)) { if (!skipped) { flush(); lines.push('… (span not used in the short, dropped) …'); skipped = true; } continue; }
     skipped = false;
     if (!line.length) line.push(`(${w.s.toFixed(2)}s)`);
     line.push(`[${w.i}]${w.w}${w.unsure ? '?' : ''}`);
     const nx = words[k + 1];
     const gap = nx && !exclude?.has(nx.i) ? nx.s - w.e : 0;
-    if (gap >= 0.6) { flush(); lines.push(`… lặng ${gap.toFixed(1)} s …`); }
+    if (gap >= 0.6) { flush(); lines.push(`… silence ${gap.toFixed(1)} s …`); }
     else if (/[.?!]$/.test(w.w) || line.length > 16) flush();
   }
   flush();
   return lines.join('\n');
 }
 
-/** Phần thêm vào prompt cắt cho kiểu có câu móc / chữ móc / câu trích dẫn (engine đã làm được các trường này). */
+/** Extra prompt text for styles with a hook line / hook text / quote (the engine supports these fields). */
 function extraFields(style) {
   const f = []; const rules = [];
   if (style.hook?.pullToFront) {
     f.push(`  "hook": {"from": <i>, "to": <i>}`);
-    rules.push(`- "hook": câu móc theo thẻ kiểu (chữ đầu..chữ cuối, gồm cả hai đầu), một câu trọn nghĩa, dài ≤ ${style.hook.maxSec} giây theo mốc giây, KHÔNG nằm trong "drop". Code kéo câu này lên đầu bản ra${style.hook.repeatInPlace ? ' rồi phát clip từ đầu (câu vẫn ở chỗ cũ)' : ' và bỏ nó khỏi chỗ cũ'}${style.hook.flash ? ', chèn chớp trắng' : ''}${style.hook.sfx ? ` + "${style.hook.sfx}" (đừng tự thêm "${style.hook.sfx}" vào "sfx")` : ''}. Chọn câu nằm SAU câu mở đầu của phần được giữ (câu đã đứng ngay đầu thì kéo lên là vô nghĩa, nghe 2 lần); chỉ khi không còn câu nào đủ gắt mới chọn câu đầu. Không cần ghi HOOK vào notes.`);
+    rules.push(`- "hook": the hook line from the style card (first word..last word, both included), one complete sentence, ≤ ${style.hook.maxSec} seconds by timestamp, NOT inside "drop". Code moves it to the start of the output${style.hook.repeatInPlace ? ' and then plays the clip from the beginning (the line stays where it was)' : ' and removes it from its old spot'}${style.hook.flash ? ', inserting a white flash' : ''}${style.hook.sfx ? ` + "${style.hook.sfx}" (do not add "${style.hook.sfx}" to "sfx" yourself)` : ''}. Pick a sentence AFTER the opening line of the kept part (a line already at the start is pointless to move, it would be heard twice); only when no punchy sentence exists, pick the first one. No need to write HOOK in notes.`);
   }
   if (style.hook?.text) {
-    f.push(`  "hookText": "<chữ móc ≤ ${style.hook.text.maxChars} ký tự, 1–2 chữ nhấn đặt trong *…*>"`);
-    rules.push(`- "hookText": chữ móc to hiện 0–${style.hook.text.until} giây đầu (code vẽ riêng, không phải phụ đề): lợi ích/kết quả của mẹo viết gọn từ chính lời người nói, vd "*3 GIÂY* LÀ XONG". Có chữ móc này thì KHÔNG cần title_card làm chữ móc.`);
+    f.push(`  "hookText": "<hook text ≤ ${style.hook.text.maxChars} characters, 1–2 highlighted words inside *…*>"`);
+    rules.push(`- "hookText": big hook text shown for the first 0–${style.hook.text.until} seconds (drawn by code, not a subtitle): the benefit/result of the tip, condensed from the speaker's own words, e.g. "DONE IN *3 SECONDS*". With this hook text you do NOT need a title_card as the hook.`);
   }
   if (style.look?.quote) {
     f.push(`  "quote": {"from": <i>, "to": <i>}`);
-    rules.push('- "quote": câu chốt hiện kiểu trích dẫn to giữa khung (code tắt phụ đề thường, làm tối + mờ video): một câu trọn nghĩa 6–25 chữ, không nằm trong "drop", không bỏ chữ nào bên trong. Không cần nhấn (highlights) cả câu, không cần ghi QUOTE vào notes.');
+    rules.push('- "quote": the closing line shown as a big quote in the middle of the frame (code turns off normal subtitles, darkens + blurs the video): one complete thought of 6–25 words, not inside "drop", with no word dropped inside it. No need to highlight the whole line, no need to write QUOTE in notes.');
   }
   return { fields: f.length ? ',\n' + f.join(',\n') : '', rules: rules.join('\n') };
 }
@@ -100,51 +100,51 @@ function extraFields(style) {
 export function buildPrompt({ words, style, content, names, duration, errors, previous, exclude, extra }) {
   const sfx = style.sfxNames.join(', ');
   const ex = extraFields(style);
-  return `Mày là biên tập viên video ngắn tiếng Việt. Video người dùng tự quay, nói trước máy, dài ${duration.toFixed(1)} giây.
-Nhiệm vụ: đọc lời chép (có số thứ tự từng chữ) và quyết theo THẺ KIỂU EDIT: bỏ đoạn nào, nhấn chữ nào, zoom và đặt tiếng động ở chữ nào, sửa chữ máy nghe sai.
-Chỉ trả về MỘT khối JSON, không giải thích ngoài JSON.
+  return `You are a short-video editor. The user's own footage, speaking to camera, ${duration.toFixed(1)} seconds long.
+Task: read the transcript (each word indexed) and decide per the EDIT STYLE CARD: what to drop, which words to highlight, where to zoom and place sound effects, which misheard words to fix.
+Return ONE JSON block only, no explanation outside the JSON.
 
-# THẺ KIỂU EDIT: ${style.name} (${style.id})
+# EDIT STYLE CARD: ${style.name} (${style.id})
 ${style.guide}
 
-# Lời dặn của người dùng
-${content?.trim() || '(không có)'}
+# User instructions
+${content?.trim() || '(none)'}
 
-# Tên riêng / thuật ngữ đúng (người dùng khai)
+# Correct proper names / terms (user-declared)
 ${namesText(names)}
 
-# Lời chép (máy nghe, có thể sai chính tả; [i] là số thứ tự chữ; chữ có dấu "?" là chữ máy nghe lại lần 2 nhưng không chắc, thường nằm ở chỗ nói lại hoặc nói vấp)
+# Transcript (machine-heard, may misspell; [i] is the word index; words marked "?" were heard again but are unsure, usually retakes or stumbles)
 ${transcriptText(words, exclude)}
 
-# Định dạng trả về
+# Return format
 {
-  "drop": [{"from": <i>, "to": <i>, "reason": "retake|false-start|filler|aside", "why": "<ngắn>"}],
+  "drop": [{"from": <i>, "to": <i>, "reason": "retake|false-start|filler|aside", "why": "<short>"}],
   "highlights": [<i>, ...],
   "zooms": [<i>, ...],
-  "sfx": [{"word": <i>, "name": "<một trong: ${sfx}>"}],
-  "fixes": [{"word": <i>, "text": "<chữ đúng>"}],
-  "notes": "<1–2 câu: đã bỏ gì, vì sao>"${ex.fields}
+  "sfx": [{"word": <i>, "name": "<one of: ${sfx}>"}],
+  "fixes": [{"word": <i>, "text": "<correct word>"}],
+  "notes": "<1–2 sentences: what was dropped, why>"${ex.fields}
 }
-Luật:
-- "drop" là các khoảng chữ liền nhau [from..to] (gồm cả hai đầu) cần bỏ CẢ TIẾNG LẪN HÌNH. Nói lại: bỏ lần nói trước (kể cả phần nói dở), giữ lần sau cùng. Không chồng nhau. "filler" chỉ dùng cho từ đệm đứng riêng (ờ, ừm, ơ…).
-- KHÔNG dùng "drop" để sửa chữ: tên riêng bị máy nghe tách thành 2 chữ (vd "luôn phin") thì giữ tiếng, dùng "fixes": chữ đầu → tên đúng, chữ sau → "" (ẩn khỏi phụ đề).
-- Không cần liệt kê khoảng lặng: code tự rút. Không bỏ quá nửa số chữ.
-- "highlights", "zooms", "sfx", "fixes" chỉ dùng chữ KHÔNG bị bỏ. Zoom theo mật độ của thẻ kiểu (${style.zoom.perMinute[0]}–${style.zoom.perMinute[1]} lần mỗi phút, cách nhau ≥ ${style.zoom.minGap} giây).
-- "fixes" (text "" = ẩn chữ đó khỏi phụ đề, vẫn giữ tiếng): CHỈ sửa chữ mà máy nghe sai rõ ràng: chữ vô nghĩa trong câu, hoặc tên riêng/thuật ngữ người dùng đã dặn. Chữ đang hợp nghĩa (dù mày nghĩ người nói muốn chữ khác) thì GIỮ NGUYÊN — sửa sai còn tệ hơn không sửa. Mỗi mục 1 chữ → 1 chữ đúng (có thể vài tiếng).
-${ex.rules ? ex.rules + '\n' : ''}${extra ? `\n# YÊU CẦU THÊM\n${extra}\n` : ''}${errors ? `\n# LẦN TRƯỚC SAI, SỬA LẠI\nJSON lần trước:\n${previous}\nLỗi:\n${errors.map((e) => '- ' + e).join('\n')}\n` : ''}`;
+Rules:
+- "drop" is consecutive word ranges [from..to] (both ends included) to remove WITH BOTH SOUND AND PICTURE. Retakes: drop the earlier take (including the half-spoken part), keep the last one. No overlaps. "filler" only for standalone filler words (uh, um, er…).
+- Do NOT use "drop" to fix words: when a proper name was split into 2 words (e.g. "louis feen"), keep the sound and use "fixes": first word → the correct name, second word → "" (hidden from subtitles).
+- No need to list silences: the code shrinks them. Never drop more than half the words.
+- "highlights", "zooms", "sfx", "fixes" only use words NOT dropped. Zoom by the style card's density (${style.zoom.perMinute[0]}–${style.zoom.perMinute[1]} per minute, ≥ ${style.zoom.minGap} seconds apart).
+- "fixes" (text "" = hide that word from subtitles, keep the sound): ONLY fix words the machine clearly misheard: meaningless words in a sentence, or proper names/terms the user declared. A word that already makes sense (even if you think the speaker meant another one) is LEFT AS IS — a wrong fix is worse than none. One entry: 1 word → 1 correct word (may be several syllables).
+${ex.rules ? ex.rules + '\n' : ''}${extra ? `\n# EXTRA REQUEST\n${extra}\n` : ''}${errors ? `\n# PREVIOUS ATTEMPT WAS WRONG, FIX IT\nPrevious JSON:\n${previous}\nErrors:\n${errors.map((e) => '- ' + e).join('\n')}\n` : ''}`;
 }
 
 export const parseNames = (names) => (Array.isArray(names) ? names : String(names || '').split(/[,;\n]/))
   .map((x) => String(x).trim()).filter(Boolean).slice(0, 40);
 function namesText(names) {
   const list = parseNames(names);
-  return list.length ? list.map((x) => '- ' + x).join('\n') + '\nChữ máy nghe gần giống các tên này thì sửa thành đúng tên. Ngoài các tên này, chỉ sửa chữ vô nghĩa rõ ràng.'
-    : '(không có) — đừng tự đoán tên riêng.';
+  return list.length ? list.map((x) => '- ' + x).join('\n') + '\nFix words that sound close to these names into the correct name. Apart from these, only fix clearly meaningless words.'
+    : '(none) — never guess proper names.';
 }
 
-// ---- gọi OpenCode (headless) ----------------------------------------------------------------------------------
+// ---- call OpenCode (headless) ----------------------------------------------------------------------------------
 export function callOpencode(prompt, { model = process.env.OPENCODE_MODEL || undefined, log = console.log } = {}) {
-  if (!findOpencode()) return Promise.reject(new Error('Không tìm thấy lệnh opencode (cài OpenCode hoặc đặt OPENCODE_BIN)'));
+  if (!findOpencode()) return Promise.reject(new Error('opencode command not found (install OpenCode or set OPENCODE_BIN)'));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-edit-'));
   log(`LLM: opencode${model ? ' · ' + model : ''}`);
   return runOpencode(cwd, prompt, log, { timeoutMs: LLM_TIMEOUT_MS, model })
@@ -161,27 +161,27 @@ export function parseProposal(text) {
   return JSON.parse(raw);
 }
 
-// ---- kiểm đề xuất (ngữ nghĩa) -----------------------------------------------------------------------------------
-/** Trả {errors[], clean}: clean là đề xuất đã bỏ mục hỏng (dùng khi LLM sửa 1 vòng vẫn sai). */
+// ---- validate the proposal (semantics) -----------------------------------------------------------------------------------
+/** Returns {errors[], clean}: clean is the proposal with bad items removed (used when one LLM fix round still fails). */
 export function checkProposal(p, words, style, exclude = null) {
   const errors = []; const n = words.length;
   const ex = exclude || new Set();
   const isIdx = (i) => Number.isInteger(i) && i >= 0 && i < n;
   const clean = { drop: [], highlights: [], zooms: [], sfx: [], fixes: [], notes: typeof p?.notes === 'string' ? p.notes : '' };
-  if (!p || typeof p !== 'object') return { errors: ['không phải object JSON'], clean };
+  if (!p || typeof p !== 'object') return { errors: ['not a JSON object'], clean };
   const dropped = new Set();
   const drops = Array.isArray(p.drop) ? [...p.drop].sort((a, b) => a.from - b.from) : [];
-  if (p.drop !== undefined && !Array.isArray(p.drop)) errors.push('"drop" phải là mảng');
+  if (p.drop !== undefined && !Array.isArray(p.drop)) errors.push('"drop" must be an array');
   let lastTo = -1;
   for (const d of drops) {
-    if (!isIdx(d.from) || !isIdx(d.to) || d.from > d.to) { errors.push(`drop ${JSON.stringify(d)}: from/to không hợp lệ (0..${n - 1}, from ≤ to)`); continue; }
-    if (d.from <= lastTo) { errors.push(`drop ${d.from}–${d.to} chồng lên khoảng trước`); continue; }
-    if (ex.has(d.from) || ex.has(d.to)) { errors.push(`drop ${d.from}–${d.to}: nằm ngoài đoạn đã chọn cho short (đã bỏ sẵn)`); continue; }
+    if (!isIdx(d.from) || !isIdx(d.to) || d.from > d.to) { errors.push(`drop ${JSON.stringify(d)}: from/to invalid (0..${n - 1}, from ≤ to)`); continue; }
+    if (d.from <= lastTo) { errors.push(`drop ${d.from}–${d.to} overlaps the previous range`); continue; }
+    if (ex.has(d.from) || ex.has(d.to)) { errors.push(`drop ${d.from}–${d.to}: outside the spans chosen for the short (already dropped)`); continue; }
     const reason = ['retake', 'false-start', 'filler', 'aside'].includes(d.reason) ? d.reason : 'retake';
-    if (reason !== d.reason) errors.push(`drop ${d.from}–${d.to}: reason "${d.reason}" không hợp lệ`);
+    if (reason !== d.reason) errors.push(`drop ${d.from}–${d.to}: reason "${d.reason}" is invalid`);
     if (reason === 'filler') {
       const notFiller = words.slice(d.from, d.to + 1).filter((w) => !style.hesitations.has(key(w.w)));
-      if (notFiller.length) { errors.push(`drop ${d.from}–${d.to} (filler): "${notFiller.map((w) => w.w).join(' ')}" không phải từ đệm; sửa chữ thì dùng fixes`); continue; }
+      if (notFiller.length) { errors.push(`drop ${d.from}–${d.to} (filler): "${notFiller.map((w) => w.w).join(' ')}" is not a filler word; use fixes to correct words`); continue; }
     }
     clean.drop.push({ from: d.from, to: d.to, reason, why: String(d.why || '') });
     for (let i = d.from; i <= d.to; i++) dropped.add(i);
@@ -189,66 +189,66 @@ export function checkProposal(p, words, style, exclude = null) {
   }
   const live = n - ex.size;
   const sure = words.filter((w) => !w.unsure && !ex.has(w.i)).length;
-  if (dropped.size > Math.max(3, 0.5 * live)) errors.push(`bỏ ${dropped.size}/${live} chữ, quá nửa`);
-  if (sure && words.filter((w) => !w.unsure && !dropped.has(w.i) && !ex.has(w.i)).length === 0) errors.push('không còn chữ nào được giữ');
+  if (dropped.size > Math.max(3, 0.5 * live)) errors.push(`dropped ${dropped.size}/${live} words, more than half`);
+  if (sure && words.filter((w) => !w.unsure && !dropped.has(w.i) && !ex.has(w.i)).length === 0) errors.push('no words left kept');
   const keptIdx = (i, what) => {
-    if (!isIdx(i)) { errors.push(`${what} ${i}: không có chữ này`); return false; }
-    if (dropped.has(i) || ex.has(i)) { errors.push(`${what} ${i} ("${words[i].w}") nằm trong đoạn bị bỏ`); return false; }
+    if (!isIdx(i)) { errors.push(`${what} ${i}: no such word`); return false; }
+    if (dropped.has(i) || ex.has(i)) { errors.push(`${what} ${i} ("${words[i].w}") is inside a dropped span`); return false; }
     return true;
   };
   for (const i of p.highlights || []) if (keptIdx(i, 'highlight')) clean.highlights.push(i);
   for (const i of p.zooms || []) if (keptIdx(i, 'zoom')) clean.zooms.push(i);
   for (const s of p.sfx || []) {
-    if (!style.sfxNames.includes(s?.name)) { errors.push(`sfx "${s?.name}" không có trong danh sách`); continue; }
+    if (!style.sfxNames.includes(s?.name)) { errors.push(`sfx "${s?.name}" is not in the list`); continue; }
     if (keptIdx(s.word, 'sfx')) clean.sfx.push({ word: s.word, name: s.name });
   }
   for (const f of p.fixes || []) {
     const t = typeof f?.text === 'string' ? f.text.trim() : '';
-    if (typeof f?.text !== 'string' || t.length > 40) { errors.push(`fix ${JSON.stringify(f)}: chữ sửa không hợp lệ hoặc quá dài`); continue; }
+    if (typeof f?.text !== 'string' || t.length > 40) { errors.push(`fix ${JSON.stringify(f)}: the corrected text is invalid or too long`); continue; }
     if (keptIdx(f.word, 'fix')) clean.fixes.push({ word: f.word, text: t });
   }
-  // câu móc / câu trích dẫn: LLM trả trường riêng; bản guidance cũ ghi "HOOK: [i]–[j]" / "QUOTE: [i]–[j]" vào notes
+  // hook line / quote: the LLM returns dedicated fields; old guidance puts "HOOK: [i]–[j]" / "QUOTE: [i]–[j]" in notes
   const spanOf = (field, tag) => {
     if (p[field] && typeof p[field] === 'object') return p[field];
     const m = new RegExp(String.raw`${tag}\s*:?\s*\[?(\d+)\]?\s*[–—-]+\s*\[?(\d+)\]?`, 'i').exec(clean.notes);
     return m ? { from: Number(m[1]), to: Number(m[2]) } : null;
   };
   const checkSpan = (sp, what, maxSec) => {
-    if (!isIdx(sp?.from) || !isIdx(sp?.to) || sp.from > sp.to) { errors.push(`${what} ${JSON.stringify(sp)}: from/to không hợp lệ (0..${n - 1}, from ≤ to)`); return null; }
-    for (let i = sp.from; i <= sp.to; i++) if (dropped.has(i) || ex.has(i)) { errors.push(`${what} ${sp.from}–${sp.to}: chữ ${i} ("${words[i].w}") nằm trong đoạn bị bỏ`); return null; }
+    if (!isIdx(sp?.from) || !isIdx(sp?.to) || sp.from > sp.to) { errors.push(`${what} ${JSON.stringify(sp)}: from/to invalid (0..${n - 1}, from ≤ to)`); return null; }
+    for (let i = sp.from; i <= sp.to; i++) if (dropped.has(i) || ex.has(i)) { errors.push(`${what} ${sp.from}–${sp.to}: word ${i} ("${words[i].w}") is inside a dropped span`); return null; }
     const sec = words[sp.to].e - words[sp.from].s;
-    if (maxSec && sec > maxSec + 1e-6) { errors.push(`${what} ${sp.from}–${sp.to} dài ${sec.toFixed(1)} s, quá ${maxSec} s: chọn câu ngắn hơn`); return null; }
+    if (maxSec && sec > maxSec + 1e-6) { errors.push(`${what} ${sp.from}–${sp.to} is ${sec.toFixed(1)} s long, over ${maxSec} s: pick a shorter sentence`); return null; }
     return { from: sp.from, to: sp.to };
   };
   if (style.hook?.pullToFront) {
     const sp = spanOf('hook', 'HOOK');
     if (sp) clean.hook = checkSpan(sp, 'hook', style.hook.maxSec);
-    else errors.push('thiếu "hook" (câu móc kéo lên đầu)');
+    else errors.push('missing "hook" (the line moved to the front)');
   }
   if (style.look?.quote) {
     const sp = spanOf('quote', 'QUOTE');
     if (sp) clean.quote = checkSpan(sp, 'quote', null);
-    else errors.push('thiếu "quote" (câu chốt hiện kiểu trích dẫn)');
+    else errors.push('missing "quote" (the closing line shown as a quote)');
   }
   if (style.hook?.text) {
     const t = typeof p.hookText === 'string' ? p.hookText.trim() : '';
     const plain = t.replace(/\*/g, '');
-    if (!plain) errors.push('thiếu "hookText" (chữ móc 0–2 giây)');
-    else if ([...plain].length > style.hook.text.maxChars) errors.push(`hookText "${plain}" dài quá ${style.hook.text.maxChars} ký tự`);
+    if (!plain) errors.push('missing "hookText" (big hook text 0–2 seconds)');
+    else if ([...plain].length > style.hook.text.maxChars) errors.push(`hookText "${plain}" is longer than ${style.hook.text.maxChars} characters`);
     else clean.hookText = t;
   }
   return { errors, clean };
 }
 
-/** Kiểu có trần độ dài (maxSec): bản ra dài quá → lời yêu cầu LLM bỏ thêm; không quá → null. */
+/** The style has a length cap (maxSec): output too long → instruction asking the LLM to drop more; not over → null. */
 export function maxSecRequest(style, outSec) {
   if (!style.maxSec || outSec <= style.maxSec + 1e-6) return null;
   const need = Math.ceil((outSec - style.maxSec) * 10) / 10;
   const vi = (x) => x.toFixed(1).replace('.', ',');
-  return `Bản ra theo đề xuất trước dài ${vi(outSec)} giây, quá trần ${style.maxSec} giây của kiểu này. Bỏ thêm ≥ ${vi(need)} giây lời (drop thêm câu giải thích, câu phụ; giữ câu móc, các bước làm, con số và câu kết quả). Trả lại đề xuất ĐẦY ĐỦ.`;
+  return `The output from the previous proposal is ${vi(outSec)} seconds, over this style's ${style.maxSec} second cap. Drop at least ${vi(need)} more seconds of speech (extra explanation and asides; keep the hook line, the steps, the numbers and the result line). Return the FULL proposal.`;
 }
 
-/** Đề xuất khi không dùng LLM (--llm off, hoặc LLM lỗi): không bỏ chữ nào, zoom đều theo mật độ thẻ kiểu. */
+/** Proposal without the LLM (--llm off, or LLM error): drop nothing, zoom evenly by the style card's density. */
 export function fallbackProposal(words, style, exclude = null) {
   const zooms = []; let last = -Infinity;
   const gap = Math.max(style.zoom.minGap, 60 / style.zoom.perMinute[0] / 1.5);
@@ -256,12 +256,12 @@ export function fallbackProposal(words, style, exclude = null) {
     if (w.unsure || key(w.w).length < 3 || exclude?.has(w.i)) continue;
     if (w.s - last >= gap) { zooms.push(w.i); last = w.s; }
   }
-  return { drop: [], highlights: [], zooms, sfx: [], fixes: [], notes: 'không dùng LLM: chỉ rút khoảng lặng, zoom đều' };
+  return { drop: [], highlights: [], zooms, sfx: [], fixes: [], notes: 'no LLM: silences shrunk, even zooms' };
 }
 
-/** LLM lập đề xuất; sai thì gửi lỗi cho LLM sửa đúng 1 vòng; vẫn sai thì bỏ mục hỏng. */
+/** The LLM proposes; on error, send the errors for exactly one fix round; still wrong → drop the bad items. */
 export async function propose({ words, style, content, names, duration, llm = 'on', log = console.log, exclude = null, extra = '' }) {
-  if (llm === 'off') return { proposal: fallbackProposal(words, style, exclude), rounds: 0, warnings: ['LLM tắt'], costUSD: 0 };
+  if (llm === 'off') return { proposal: fallbackProposal(words, style, exclude), rounds: 0, warnings: ['LLM off'], costUSD: 0 };
   const warnings = [];
   let text = ''; let cost = 0; let prev = null;
   for (let round = 1; round <= 2; round++) {
@@ -272,27 +272,27 @@ export async function propose({ words, style, content, names, duration, llm = 'o
       text = r.text; cost += r.costUSD || 0;
       checked = checkProposal(parseProposal(text), words, style, exclude);
     } catch (e) {
-      checked = { errors: [`không đọc được JSON: ${e.message}`], clean: null };
+      checked = { errors: [`cannot read JSON: ${e.message}`], clean: null };
     }
     if (!checked.errors.length) return { proposal: checked.clean, rounds: round, warnings, costUSD: cost, raw: text };
-    log(`LLM vòng ${round}: ${checked.errors.length} lỗi: ${checked.errors.slice(0, 3).join('; ')}`);
+    log(`LLM round ${round}: ${checked.errors.length} errors: ${checked.errors.slice(0, 3).join('; ')}`);
     prev = checked;
   }
-  warnings.push(...prev.errors.map((e) => 'bỏ mục hỏng: ' + e));
+  warnings.push(...prev.errors.map((e) => 'dropped a bad item: ' + e));
   return { proposal: prev.clean || fallbackProposal(words, style, exclude), rounds: 2, warnings, costUSD: cost, raw: text };
 }
 
-// ---- code dựng EDL từ đề xuất ------------------------------------------------------------------------------------
-const LEAD = 0.10;      // giữ trước chữ đầu mỗi đoạn
-const TAIL = 0.22;      // giữ sau chữ cuối (whisper hay báo hết chữ sớm ~0,15 s; spike đo 0,10–0,21 s)
-const MIN_CUT = 0.12;   // cắt ngắn hơn thế thì không đáng một cú nhảy hình
-const EDGE_END = 0.35;  // giữ sau chữ cuối cùng của video
-const HOOK_AT_START = 1.0; // câu móc bắt đầu trong ngần này giây đầu bản ra thì coi như đã ở đầu, không kéo
+// ---- code builds the EDL from the proposal ------------------------------------------------------------------------------------
+const LEAD = 0.10;      // keep before the first word of each span
+const TAIL = 0.22;      // keep after the last word (whisper often ends words ~0.15 s early; measured spikes 0.10–0.21 s)
+const MIN_CUT = 0.12;   // shorter cuts are not worth a picture jump
+const EDGE_END = 0.35;  // keep after the video's last word
+const HOOK_AT_START = 1.0; // a hook line starting within this many seconds of the output counts as already at the front, not moved
 
 /**
- * Một khoảng bỏ (của LLM hoặc từ đệm) chỉ được bỏ khi ở mỗi mép chạm chữ giữ, giọng có ngắt thật (khoảng lặng hoặc
- * trũng hẳn). Nói liền một mạch sang chữ giữ thì gần như chắc đó là một phần của cùng một từ/con số mà whisper tách
- * hoặc nghe 2 lần ("Năm 0" + "5070T" = một lần đọc "5070 Ti"): bỏ nó là cắt vào giữa từ. Trả lý do từ chối hoặc null.
+ * A dropped range (from the LLM or a filler word) is only dropped when, at each edge touching a kept word, the voice really breaks (silence or
+ * a clear dip). Running straight on into a kept word almost certainly means part of the same word/number that whisper split
+ * or heard twice ("five 0" + "70T" = one "5070 Ti"): dropping it would cut mid-word. Returns the refusal reason or null.
  */
 export function dropEdgeProblem(snd, words, from, to, isRemoved) {
   if (!snd.env && !snd.quiet.length) return null;
@@ -300,12 +300,12 @@ export function dropEdgeProblem(snd, words, from, to, isRemoved) {
   const s0 = Math.min(...span.map((w) => w.s)); const e1 = Math.max(...span.map((w) => w.e));
   const prev = from > 0 && !isRemoved(from - 1) ? words[from - 1] : null;
   const next = to + 1 < words.length && !isRemoved(to + 1) ? words[to + 1] : null;
-  if (prev && prev.e > s0 - 0.6 && !snd.hasBreak(Math.min(prev.e, s0) - 0.05, Math.max(prev.e, s0) + 0.08)) return `nói liền với "${prev.w}" trước nó, không có chỗ ngắt`;
-  if (next && next.s < e1 + 0.6 && !snd.hasBreak(Math.min(e1, next.s) - 0.08, Math.max(e1, next.s) + 0.05)) return `nói liền sang "${next.w}" sau nó, không có chỗ ngắt`;
+  if (prev && prev.e > s0 - 0.6 && !snd.hasBreak(Math.min(prev.e, s0) - 0.05, Math.max(prev.e, s0) + 0.08)) return `runs straight into "${prev.w}" before it, no break`;
+  if (next && next.s < e1 + 0.6 && !snd.hasBreak(Math.min(e1, next.s) - 0.08, Math.max(e1, next.s) + 0.05)) return `runs straight into "${next.w}" after it, no break`;
   return null;
 }
 
-/** Hợp các khoảng [start, end] (sắp theo thời gian, gộp chỗ chạm nhau). */
+/** Merges [start, end] ranges (time-ordered, touching ones combined). */
 function unionSpans(spans) {
   const s = spans.filter((x) => x.end - x.start > 1e-3).map((x) => ({ start: x.start, end: x.end })).sort((a, b) => a.start - b.start);
   const out = [];
@@ -318,8 +318,8 @@ function unionSpans(spans) {
 }
 
 /**
- * restore: [{start, end}] giây nguồn phải giữ lại dù đã bị bỏ (sửa lẹm chữ sau khi nghe lại bản cắt, repairCuts).
- * Trả EDL (+ _warnings nội bộ: khoảng bỏ bị từ chối vì nói liền, đồ hoạ bỏ…).
+ * restore: [{start, end}] source seconds to keep even though dropped (text repair after re-listening to the cut, repairCuts).
+ * Returns the EDL (+ internal _warnings: drops refused because speech runs on, dropped graphics…).
  */
 export function compileEdl({ id, ingestRes, analysis, words, proposal, style, music, draft, exclude = [], graphics = null, restore = [] }) {
   const dur = ingestRes.source.duration;
@@ -331,16 +331,16 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
   const removedNow = (i) => reasonOf.has(i);
   for (const d of proposal.drop) {
     const why = dropEdgeProblem(snd, words, d.from, d.to, removedNow);
-    if (why) { cutWarnings.push(`không bỏ "${words.slice(d.from, d.to + 1).map((w) => w.w).join(' ')}" (${d.reason}): ${why}, có thể là một phần của từ/số`); continue; }
+    if (why) { cutWarnings.push(`did not drop "${words.slice(d.from, d.to + 1).map((w) => w.w).join(' ')}" (${d.reason}): ${why}, it may be part of a word/number`); continue; }
     for (let i = d.from; i <= d.to; i++) reasonOf.set(i, d.reason);
   }
   for (const w of words) {
     if (!style.cutFillers || !hes.has(key(w.w)) || reasonOf.has(w.i)) continue;
-    if (dropEdgeProblem(snd, words, w.i, w.i, removedNow)) continue; // "ờ" nói lướt liền chữ khác: để nguyên
+    if (dropEdgeProblem(snd, words, w.i, w.i, removedNow)) continue; // a lilted "uh" running into other words: leave it
     reasonOf.set(w.i, 'filler');
   }
   const kept = words.filter((w) => !reasonOf.has(w.i));
-  if (!kept.length) throw new Error('không còn chữ nào để giữ');
+  if (!kept.length) throw new Error('no words left to keep');
   let keep = []; let removed = [];
   const before0 = words.filter((w) => w.i < kept[0].i);
   const first = cutBefore(snd, kept[0], before0.length ? Math.max(...before0.map((w) => w.e)) : kept[0].s - 0.6, before0.length ? Math.max(...before0.map((w) => w.s)) : 0);
@@ -353,7 +353,7 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
     if (!between.length && gap <= style.pause) continue;
     let cs = a.e + TAIL; let ce = b.s - LEAD;
     if (between.length) {
-      // whisper xếp chữ theo lúc bắt đầu; chữ bỏ cuối cùng có khi kết thúc muộn hơn chữ đứng sau nó
+      // whisper orders words by start time; the last dropped word may end after the word following it
       const f = between[0]; const lEnd = Math.max(...between.map((w) => w.e)); const lS = Math.max(...between.map((w) => w.s));
       cs = Math.max(a.e + 0.04, Math.min(cs, f.s - 0.005));
       ce = Math.min(b.s - 0.04, Math.max(ce, lEnd + 0.005));
@@ -361,12 +361,12 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
       if (sa != null) cs = Math.max(segStart + 0.04, sa);
       if (sb != null) ce = Math.min(b.e - 0.02, sb);
     } else if (snd.env) {
-      // khoảng hở giữa 2 chữ giữ: rút theo khoảng lặng thật; whisper báo hở mà giọng không tắt thì không cắt
+      // gap between 2 kept words: shrunk by the real silence; if whisper reports a gap but the voice never stops, do not cut
       const q = snd.quietTouching(a.e - 0.06, b.s + 0.06);
       if (!q) continue;
       cs = Math.max(a.e - 0.06, Math.min(Math.max(q.q0, a.s + 0.02) + TAIL_Q, q.q1));
       ce = Math.min(b.s + 0.06, Math.max(Math.min(q.q1, b.e - 0.02) - LEAD_Q, q.q0));
-      // kiểu kể chuyện/vlog: khoảng ngừng dài còn lại ≈ pauseKeep (mỗi bên một nửa), vẫn nằm trong khoảng lặng thật
+      // story/vlog styles: the remaining long pause ≈ pauseKeep (half on each side), still inside the real silence
       if (style.pauseKeep) { cs = Math.min(q.q1, Math.max(cs, a.e + style.pauseKeep / 2)); ce = Math.max(q.q0, Math.min(ce, b.s - style.pauseKeep / 2)); }
     } else if (style.pauseKeep) {
       cs = a.e + Math.max(TAIL, style.pauseKeep / 2); ce = b.s - Math.max(LEAD, style.pauseKeep / 2);
@@ -382,7 +382,7 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
   const endT = Math.min(dur, Math.max(last.e + EDGE_END, endQ ? Math.min(endQ.q0 + EDGE_END, endQ.q1) : 0));
   keep.push({ start: +segStart.toFixed(3), end: +endT.toFixed(3) });
   if (dur - endT > 0.3) removed.push({ start: +endT.toFixed(3), end: +dur.toFixed(3), reason: 'edge', words: '' });
-  // giữ lại các khoảng sửa lẹm chữ: hợp vào keep, trừ khỏi removed; chữ chắc trong đó lên lại phụ đề
+  // restore the text-repair ranges: merge into keep, subtract from removed; confident words inside return to the subtitles
   const restored = unionSpans((restore || []).map((r) => ({ start: Math.max(0, r.start), end: Math.min(dur, r.end) })));
   if (restored.length) {
     keep = unionSpans([...keep, ...restored]).map((k) => ({ start: +k.start.toFixed(3), end: +k.end.toFixed(3) }));
@@ -397,7 +397,7 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
     }
   }
   const byIdx = new Map(words.map((w) => [w.i, w]));
-  // câu móc kéo lên đầu: bản ra = [hook] + keep. Mép cắt như mọi đoạn giữ (vào khoảng lặng/chỗ trũng, không lẹm chữ).
+  // hook line moved to the front: output = [hook] + keep. Edges cut like any kept span (into silence/dips, never clipping words).
   let hook = null;
   const hp = style.hook?.pullToFront ? proposal.hook : null;
   if (hp && byIdx.has(hp.from) && byIdx.has(hp.to)) {
@@ -408,19 +408,19 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
     if (prev && prev.e <= wf.s) hs = Math.max(hs, prev.e + 0.01);
     if (next && next.s >= wt.e) he = Math.min(he, next.s - 0.01);
     hs = Math.max(0, Math.min(hs, wf.s - 0.02)); he = Math.min(dur, Math.max(he, wt.e + 0.05));
-    // câu móc vốn đã ở đầu bản ra (vd đoạn chọn mở bằng chính câu đó): không kéo nữa, nếu không sẽ nghe 2 lần liền nhau;
-    // tiếng của câu móc vẫn đặt ở chữ cuối câu
+    // the hook line is already at the start of the output (e.g. the selection opens with it): do not move it, or it would be heard twice in a row;
+    // the hook's sound still lands on the last word of the line
     const at0 = toOutput(keep, Math.max(hs, keep[0].start));
     if (at0 !== null && at0 <= HOOK_AT_START) {
       if (style.hook.sfx) proposal = { ...proposal, sfx: [...proposal.sfx, { word: hp.to, name: style.hook.sfx }] };
-      cutWarnings.push(`câu móc "${words.slice(hp.from, hp.to + 1).map((x) => x.w).join(' ')}" đã ở đầu clip (${at0.toFixed(1)} s): không kéo lên`);
-    } else if (he - hs > 6) cutWarnings.push(`câu móc ${hp.from}–${hp.to} dài ${(he - hs).toFixed(1)} s (> 6 s), không kéo lên đầu`);
+      cutWarnings.push(`hook line "${words.slice(hp.from, hp.to + 1).map((x) => x.w).join(' ')}" is already at the start of the clip (${at0.toFixed(1)} s): not moved`);
+    } else if (he - hs > 6) cutWarnings.push(`hook line ${hp.from}–${hp.to} is ${(he - hs).toFixed(1)} s long (> 6 s), not moved to the front`);
     else {
       const repeat = style.hook.repeatInPlace !== false;
       hook = { start: +hs.toFixed(3), end: +he.toFixed(3), repeat, flash: !!style.hook.flash,
         sfx: style.hook.sfx ? { name: style.hook.sfx, at: +wt.s.toFixed(3), gainDb: style.sfx.gainDb } : null };
       if (!repeat) {
-        // không lặp lại: trừ khoảng móc khỏi keep (chữ trong đó vẫn lên phụ đề, ở đầu bản ra)
+        // no repeat: subtract the hook range from keep (its words still appear as subtitles, at the front of the output)
         keep = keep.flatMap((k) => (hook.end <= k.start || hook.start >= k.end ? [k]
           : [{ start: k.start, end: hook.start }, { start: hook.end, end: k.end }].filter((x) => x.end - x.start >= 1 / 30)));
       }
@@ -429,10 +429,10 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
   const inHookT = (t) => !!hook && t >= hook.start - 1e-6 && t <= hook.end + 1e-6;
   const inKeepT = (t) => keep.some((k) => t >= k.start - 1e-6 && t <= k.end + 1e-6) || inHookT(t);
   const keptAll = words.filter((w) => !reasonOf.has(w.i) && inKeepT((w.s + w.e) / 2));
-  if (!keep.length) throw new Error('câu móc chiếm hết đoạn giữ');
-  const tlKeep = hook ? [...keep, { start: hook.start, end: hook.end }] : keep; // mốc chữ: kẹp vào đoạn giữ (hoặc câu móc)
+  if (!keep.length) throw new Error('the hook line takes up all kept spans');
+  const tlKeep = hook ? [...keep, { start: hook.start, end: hook.end }] : keep; // word anchor: clamp into kept spans (or the hook line)
 
-  // zoom: theo đề xuất, ép khoảng cách tối thiểu của thẻ kiểu
+  // zoom: from the proposal, enforce the style card's minimum gap
   const zooms = []; let lastZ = -Infinity;
   for (const i of [...new Set(proposal.zooms)].sort((x, y) => x - y)) {
     const w = byIdx.get(i);
@@ -440,7 +440,7 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
     zooms.push({ at: +wordStart(tlKeep, w).toFixed(3), dur: style.zoom.dur, scale: style.zoom.scale, kind: style.zoom.kind, word: i });
     lastZ = w.s;
   }
-  // đồ hoạ (kiểu có style.graphics): giây nguồn theo keep, zoom nhẹ + sfx khi vào; zoom của LLM gần đó nhường chỗ
+  // graphics (styles with style.graphics): source seconds per keep, light zoom + sfx on entry; a nearby LLM zoom makes way
   let gfx = { graphics: [], zooms: [], sfx: [], warnings: [] };
   if (style.graphics && graphics?.length) {
     gfx = compileGraphics({ plan: graphics, words, keep: timelineOf({ keep, hook }), style });
@@ -448,7 +448,7 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
     const merged = zooms.filter((z) => !near(z.at)).concat(gfx.zooms).sort((a, b) => a.at - b.at);
     zooms.length = 0; zooms.push(...merged);
   }
-  // zoom không được tràn sang cú sau
+  // a zoom must not spill into the next one
   for (let k = 0; k + 1 < zooms.length; k++) zooms[k].dur = +Math.max(0.2, Math.min(zooms[k].dur, zooms[k + 1].at - zooms[k].at - 0.05)).toFixed(3);
 
   const fixes = new Map(proposal.fixes.map((f) => [f.word, f.text]));
@@ -489,25 +489,25 @@ export function compileEdl({ id, ingestRes, analysis, words, proposal, style, mu
   };
 }
 
-// ---- sửa bằng lời (revise) ------------------------------------------------------------------------------------
-// Người dùng nói "bỏ đoạn 12s", "zoom ít lại", "bỏ 3 giây đầu"… → LLM trả: đề xuất mới (cùng dạng propose),
-// các khoảng cần cắt theo GIÂY CỦA VIDEO HIỆN TẠI, và vài núm chỉnh kiểu. Code đổi giây bản ra → giây nguồn (theo keep
-// hiện tại), nới mép cắt cho trọn chữ, dựng lại EDL. KHÔNG phân tích lại video.
+// ---- revise in words ------------------------------------------------------------------------------------
+// The user says "drop the 12s part", "zoom less", "drop the first 3 seconds"… → the LLM returns: a new proposal (same shape as propose),
+// the ranges to cut in CURRENT VIDEO SECONDS, and a few style knobs. Code converts output seconds → source seconds (per the current keep
+// spans), widens cut edges to whole words, rebuilds the EDL. NO re-analysis of the video.
 
-// ---- sửa lẹm chữ sau khi nghe lại bản cắt -----------------------------------------------------------------------
-const RESTORE_MAX = 2.5; // khoảng bỏ ngắn hơn thế (nói lại, nói dở, lặng) mà làm lẹm chữ thì giữ lại cả khoảng
+// ---- text repair after re-listening to the cut -----------------------------------------------------------------------
+const RESTORE_MAX = 2.5; // a dropped range shorter than this (retake, half-said, silence) that clipped words is restored whole
 const NO_RESTORE = new Set(['trim', 'edge', 'by-hand']);
-const PHRASE = 1.6;      // nới mép đoạn dài: tìm chỗ người nói ngừng trong ngần này giây
+const PHRASE = 1.6;      // widening a long span's edge: look for a pause within this many seconds
 /**
- * overcut: kết quả "nghe lại bản cắt" của lumedit render ({lost, chopped}: chữ, giây bản ra, vết nối). Mỗi chữ mất/lẹm
- * ở một vết nối: khoảng bỏ ngắn (nói lại, nói dở, lặng) → giữ lại cả khoảng (whisper đã gán nhầm chỗ chữ); khoảng dài
- * (ngoài đoạn chọn, cắt tay) → nới mép phía chữ bị lẹm tới chỗ giọng ngắt kế tiếp (≤ 0,5 s).
- * Trả [{start, end, why}] giây nguồn để compileEdl giữ lại (restore).
+ * overcut: the "re-listen to the cut" result from lumedit render ({lost, chopped}: words, output seconds, seam). Each lost/clipped word
+ * at a seam: short dropped range (retake, half-said, silence) → restore it whole (whisper misassigned the word); long range
+ * (outside the selection, manual cut) → widen the edge on the clipped word's side to the next voice break (≤ 0.5 s).
+ * Returns [{start, end, why}] source seconds for compileEdl to restore.
  */
 export function repairCuts(edl, overcut, analysis) {
   const snd = soundOf(analysis);
   const keep = edl.keep; const out = [];
-  const ends = []; let acc = edl.hook ? edl.hook.end - edl.hook.start : 0; // vết nối móc → clip không tính
+  const ends = []; let acc = edl.hook ? edl.hook.end - edl.hook.start : 0; // hook → clip seam does not count
   for (const k of keep) { acc += k.end - k.start; ends.push(acc); }
   for (const item of [...(overcut?.lost || []), ...(overcut?.chopped || [])]) {
     if (typeof item.join !== 'number') continue;
@@ -516,33 +516,33 @@ export function repairCuts(edl, overcut, analysis) {
     if (k < 0 || k + 1 >= keep.length) continue;
     const g0 = keep[k].end; const g1 = keep[k + 1].start;
     const inGap = (edl.removed || []).filter((r) => r.start < g1 - 1e-3 && r.end > g0 + 1e-3);
-    const why = `"${item.word}" lẹm ở vết nối ${item.join.toFixed(2)} s${item.heard_as ? ` (nghe lại thành "${item.heard_as}")` : ''}`;
-    if (g1 - g0 <= RESTORE_MAX && !inGap.some((r) => NO_RESTORE.has(r.reason))) { out.push({ start: g0, end: g1, why: `${why}: giữ lại ${g0.toFixed(2)}–${g1.toFixed(2)} s nguồn` }); continue; }
-    // Mép đoạn chọn rơi giữa câu nói liền: nới tới chỗ người nói thật sự ngừng (khoảng lặng ≥ 0,15 s, trong 1,6 s) để
-    // trọn cụm; không có chỗ ngừng thì nới tới ngay trước chữ kế tiếp (không kéo chữ đó vào nửa chừng).
+    const why = `"${item.word}" clipped at the seam ${item.join.toFixed(2)} s${item.heard_as ? ` (re-heard as "${item.heard_as}")` : ''}`;
+    if (g1 - g0 <= RESTORE_MAX && !inGap.some((r) => NO_RESTORE.has(r.reason))) { out.push({ start: g0, end: g1, why: `${why}: restored ${g0.toFixed(2)}–${g1.toFixed(2)} s of source` }); continue; }
+    // The selection edge falls mid-sentence: widen to where the speaker really pauses (silence ≥ 0.15 s, within 1.6 s) to
+    // get the whole phrase; with no pause, widen to just before the next word (never pull it in halfway).
     const heardW = analysis?.words || [];
     const pauses = snd.quiet.filter(([a, b]) => b - a >= 0.15);
     if (item.at < item.join - 1e-3) {
       const p = pauses.find(([a]) => a > g0 + 0.02 && a < g0 + PHRASE && a < g1);
-      if (p) { const to = Math.min(p[0] + TAIL_Q, p[1]); out.push({ start: g0, end: Math.min(to, g1), why: `${why}: nới cuối đoạn tới chỗ ngừng ${g0.toFixed(2)} → ${to.toFixed(2)} s nguồn` }); continue; }
-      // chữ bị lẹm (giây nguồn) → chữ ngay sau nó: nới tới trước chữ đó
+      if (p) { const to = Math.min(p[0] + TAIL_Q, p[1]); out.push({ start: g0, end: Math.min(to, g1), why: `${why}: widened the span end to the pause ${g0.toFixed(2)} → ${to.toFixed(2)} s of source` }); continue; }
+      // the clipped word (source seconds) → the word right after it: widen to just before it
       const src = g0 - (item.join - item.at);
       const me = heardW.reduce((b, w) => (Math.abs(w.s - src) < Math.abs((b?.s ?? Infinity) - src) ? w : b), null);
       const nx = heardW.find((w) => w.s > Math.max(g0 + 0.02, (me?.s ?? g0) + 0.02) && w !== me);
       const lim = Math.min(g0 + 0.5, nx ? nx.s + 0.03 : Infinity);
       const q = snd.quietTouching(g0, lim);
       const to = q ? Math.min(Math.max(q.q0, g0) + TAIL_Q, q.q1, lim) : snd.env ? snd.quietest(g0 + 0.06, Math.max(g0 + 0.08, lim), true) : Math.min(g0 + 0.2, lim);
-      if (to > g0 + 0.01) out.push({ start: g0, end: Math.min(to, g1), why: `${why}: nới cuối đoạn ${g0.toFixed(2)} → ${to.toFixed(2)} s nguồn` });
+      if (to > g0 + 0.01) out.push({ start: g0, end: Math.min(to, g1), why: `${why}: widened the span end ${g0.toFixed(2)} → ${to.toFixed(2)} s of source` });
     } else {
       const p = [...pauses].reverse().find(([, b]) => b < g1 - 0.02 && b > g1 - PHRASE && b > g0);
-      if (p) { const from = Math.max(p[1] - LEAD_Q, p[0]); out.push({ start: Math.max(from, g0), end: g1, why: `${why}: nới đầu đoạn từ chỗ ngừng ${g1.toFixed(2)} → ${from.toFixed(2)} s nguồn` }); continue; }
+      if (p) { const from = Math.max(p[1] - LEAD_Q, p[0]); out.push({ start: Math.max(from, g0), end: g1, why: `${why}: widened the span start from the pause ${g1.toFixed(2)} → ${from.toFixed(2)} s of source` }); continue; }
       const src = g1 + (item.at - item.join);
       const me = heardW.reduce((b, w) => (Math.abs(w.s - src) < Math.abs((b?.s ?? Infinity) - src) ? w : b), null);
       const pv = [...heardW].reverse().find((w) => w.e < Math.min(g1 - 0.02, (me?.e ?? g1) - 0.02) && w !== me && w.s < (me?.s ?? g1));
       const lim = Math.max(g1 - 0.5, pv ? pv.e - 0.03 : -Infinity);
       const q = snd.quietTouching(lim, g1);
       const from = q ? Math.max(Math.min(q.q1, g1) - LEAD_Q, q.q0, lim) : snd.env ? snd.quietest(Math.min(g1 - 0.08, lim), g1 - 0.06, false) : Math.max(g1 - 0.2, lim);
-      if (from < g1 - 0.01) out.push({ start: Math.max(from, g0), end: g1, why: `${why}: nới đầu đoạn ${g1.toFixed(2)} → ${from.toFixed(2)} s nguồn` });
+      if (from < g1 - 0.01) out.push({ start: Math.max(from, g0), end: g1, why: `${why}: widened the span start ${g1.toFixed(2)} → ${from.toFixed(2)} s of source` });
     }
   }
   const seen = new Set();
@@ -550,10 +550,10 @@ export function repairCuts(edl, overcut, analysis) {
     .filter((r) => { const k = `${r.start}-${r.end}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-/** Khoảng giây bản ra [a,b) → các khoảng giây nguồn (trong keep); mép rơi giữa chữ thì nới ra trọn chữ. */
+/** Output-seconds range [a,b) → source-seconds ranges (within keep); edges falling mid-word widen to whole words. */
 export function outputCutToSource(keep, a, b, words) {
   const res = [];
-  let acc = hookDur(keep); // keep có .hook (timelineOf): giây bản ra của keep bắt đầu sau câu móc
+  let acc = hookDur(keep); // keep has .hook (timelineOf): output seconds of keep start after the hook line
   for (const k of keep) {
     const d = k.end - k.start;
     const lo = Math.max(a, acc); const hi = Math.min(b, acc + d);
@@ -569,7 +569,7 @@ export function outputCutToSource(keep, a, b, words) {
   return res;
 }
 
-/** Trừ các khoảng nguồn khỏi EDL (keep), lọc phụ đề/zoom/sfx rơi vào chỗ bỏ. */
+/** Subtracts source ranges from the EDL (keep), filters subtitles/zooms/sfx falling into dropped parts. */
 export function applyExtraCuts(edl, cuts) {
   if (!cuts?.length) return edl;
   let keep = edl.keep.map((k) => ({ ...k }));
@@ -594,7 +594,7 @@ export function applyExtraCuts(edl, cuts) {
   };
 }
 
-/** Núm chỉnh kiểu mà lời sửa được phép đổi (kẹp vào khoảng an toàn). */
+/** Style knobs a revision may change (clamped to safe ranges). */
 export function applyOverrides(style, ov = {}) {
   const { guide, hesitations, sfxNames, ...rest } = style;
   const st = { ...JSON.parse(JSON.stringify(rest)), guide, hesitations, sfxNames };
@@ -609,12 +609,12 @@ export function applyOverrides(style, ov = {}) {
 }
 
 function reviseText(words, keep) {
-  // lời chép với mốc giây BẢN HIỆN TẠI cho chữ đang giữ; chữ đã bỏ đánh dấu ✗
+  // transcript with CURRENT-CUT timestamps for kept words; dropped words marked ✗
   const lines = []; let line = [];
   const flush = () => { if (line.length) { lines.push(line.join(' ')); line = []; } };
   for (const w of words) {
     const to = toOutput(keep, (w.s + w.e) / 2);
-    if (!line.length) line.push(to === null ? '(đã bỏ)' : `(${to.toFixed(1)}s)`);
+    if (!line.length) line.push(to === null ? '(dropped)' : `(${to.toFixed(1)}s)`);
     line.push(`[${w.i}]${w.w}${to === null ? '✗' : ''}`);
     if (/[.?!]$/.test(w.w) || line.length > 16) flush();
   }
@@ -624,39 +624,39 @@ function reviseText(words, keep) {
 
 export function buildRevisePrompt({ words, edl, proposal, style, overrides, instruction, names, errors, previous }) {
   const outDur = outputDuration(timelineOf(edl));
-  return `Mày là biên tập viên video ngắn tiếng Việt. Video đã dựng xong, dài ${outDur.toFixed(1)} giây (bản hiện tại). Người dùng muốn sửa:
+  return `You are a short-video editor. The video is already built, ${outDur.toFixed(1)} seconds long (current cut). The user wants to change:
 "${instruction}"
 
-Chỉ trả về MỘT khối JSON. Mốc giây người dùng nói là giây của BẢN HIỆN TẠI.
+Return ONE JSON block only. Timestamps the user gives are CURRENT CUT seconds.
 
-# Lời chép ([i] = số thứ tự chữ; đầu dòng là mốc giây bản hiện tại; chữ có ✗ là đã bỏ)
+# Transcript ([i] = word index; line start = current-cut timestamp; words with ✗ are dropped)
 ${reviseText(words, timelineOf(edl))}
 
-# Đề xuất hiện tại
+# Current proposal
 ${JSON.stringify({ drop: proposal.drop, highlights: proposal.highlights, zooms: proposal.zooms, sfx: proposal.sfx, fixes: proposal.fixes, ...(proposal.hook ? { hook: proposal.hook } : {}), ...(proposal.quote ? { quote: proposal.quote } : {}), ...(proposal.hookText ? { hookText: proposal.hookText } : {}) })}
 
-# Núm chỉnh kiểu hiện tại (${style.name})
+# Current style knobs (${style.name})
 ${JSON.stringify({ zoomScale: style.zoom.scale, zoomMinGap: style.zoom.minGap, captionsMaxWords: style.captions.maxWords, musicGainDb: style.music.gainDb, pause: style.pause, ...overrides })}
 
-# Tên riêng đúng
+# Correct proper names
 ${namesText(names)}
 
-# Định dạng trả về
+# Return format
 {
   "proposal": { "drop": [...], "highlights": [...], "zooms": [...], "sfx": [...], "fixes": [...] },
-  "cut_output": [{"start": <giây bản hiện tại>, "end": <giây>}],
-  "style": { "zoomScale"?: 1–1.6, "zoomMinGap"?: giây, "captionsMaxWords"?: 1–8, "musicGainDb"?: -40–0, "pause"?: giây, "sfxOff"?: true },
-  "notes": "<1 câu: đã đổi gì>"
+  "cut_output": [{"start": <current-cut second>, "end": <second>}],
+  "style": { "zoomScale"?: 1–1.6, "zoomMinGap"?: seconds, "captionsMaxWords"?: 1–8, "musicGainDb"?: -40–0, "pause"?: seconds, "sfxOff"?: true },
+  "notes": "<one sentence: what changed>"
 }
-Luật:
-- "proposal" là bản ĐẦY ĐỦ sau khi sửa (cùng luật như lúc dựng: drop theo chỉ số chữ, "filler" chỉ cho từ đệm, sửa chữ dùng fixes). Không đổi thì chép lại đề xuất hiện tại.
-- Yêu cầu theo thời gian ("bỏ 3 giây đầu", "bỏ đoạn 12s–15s") → "cut_output" theo giây bản hiện tại. Yêu cầu theo lời ("bỏ câu chào") → drop theo chữ.
-- "zoom ít lại" → bớt zooms và/hoặc tăng zoomMinGap; "zoom mạnh hơn" → tăng zoomScale. Chỉ đưa vào "style" núm nào thật sự đổi.
-- Không làm gì ngoài lời người dùng.
-${errors ? `\n# LẦN TRƯỚC SAI, SỬA LẠI\nJSON lần trước:\n${previous}\nLỗi:\n${errors.map((e) => '- ' + e).join('\n')}\n` : ''}`;
+Rules:
+- "proposal" is the FULL version after the change (same rules as at build time: drop by word index, "filler" only for filler words, word corrections via fixes). If nothing changes, copy the current proposal.
+- Time-based requests ("drop the first 3 seconds", "drop 12s–15s") → "cut_output" in current-cut seconds. Word-based requests ("drop the greeting") → drop by word.
+- "zoom less" → fewer zooms and/or a larger zoomMinGap; "zoom more" → a larger zoomScale. Only put the knobs that really change into "style".
+- Do nothing beyond what the user asked.
+${errors ? `\n# PREVIOUS ATTEMPT WAS WRONG, FIX IT\nPrevious JSON:\n${previous}\nErrors:\n${errors.map((e) => '- ' + e).join('\n')}\n` : ''}`;
 }
 
-/** LLM đọc lời sửa → {proposal, cutsOut, overrides, notes}. Sai → sửa 1 vòng; vẫn sai → báo lỗi (không đoán bừa). */
+/** The LLM reads the revision → {proposal, cutsOut, overrides, notes}. On error → fix once; still wrong → throw (never guess). */
 export async function proposeRevision({ words, edl, proposal, style, overrides = {}, instruction, names, log = console.log, exclude = null }) {
   let text = ''; let prev = null; let cost = 0;
   const outDur = outputDuration(timelineOf(edl));
@@ -667,20 +667,20 @@ export async function proposeRevision({ words, edl, proposal, style, overrides =
       const r = await callOpencode(prompt, { log });
       text = r.text; cost += r.costUSD || 0;
       const j = parseProposal(text);
-      // câu móc / trích dẫn / chữ móc: lời sửa không nhắc tới thì giữ như cũ
+      // hook line / quote / hook text: keep as is when the revision does not mention them
       const keepExtra = Object.fromEntries(['hook', 'quote', 'hookText'].filter((k) => proposal[k] != null).map((k) => [k, proposal[k]]));
       const checked = checkProposal({ ...keepExtra, ...(j.proposal || proposal) }, words, style, exclude);
       errors = checked.errors;
       const cuts = Array.isArray(j.cut_output) ? j.cut_output : [];
       for (const c of cuts) {
         if (!(Number.isFinite(c?.start) && Number.isFinite(c?.end) && c.start >= 0 && c.end > c.start && c.start < outDur)) {
-          errors.push(`cut_output ${JSON.stringify(c)} không hợp lệ (0–${outDur.toFixed(1)} s, start < end)`);
+          errors.push(`cut_output ${JSON.stringify(c)} is invalid (0–${outDur.toFixed(1)} s, start < end)`);
         }
       }
       const ov = {};
       for (const k of ['zoomScale', 'zoomMinGap', 'captionsMaxWords', 'musicGainDb', 'pause']) {
         if (j.style?.[k] == null) continue;
-        if (!Number.isFinite(Number(j.style[k]))) errors.push(`style.${k} không phải số`); else ov[k] = Number(j.style[k]);
+        if (!Number.isFinite(Number(j.style[k]))) errors.push(`style.${k} is not a number`); else ov[k] = Number(j.style[k]);
       }
       if (j.style?.sfxOff) ov.sfxOff = true;
       out = {
@@ -688,10 +688,10 @@ export async function proposeRevision({ words, edl, proposal, style, overrides =
         cutsOut: cuts.map((c) => ({ start: c.start, end: Math.min(c.end, outDur) })),
         overrides: { ...overrides, ...ov }, notes: String(j.notes || ''), costUSD: cost, rounds: round,
       };
-    } catch (e) { errors = [`không đọc được JSON: ${e.message}`]; }
+    } catch (e) { errors = [`cannot read JSON: ${e.message}`]; }
     if (!errors.length) return out;
-    log(`LLM sửa vòng ${round}: ${errors.slice(0, 3).join('; ')}`);
+    log(`LLM revision round ${round}: ${errors.slice(0, 3).join('; ')}`);
     prev = { errors };
   }
-  throw new Error('LLM không hiểu được lời sửa sau 2 vòng: ' + prev.errors.slice(0, 3).join('; '));
+  throw new Error('the LLM did not understand the revision after 2 rounds: ' + prev.errors.slice(0, 3).join('; '));
 }

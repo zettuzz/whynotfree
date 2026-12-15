@@ -12,7 +12,7 @@
     "url": "https://github.com/lumtekvn/lumreels/issues"
   },
   "type": "module",
-  "description": "Nội dung chữ + mẫu video -> AI viết cảnh HTML -> MP4 dọc 1080x1920",
+  "description": "Text content + a video template -> AI writes HTML scenes -> vertical 1080x1920 MP4",
   "scripts": {
     "prestart": "node scripts/update.mjs",
     "start": "node server/server.mjs",

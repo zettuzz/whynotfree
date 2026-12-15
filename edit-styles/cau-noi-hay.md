@@ -24,35 +24,35 @@
   "music": { "gainDb": -25, "duckDb": 11, "fadeOut": 3.0, "default": "piano" }
 }
 ---
-# Trích câu nói hay
+# Quote of the day
 
-Cho clip truyền cảm hứng, lời khuyên đời, câu nói đáng nhớ. Cả clip dẫn tới MỘT câu chốt, câu đó hiện chữ to giữa khung như trích dẫn, video phía sau tối và mờ dần. Hook là câu đặt vấn đề hoặc câu chuyện ngắn, end là câu chốt nói trọn, dài 15–40 giây.
+For inspirational clips, life advice and memorable lines. The whole clip leads to ONE main line, shown large mid-frame as a quote while the video behind dims and blurs. The hook sets up the question or tells a short story, the end is the main line said in full, 15–40 seconds long.
 
-## Cắt
-- Bỏ câu chào, câu nói lại (giữ lần sau cùng), từ đệm, câu nói về buổi quay.
-- Giữ nhịp chậm: khoảng lặng dưới 0,7 giây để nguyên. Khoảng ngừng ngay trước câu chốt phải còn (code rút khoảng dài còn khoảng 0,6 giây).
-- Câu chốt giữ nguyên văn, không cắt chữ nào trong câu, kể cả trợ từ.
-- Không kết clip ngay sau câu chốt: giữ thêm tối đa 1 câu ngắn nếu nó làm câu chốt thấm hơn, còn không thì kết ở câu chốt.
+## Cutting
+- Drop greetings, retakes (keep the last one), filler words, and lines about the recording session.
+- Keep a slow rhythm: silences under 0.7 seconds are left alone. The pause right before the main line must stay (the code trims long ones down to about 0.6 seconds).
+- Keep the main line verbatim, never cut any word in it, not even particles.
+- Do not end the clip right after the main line: keep at most 1 short sentence more if it makes the line land harder, otherwise end on the main line.
 
-## Phụ đề
-- Phần dẫn: 3–4 chữ một lần, chữ có chân (Lora 600, 66 px), màu kem #F5F1E8, ở dưới khung, mờ vào chậm.
-- Câu chốt: hiện kiểu trích dẫn (engine sẽ làm): chữ Playfair Display nghiêng 88 px giữa khung, dấu ngoặc kép vàng đồng #D4AF37, từng chữ hiện lần lượt theo lời, video phía sau tối còn 35% và mờ 8 px trong 0,8 giây. Phụ đề thường tắt trong lúc đó.
-- Ghi câu chốt vào notes dạng `QUOTE: [i]–[j]`. Trước khi engine làm được: nhấn (highlights) MỌI chữ của câu chốt để cả câu hiện vàng đồng.
-- Phần dẫn rất ít chữ nhấn (khoảng 1 chữ mỗi 20 giây).
+## Captions
+- Lead-in: 3–4 words at a time, serif font (Lora 600, 66 px), cream colour #F5F1E8, low in the frame, fading in slowly.
+- Main line: shown as a quote (the engine will do this): italic Playfair Display 88 px mid-frame, brass-gold quote marks #D4AF37, words appearing one by one with the narration, the video behind dimmed to 35% and blurred 8 px over 0.8 seconds. Normal captions are off during that.
+- Record the main line in notes as `QUOTE: [i]–[j]`. Before the engine can do it: highlight EVERY word of the main line so the whole line shows in brass gold.
+- The lead-in has very few highlighted words (about 1 word every 20 seconds).
 
 ## Zoom
-- Push rất chậm 1,10× trong 6 giây, đặt ở chữ đầu câu chốt (bắt buộc 1 cú). Thêm tối đa 1–2 cú ở câu dẫn cảm xúc. Không punch.
+- A very slow 1.10× push over 6 seconds, placed on the first word of the main line (1 is mandatory). Add at most 1–2 more on emotional lead-in lines. No punch.
 
-## Đồ hoạ
-- Không dùng bảng biểu. Câu chốt là đồ hoạ duy nhất.
+## Graphics
+- No tables/charts. The main line is the only graphic.
 
-## Tiếng động
-- Tối đa 2: "riser" ở chữ khoảng 1,5 giây trước câu chốt, "chime" ở chữ đầu câu chốt. Không dùng tiếng mạnh.
+## Sound effects
+- At most 2: "riser" on the word about 1.5 seconds before the main line, "chime" on the first word of the main line. No loud sounds.
 
-## Nhạc
-- "piano" (piano chậm, 70 BPM, không trống) −25 dB, fade dài 3 giây ở cuối.
+## Music
+- "piano" (slow piano, 70 BPM, no drums) at −25 dB, with a long 3-second fade at the end.
 
-## Tự kiểm
-- notes có đúng 1 dòng `QUOTE:` chỉ một câu trọn nghĩa, 6–25 chữ.
-- Câu chốt không bị cắt chữ nào.
-- Có zoom ở chữ đầu câu chốt.
+## Self-check
+- notes has exactly 1 `QUOTE:` line covering one complete sentence, 6–25 words.
+- No word of the main line was cut.
+- There is a zoom on the first word of the main line.

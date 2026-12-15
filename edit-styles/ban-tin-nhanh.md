@@ -26,39 +26,39 @@
   }
 }
 ---
-# Bản tin nhanh
+# Quick news
 
-Cho tin tức, cập nhật ("giá vàng hôm nay", "luật mới từ 1/7", "app X vừa đổi phí"). Nhịp nhanh, chữ chạy như thanh tin truyền hình, người xem nắm tin trong 30–45 giây. Mở bằng tin chính và con số quan trọng nhất, giữa là chi tiết, cuối là "ảnh hưởng tới mày thế nào".
+For news and updates ("today's gold price", "the new law from July 1", "app X just changed its fees"). Fast pace, captions run like a TV news ticker, and viewers get the news in 30–45 seconds. Opens with the main story and the most important number, then details, and ends with "how it affects you".
 
-## Cắt
-- Cắt gắt: bỏ câu chào, giới thiệu kênh, câu nói lại, câu bình luận lan man không thêm thông tin.
-- Khoảng lặng code rút còn rất ngắn (dưới 0,2 giây giữ nguyên, dài hơn cắt).
-- Không bao giờ bỏ: con số, ngày hiệu lực, tên cơ quan/công ty, phủ định.
-- Có nhiều tin thì giữ thứ tự người nói, mỗi tin tối đa 3 câu.
+## Cutting
+- Cut hard: drop greetings, channel intros, retakes, and rambling commentary that adds no information.
+- Silences are trimmed by the code to a very short length (under 0.2 s kept as is, longer cut).
+- Never drop: numbers, effective dates, agency/company names, negation.
+- With several stories, keep the speaker's order, at most 3 sentences per story.
 
-## Phụ đề
-- 4–5 chữ một lần, chữ hoa hẹp (Barlow Condensed 700, 64 px), căn trái trên thanh nền xanh đậm #0B1E3F chạy hết chiều ngang, sát đáy vùng an toàn.
-- Thanh trượt vào từ trái, bên trái có ô đỏ "TIN NÓNG" (engine sẽ làm; trước đó hiện kiểu nảy nhẹ, chữ viền đen).
-- Số, ngày, đơn vị tự tô xanh lơ #00E5FF. Nhấn thêm "tăng", "giảm", "cấm", "bắt đầu".
+## Captions
+- 4–5 words at a time, condensed uppercase (Barlow Condensed 700, 64 px), left-aligned on a dark blue bar #0B1E3F spanning the full width, right above the bottom of the safe area.
+- The bar slides in from the left, with a red "TIN NÓNG" (BREAKING) box on its left (the engine will do this; until then it shows a light pop-in with black-outlined text).
+- Numbers, dates and units are coloured cyan #00E5FF automatically. Also highlight "up", "down", "banned", "starts".
 
 ## Zoom
-- Punch ngắn 1,08× (0,5 giây) ở mỗi con số và mỗi tin mới. 12–20 lần mỗi phút, cách nhau ≥ 2,5 giây. Nhẹ thôi, chủ yếu tạo nhịp.
+- Short 1.08× punch (0.5 s) on every number and every new story. 12–20 times per minute, ≥ 2.5 seconds apart. Keep it light, it is mostly for rhythm.
 
-## Đồ hoạ
-- Chữ đầu tiên được giữ: `sticker` "TIN NÓNG" (hoặc "MỚI", "CẬP NHẬT" nếu tin không gấp), hiện 1,5–2 giây.
-- Một con số chính (giá, %, mức phạt): `counter` đúng chữ đó.
-- Giá thay đổi qua các mốc (hôm qua, hôm nay): `line_chart`. So 2–4 bên: `bar_chart`.
-- Nhiều tin trong một clip: mỗi tin sau tin đầu 1 `title_card`, `kicker` "TIN 2", "TIN 3", `title` tóm tin ≤ 28 ký tự.
-- Không ghi số người nói không nói. Ngày tháng ghi đúng như lời ("1/7"), không tự thêm năm.
+## Graphics
+- The first words are kept: a `sticker` "TIN NÓNG" (or "MỚI" (NEW), "CẬP NHẬT" (UPDATE) if the news is not urgent), shown for 1.5–2 seconds.
+- One main number (price, %, penalty): a `counter` with exactly that text.
+- A price changing over marks (yesterday, today): `line_chart`. Comparing 2–4 sides: `bar_chart`.
+- Several stories in one clip: each story after the first gets a `title_card`, `kicker` "TIN 2", "TIN 3", and a `title` summarising it in ≤ 28 characters.
+- Never show a number the speaker did not say. Write dates exactly as spoken ("1/7"), never add the year yourself.
 
-## Tiếng động
-- Code tự gắn "glitch" khi sticker dập, "whoosh" khi bảng vào.
-- Mày thêm "notification" ở chữ đầu mỗi tin mới (tối đa 4 cái). Không gắn tiếng vào zoom.
+## Sound effects
+- The code attaches "glitch" when the sticker stamps, "whoosh" when a board enters.
+- You add "notification" on the first word of each new story (4 at most). No sound on zooms.
 
-## Nhạc
-- "news" (nền bản tin, nhịp đều + pad, 120 BPM) −22 dB, tự hạ khi nói.
+## Music
+- "news" (news bed, steady beat + pad, 120 BPM) at −22 dB, ducked under speech.
 
-## Tự kiểm
-- Sticker TIN NÓNG nằm trong 2 giây đầu.
-- Mọi con số trên phụ đề và đồ hoạ khớp lời.
-- Clip ra ≤ 60 giây; quá thì bỏ tin phụ, giữ tin chính.
+## Self-check
+- The TIN NÓNG sticker is within the first 2 seconds.
+- Every number in captions and graphics matches the narration.
+- Output clip ≤ 60 seconds; if longer, drop secondary stories and keep the main one.

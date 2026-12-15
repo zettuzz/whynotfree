@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Dựng site tĩnh LumReels: site/src → site/dist.
-//   node site/build.mjs            (tăng dần: video đã nén mà nguồn không đổi thì bỏ qua)
-//   node site/build.mjs --force    (nén lại tất cả)
-// Chỉ đọc tests/lumfin/, jobs/, templates/catalog.json + guidance/. Chỉ ghi trong site/.
+// Build the static LumReels site: site/src → site/dist.
+//   node site/build.mjs            (incremental: skips videos already encoded whose source is unchanged)
+//   node site/build.mjs --force    (re-encode everything)
+// Only reads tests/lumfin/, jobs/, templates/catalog.json + guidance/. Only writes inside site/.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -27,20 +27,20 @@ const ENC_VERSION = 'v1-720x1280-crf28';
 const FORCE = process.argv.includes('--force');
 const PARALLEL = 3;
 
-// Tên + mô tả phong cách lấy từ templates/catalog.json (tự đặt, không lấy tên/mô tả của video tham chiếu).
+// Style names + blurbs come from templates/catalog.json (our own wording, never the reference video's name or description).
 const CATALOG = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'catalog.json'), 'utf8')).map((t) => [t.id, t]));
-// Video ở hero: lấy mã đầu tiên có trong danh sách, không có thì lấy điểm cao nhất.
+// Hero video: the first id present in the list, otherwise the highest score.
 const FEATURED = ['017', '001', '007'];
 
-const GROUPS = { faceless: 'Kể chuyện faceless', ads: 'Quảng cáo ngành', 'multi-style': 'Kể chuyện faceless', 'viet-nam': 'Việt Nam hoá' };
+const GROUPS = { faceless: 'Faceless storytelling', ads: 'Brand ads', 'multi-style': 'Faceless storytelling', 'viet-nam': 'Localised for Vietnam' };
 const GROUP_KEY = { faceless: 'faceless', ads: 'ads', 'multi-style': 'faceless', 'viet-nam': 'viet-nam' };
 const TECH_LABEL = { '2d': '2D', '3d': '3D', shader: 'Shader' };
 
-// ---------- tiện ích ----------
+// ---------- helpers ----------
 const log = (...a) => console.log(...a);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const readJson = (f, d = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
-const fmtMB = (b) => (b / 1024 / 1024).toFixed(2).replace('.', ',') + ' MB';
+const fmtMB = (b) => (b / 1024 / 1024).toFixed(2) + ' MB';
 
 function run(cmd, args) {
   return new Promise((resolve, reject) => {
@@ -49,7 +49,7 @@ function run(cmd, args) {
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { err += d; });
     p.on('error', reject);
-    p.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(`${cmd} thoát mã ${code}: ${err.slice(-600)}`))));
+    p.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(`${cmd} exited with code ${code}: ${err.slice(-600)}`))));
   });
 }
 async function probe(file) {
@@ -75,7 +75,7 @@ function techTags(raw) {
   return tags;
 }
 function autoName(genre) {
-  const g = String(genre || 'Mẫu phong cách').split('/')[0].replace(/["()]/g, '').trim();
+  const g = String(genre || 'Style template').split('/')[0].replace(/["()]/g, '').trim();
   return g.charAt(0).toUpperCase() + g.slice(1);
 }
 function copyDir(from, to) {
@@ -99,7 +99,7 @@ async function pool(items, n, fn) {
   await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) await fn(q.shift()); }));
 }
 
-// ---------- 1. gom danh sách video ----------
+// ---------- 1. collect the video list ----------
 function collect() {
   const items = [];
   if (!fs.existsSync(RESULTS)) return items;
@@ -127,7 +127,7 @@ function collect() {
   return items;
 }
 
-// ---------- 2. nén video + poster ----------
+// ---------- 2. compress video + poster ----------
 async function encode(item, cache) {
   const st = fs.statSync(item.src);
   const key = `${ENC_VERSION}|${st.size}|${Math.round(st.mtimeMs)}`;
@@ -144,7 +144,7 @@ async function encode(item, cache) {
   let crf = 28;
   for (let i = 0; i < 4; i++) {
     const rate = i < 3 ? ['-crf', String(crf)]
-      // lần cuối: ép bitrate theo dung lượng mục tiêu
+      // last pass: force a bitrate that fits the target size
       : ['-b:v', `${Math.floor((MAX_BYTES * 8 * 0.92) / duration / 1000) - (hasAudio ? 96 : 0)}k`, '-maxrate', '2000k', '-bufsize', '2000k'];
     await run('ffmpeg', ['-y', '-v', 'error', '-i', item.src, '-vf', vf, '-c:v', 'libx264', '-preset', 'slow', '-profile:v', 'high',
       ...rate, ...audio, '-movflags', '+faststart', tmp]);
@@ -167,7 +167,7 @@ async function ogImage(item) {
   const marker = path.join(SITE, '.og-source');
   const sig = `${item.id}|${fs.statSync(src).mtimeMs}`;
   if (!FORCE && fs.existsSync(out) && fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === sig) return;
-  // 1200×630: nền là chính poster phóng to + làm mờ, poster dọc nằm giữa.
+  // 1200×630: the poster itself is the blurred background, with the portrait poster in the middle.
   await run('ffmpeg', ['-y', '-v', 'error', '-i', src, '-filter_complex',
     '[0:v]scale=1200:-1,crop=1200:630,gblur=sigma=30,eq=brightness=-0.12[bg];[0:v]scale=-1:570[fg];[bg][fg]overlay=(W-w)/2:30',
     '-frames:v', '1', '-q:v', '3', out]);
@@ -175,7 +175,7 @@ async function ogImage(item) {
 }
 
 // ---------- 3. HTML ----------
-// Phiên bản file media (theo thời điểm nén) để Cloudflare không giữ bản cũ khi video được dựng lại.
+// Media file version (from the encode time) so Cloudflare does not serve a stale copy when a video is rebuilt.
 function V(id) {
   try { return Math.floor(fs.statSync(path.join(MEDIA, `${id}.mp4`)).mtimeMs / 1000).toString(36); } catch { return '0'; }
 }
@@ -184,15 +184,15 @@ function cardHtml(it, i) {
   return `<li class="card" data-group="${it.group}" data-tech="${it.tech.join(' ')}">
   <div class="card-media" data-id="${it.id}">
     <img src="media/${it.id}.webp?v=${V(it.id)}" alt="" width="720" height="1280" loading="${i < 4 ? 'eager' : 'lazy'}" decoding="async">
-    <video muted loop playsinline preload="none" data-src="media/${it.id}.mp4?v=${V(it.id)}" width="720" height="1280" aria-label="Video mẫu #${it.id}: ${esc(it.name)}"></video>
-    <button class="play" type="button" aria-label="Phát mẫu #${it.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5.5v13l11-6.5z"/><path class="i-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <video muted loop playsinline preload="none" data-src="media/${it.id}.mp4?v=${V(it.id)}" width="720" height="1280" aria-label="Sample video #${it.id}: ${esc(it.name)}"></video>
+    <button class="play" type="button" aria-label="Play sample #${it.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5.5v13l11-6.5z"/><path class="i-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
   </div>
   <div class="card-body">
-    <p class="card-id">Mẫu #${it.id}</p>
+    <p class="card-id">Template #${it.id}</p>
     <h3 class="card-name">${esc(it.name)}</h3>
     ${it.blurb ? `<p class="card-blurb">${esc(it.blurb)}</p>` : ''}
     <p class="card-tags">${tags.map((t) => `<span>${esc(t)}</span>`).join('')}</p>
-    ${it.script ? `<button class="card-more" type="button" data-id="${it.id}">Xem nội dung đưa vào</button>` : ''}
+    ${it.script ? `<button class="card-more" type="button" data-id="${it.id}">See the content</button>` : ''}
   </div>
 </li>`;
 }
@@ -227,27 +227,27 @@ const t0 = Date.now();
 fs.mkdirSync(MEDIA, { recursive: true });
 const cache = FORCE ? {} : readJson(CACHE_FILE, {});
 const items = collect();
-log(`Video đạt (rendered, điểm ≥ ${MIN_SCORE}): ${items.length}`);
+log(`Videos that passed (rendered, score ≥ ${MIN_SCORE}): ${items.length}`);
 
 let encoded = 0, skipped = 0, failed = 0;
 await pool(items, PARALLEL, async (it) => {
   try {
     const r = await encode(it, cache);
-    if (r === 'skip') skipped++; else { encoded++; log(`  nén ${it.id}  ${fmtMB(it.bytes)}`); }
+    if (r === 'skip') skipped++; else { encoded++; log(`  encoded ${it.id}  ${fmtMB(it.bytes)}`); }
   } catch (e) {
-    failed++; it.failed = true; log(`  LỖI ${it.id}: ${e.message}`);
+    failed++; it.failed = true; log(`  ERROR ${it.id}: ${e.message}`);
   }
 });
 fs.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2));
 const ok = items.filter((it) => !it.failed);
 
-// dọn media của mẫu không còn trong danh sách
+// clean up media for templates no longer in the list
 const keep = new Set(ok.flatMap((it) => [`${it.id}.mp4`, `${it.id}.webp`]));
 for (const f of fs.readdirSync(MEDIA)) if (!keep.has(f)) fs.rmSync(path.join(MEDIA, f), { force: true });
 
 const featured = FEATURED.map((id) => ok.find((it) => it.id === id)).find(Boolean) || ok[0];
 
-// tĩnh
+// static assets
 copyDir(SRC, DIST);
 fs.mkdirSync(path.join(DIST, 'fonts'), { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'engine', 'fonts', 'licenses', 'be-vietnam-pro.txt'), path.join(DIST, 'fonts', 'OFL-be-vietnam-pro.txt'));
@@ -270,7 +270,7 @@ fs.writeFileSync(path.join(DIST, 'sitemap.xml'),
 
 const { n, files } = dirSize(DIST);
 const biggest = ok.reduce((m, it) => (it.bytes > (m?.bytes || 0) ? it : m), null);
-log(`Nén mới: ${encoded}, bỏ qua (không đổi): ${skipped}, lỗi: ${failed}`);
-log(`Đưa lên trang: ${ok.length} video  (hero: #${featured?.id || '-'}; file lớn nhất #${biggest?.id || '-'} ${biggest ? fmtMB(biggest.bytes) : ''})`);
-log(`dist: ${files} file, tổng ${fmtMB(n)}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+log(`Encoded: ${encoded}, skipped (unchanged): ${skipped}, failed: ${failed}`);
+log(`Published: ${ok.length} videos  (hero: #${featured?.id || '-'}; largest file #${biggest?.id || '-'} ${biggest ? fmtMB(biggest.bytes) : ''})`);
+log(`dist: ${files} files, ${fmtMB(n)} total  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 if (failed) process.exitCode = 1;

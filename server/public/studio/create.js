@@ -1,7 +1,7 @@
-// Tab "Edit video của bạn" = màn TẠO MỚI 3 bước: Clip → Cách dựng (lưới thẻ dọc) → Dựng (tiến độ, xong mở Studio).
-// Bước 1 có luôn danh sách các bản đã dựng (bấm → Studio #/edit/<id>). Cột trái: clip, nhạc nền, độ dài, tên riêng, dặn thêm.
+// "Edit your video" tab = the NEW EDIT screen in 3 steps: Clip → Style (grid of portrait cards) → Build (progress, opens Studio when done).
+// Step 1 also lists the edits already built (click → Studio #/edit/<id>). Left column: clip, background music, length, proper names, extra notes.
 // API: GET /api/edit-options, GET/POST /api/edit-setup, GET/POST /api/edits, GET/DELETE /api/edits/:id (edit/http.mjs).
-// Chữ từ server / gói (tên cách dựng, tên file) chỉ vào DOM qua textContent (luật P2, L9).
+// Server / pack text (style names, file names) only enters the DOM via textContent (rule P2, L9).
 import { $, $$, el, t, I, fmtMB, fmtDur, safeUrl, store as ls } from './util.js';
 import { styleCard, markCards, wireDemoHover, openStyleDetail, styleName, styleSummary } from './style-lib.js';
 import { openLibrary, openKeys } from './broll-ui.js';
@@ -10,20 +10,20 @@ const S = { opts: null, style: null, video: null, videoDur: null, music: null, m
 const styleById = (id) => (S.opts?.styles || []).find((s) => s.id === id);
 const stLabel = (s) => (['queued', 'running', 'done', 'error'].includes(s) ? t('ed.st.' + s) : s);
 
-// ---- tab Dựng từ mẫu / Edit video của bạn ----
+// ---- Build-from-template / Edit your video tab ----
 const tabs = $$('.tab');
 function show(which) {
   tabs.forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === which)));
   $('main.layout').hidden = which !== 'tpl';
   $('#editTab').hidden = which !== 'edit';
   const lg = $('#longTab'); if (lg) lg.hidden = which !== 'long';
-  try { localStorage.setItem('lumreels.tab', which); } catch { /* bỏ qua */ }
+  try { localStorage.setItem('lumreels.tab', which); } catch { /* ignore */ }
   if (which === 'edit' && !S.opts && !S.noServer) init();
   if (which === 'edit' && location.hash !== '#edit' && !/^#\/edit\//.test(location.hash)) history.replaceState(null, '', '#edit');
   if (which === 'long' && !/^#long(\/|$)/.test(location.hash)) history.replaceState(null, '', '#long');
   if (which !== 'long' && /^#long(\/|$)/.test(location.hash)) history.replaceState(null, '', which === 'edit' ? '#edit' : location.pathname + location.search);
   if (which === 'tpl' && location.hash === '#edit') history.replaceState(null, '', location.pathname + location.search);
-  window.dispatchEvent(new CustomEvent('lumreels:tab', { detail: { tab: which } })); // long.js nạp khi tab mở
+  window.dispatchEvent(new CustomEvent('lumreels:tab', { detail: { tab: which } })); // long.js loads when the tab opens
 }
 tabs.forEach((x) => x.addEventListener('click', () => show(x.dataset.tab)));
 document.addEventListener('keydown', (e) => {
@@ -31,9 +31,9 @@ document.addEventListener('keydown', (e) => {
   const list = [...tabs]; const i = list.indexOf(document.activeElement);
   const n = list[(i + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length]; n.focus(); n.click();
 });
-// mở Studio từ tab Cắt clip dài → nút "về" của Studio (#edit) quay lại đúng hồ sơ clip dài
+// open Studio from the long-clip tab → Studio's back button (#edit) returns to that long clip file
 function backToLong() {
-  let b = null; try { b = sessionStorage.getItem('lumreels.back'); sessionStorage.removeItem('lumreels.back'); } catch { /* bỏ qua */ }
+  let b = null; try { b = sessionStorage.getItem('lumreels.back'); sessionStorage.removeItem('lumreels.back'); } catch { /* ignore */ }
   const m = /^long:(L\d{12}-[0-9a-f]{4})$/.exec(b || '');
   return m ? `#long/${m[1]}` : null;
 }
@@ -41,14 +41,14 @@ window.addEventListener('hashchange', () => {
   if (location.hash === '#edit') { const b = backToLong(); if (b) { history.replaceState(null, '', b); show('long'); window.dispatchEvent(new HashChangeEvent('hashchange')); } else show('edit'); }
   else if (/^#long(\/|$)/.test(location.hash)) show('long');
 });
-// đóng Studio → về màn tạo mới, tải lại danh sách (có thể vừa xuất bản mới); về từ clip dài → tab Cắt clip dài
+// close Studio → back to the create screen, reload the list (a new version may just have been published); coming from a long clip → long-clip tab
 window.addEventListener('lumreels:studio', (e) => {
   if (e.detail.open || /^#reel\//.test(location.hash)) return;
   if (/^#long(\/|$)/.test(location.hash)) { show('long'); return; }
   show('edit'); if (S.opts) loadList();
 });
 
-// ---- nạp ----
+// ---- loading ----
 async function init() {
   try { S.opts = await fetch('/api/edit-options').then((r) => r.json()); } catch { S.noServer = true; $('#edSetup').hidden = false; $('#edSetupText').textContent = t('ed.noServer'); return; }
   const o = S.opts;
@@ -62,7 +62,7 @@ async function init() {
   renderBroll(); loadBroll();
 }
 
-// ---- b-roll: Tắt · Chỉ cảnh của tôi · Của tôi + cảnh miễn phí (mặc định: có cảnh trong kho → Chỉ cảnh của tôi) ----
+// ---- b-roll: Off · My clips only · Mine + free clips (default: clips in the library → My clips only) ----
 const BR_MODES = [['off', 'cr.brOff'], ['mine', 'cr.brMine'], ['free', 'cr.brFree']];
 async function loadBroll() {
   try { S.br = await fetch('/api/broll/lib', { cache: 'no-store' }).then((r) => r.json()); } catch { S.br = null; }
@@ -89,7 +89,7 @@ $('#crBroll')?.addEventListener('click', (e) => {
 $('#crBrollLib')?.addEventListener('click', () => openLibrary({ onChange: (lib) => { S.br = lib; if (!S.brTouched) S.broll = lib.items.length ? 'mine' : 'off'; renderBroll(); } }));
 $('#crBrollKey')?.addEventListener('click', () => openKeys({ onSaved: () => loadBroll() }));
 
-// ---- bước ----
+// ---- steps ----
 function setStep(n) {
   if (n === 2 && !S.video) n = 1;
   S.step = n;
@@ -109,7 +109,7 @@ function setStep(n) {
 $('#crSteps').addEventListener('click', (e) => { const li = e.target.closest('li[data-step]'); if (li && !li.querySelector('button').disabled) setStep(Number(li.dataset.step)); });
 $('#crBack').addEventListener('click', () => setStep(Math.max(1, S.step - 1)));
 
-// ---- kiểu edit: thư viện (bước 1, xem trước khi có clip) + lưới chọn (bước 2) — thẻ dùng chung ở style-lib.js ----
+// ---- edit style: library (step 1, preview before a clip exists) + picker grid (step 2) — shared cards in style-lib.js ----
 function renderStyles() {
   const list = S.opts?.styles || [];
   $('#edStyles').replaceChildren(...list.map((s) => styleCard(s, { on: s.id === S.style, variant: 'pick' })));
@@ -129,7 +129,7 @@ function renderStyleDesc() {
   more.addEventListener('click', () => showDetail(s));
   box.replaceChildren(styleSummary(s) + ' ', more);
 }
-/** Chọn kiểu theo id: lưu như cũ, đánh dấu ở cả thư viện lẫn lưới bước 2. */
+/** Select a style by id: saved as before, marked in both the library and the step-2 grid. */
 function selectStyle(id) {
   if (!styleById(id)) return;
   S.style = id; ls.set('lumreels.cr.style', S.style);
@@ -141,8 +141,8 @@ function pickStyle(b, focus) {
   selectStyle(b.dataset.id);
   if (focus) { b.focus(); b.scrollIntoView({ block: 'nearest' }); }
 }
-/** Hộp chi tiết; CHỈ nút chính mới chọn kiểu: có clip → sang bước 2, chưa có → mở chọn file (vẫn trong cú bấm của người dùng).
- *  Đóng hộp: focus về thẻ đang chọn ở lưới bước 2 (nếu đang ở bước 2), không thì về thẻ đã mở ở thư viện. */
+/** Detail dialog; ONLY the primary button selects the style: with a clip → go to step 2, without → open the file picker (still inside the user's click).
+ *  Closing the dialog: focus back to the selected card in the step-2 grid (if on step 2), otherwise to the card opened in the library. */
 function showDetail(s) {
   openStyleDetail(s, {
     hasClip: !!S.video,
@@ -151,7 +151,7 @@ function showDetail(s) {
   });
 }
 $('#edStyles').addEventListener('click', (e) => { const b = e.target.closest('.sty'); if (b) pickStyle(b); });
-// thư viện: bấm thẻ chỉ mở chi tiết (chọn kiểu ở nút chính trong hộp)
+// library: clicking a card only opens the detail (pick the style with the primary button in the dialog)
 $('#edLib').addEventListener('click', (e) => {
   const b = e.target.closest('.sty'); if (!b) return;
   const s = styleById(b.dataset.id); if (s) showDetail(s);
@@ -172,10 +172,10 @@ window.addEventListener('lumreels:packs', async () => {
     S.opts = { ...S.opts, styles: o.styles };
     if (!styleById(S.style)) S.style = o.styles[0]?.id || null;
     renderStyles(); refreshFoot();
-  } catch { /* bỏ qua */ }
+  } catch { /* ignore */ }
 });
 
-// ---- nhạc nền: chip ----
+// ---- background music: chips ----
 function renderMusic() {
   const box = $('#crMusic');
   const chips = [['style', t('cr.musicStyle')], ...(S.opts?.music || []).map((m) => [m.id, m.id.charAt(0).toUpperCase() + m.id.slice(1), I.srv(m.desc)]), ['none', t('ed.noMusic')]];
@@ -197,14 +197,14 @@ $('#crMusic').addEventListener('click', (e) => {
 });
 $('#edMusicFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; S.music = f; S.musicSel = 'file'; renderMusic(); refreshFoot(); });
 
-// ---- khung hình (tỉ lệ bản ra): 9:16 · 16:9 · 4:3 · 3:4 — clip ngang + 16:9 thì giữ nguyên khung, không cắt ----
+// ---- frame (output ratio): 9:16 · 16:9 · 4:3 · 3:4 — landscape clip + 16:9 keeps the frame, no cropping ----
 const RATIO_DIMS = { '9:16': [1080, 1920], '16:9': [1920, 1080], '4:3': [1440, 1080], '3:4': [1080, 1440] };
 S.ratio = RATIO_DIMS[ls.get('lumreels.cr.ratio')] ? ls.get('lumreels.cr.ratio') : '9:16';
 function renderRatio(focus) {
   $$('#crRatio .ratio').forEach((b) => { const on = b.dataset.ratio === S.ratio; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
   const [w, h] = RATIO_DIMS[S.ratio];
   $('#crRatioSize').textContent = `${w}×${h}`;
-  // clip đã chọn: báo trước có cắt khung hay giữ nguyên
+  // clip already chosen: warn in advance whether it will be cropped or kept
   const v = $('#crClipVid'); const vw = v?.videoWidth; const vh = v?.videoHeight;
   const same = S.video && vw && vh && Math.abs(vw / vh - w / h) < 0.02 * (w / h);
   $('#crRatioHint').textContent = same ? t('cr.ratioSame') : t('cr.ratioHint.' + S.ratio.replace(':', 'x'));
@@ -217,7 +217,7 @@ $('#crRatio').addEventListener('keydown', (e) => {
   e.preventDefault(); const ids = Object.keys(RATIO_DIMS); setRatio(ids[(ids.indexOf(S.ratio) + d + ids.length) % ids.length], true);
 });
 
-// ---- độ dài bản ra ----
+// ---- output length ----
 function renderLen() {
   const r = $('#crLen'); const auto = S.target == null;
   const s = styleById(S.style);
@@ -232,7 +232,7 @@ function renderLen() {
 $('#crLen').addEventListener('input', () => { S.target = Number($('#crLen').value); renderLen(); });
 $('#crLenAuto').addEventListener('click', () => { S.target = S.target == null ? Number($('#crLen').value) : null; renderLen(); });
 
-// ---- tên riêng: chip + Thêm ----
+// ---- proper names: chips + Add ----
 function renderNames() {
   const box = $('#crNames');
   const kids = S.names.map((n, i) => {
@@ -295,7 +295,7 @@ $('#crChange').addEventListener('click', () => $('#edVideo').click());
 drop.addEventListener('drop', (e) => pickVideo(e.dataTransfer.files[0]));
 const setErr = (x) => { $('#edErr').textContent = x; };
 
-// ---- chân trang: tóm tắt + nút chính ----
+// ---- footer: summary + primary button ----
 function refreshFoot() {
   const sum = [];
   const s = styleById(S.style);
@@ -330,7 +330,7 @@ $('#edGo').addEventListener('click', () => {
   if (S.musicSel === 'none') fd.append('musicStyle', 'none');
   else if (S.musicSel !== 'style' && S.musicSel !== 'file') fd.append('musicStyle', S.musicSel);
   if (S.musicSel === 'file' && S.music) fd.append('music', S.music, S.music.name);
-  fd.append('video', S.video, S.video.name); // file sau cùng: trường chữ tới server trước
+  fd.append('video', S.video, S.video.name); // file last: text fields reach the server first
   S.uploading = true; setErr(''); refreshFoot();
   const lab = $('#edGo span');
   const xhr = new XMLHttpRequest();
@@ -338,7 +338,7 @@ $('#edGo').addEventListener('click', () => {
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) lab.textContent = t('ed.uploading', { p: Math.round((e.loaded / e.total) * 100) }); };
   xhr.onload = () => {
     S.uploading = false; refreshFoot();
-    let j = {}; try { j = JSON.parse(xhr.responseText); } catch { /* bỏ qua */ }
+    let j = {}; try { j = JSON.parse(xhr.responseText); } catch { /* ignore */ }
     if (xhr.status !== 202) { setErr(j.error ? I.srv(j.error) : t('err.status', { s: xhr.status })); return; }
     follow(j); loadList();
   };
@@ -346,7 +346,7 @@ $('#edGo').addEventListener('click', () => {
   xhr.send(fd);
 });
 
-// ---- bước 3: tiến độ dựng ----
+// ---- step 3: build progress ----
 function follow(job) { S.job = job; setStep(3); paintBuild(job); poll(); }
 async function poll() {
   clearTimeout(S.timer);
@@ -377,7 +377,7 @@ function paintBuild(v) {
 }
 $('#crAnother').addEventListener('click', () => { clearTimeout(S.timer); S.job = null; S.video = null; renderClip(); setStep(1); });
 
-// ---- danh sách bản đã dựng ----
+// ---- list of built edits ----
 async function loadList() {
   let list = [];
   try { list = await fetch('/api/edits').then((r) => r.json()); } catch { return; }
@@ -428,7 +428,7 @@ $('#edList').addEventListener('click', async (e) => {
   if (v && !(v.status === 'done' && v.links?.out)) { e.preventDefault(); follow(v); }
 });
 
-// ---- cài phần Edit video ----
+// ---- installing the Edit-video part ----
 const INSTALL_FAIL = new Set(['NEED_PYTHON', 'NEED_FFMPEG', 'NEED_NETWORK', 'NEED_NPM']);
 let installTimer = null; let lastInstall = null;
 function paintInstall(st) {
@@ -470,7 +470,7 @@ $('#edInstall').addEventListener('click', async () => {
   }
 });
 
-// ---- đổi VI/EN: vẽ lại phần JS sinh ----
+// ---- switch VI/EN: redraw the JS-generated parts ----
 window.addEventListener('lumreels:lang', () => {
   if (S.noServer) $('#edSetupText').textContent = t('ed.noServer');
   else if (S.opts && !S.opts.ready) $('#edSetupText').textContent = t('ed.setupText');
@@ -482,9 +482,9 @@ window.addEventListener('lumreels:lang', () => {
 });
 renderClip(); renderNames();
 
-// mở lại tab đã chọn lần trước; #/edit/<id> (Studio) cũng thuộc tab Edit
+// reopen the tab selected last time; #/edit/<id> (Studio) also belongs to the Edit tab
 let saved = 'tpl';
-try { saved = localStorage.getItem('lumreels.tab') || 'tpl'; } catch { /* bỏ qua */ }
+try { saved = localStorage.getItem('lumreels.tab') || 'tpl'; } catch { /* ignore */ }
 if (location.hash === '#edit' || /^#\/edit\//.test(location.hash)) saved = 'edit';
 else if (/^#long(\/|$)/.test(location.hash)) saved = 'long';
 if (saved === 'long' && !$('#longTab')) saved = 'edit';

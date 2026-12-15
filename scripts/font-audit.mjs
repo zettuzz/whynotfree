@@ -1,4 +1,4 @@
-// Soát font mọi job trong jobs/ — CHỈ ĐỌC (cảnh được chép ra thư mục tạm trước khi mở).
+// Audit fonts in every job under jobs/ — READ ONLY (the scene is copied to a temp folder before opening).
 // node scripts/font-audit.mjs [--json]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,9 +28,9 @@ for (const id of fs.readdirSync(JOBS).sort()) {
 process.stderr.write('\n');
 if (process.argv.includes('--json')) console.log(JSON.stringify(rows, null, 2));
 else {
-  console.log('| job | font ngoài danh sách (tĩnh) | stroke thiếu paint-order | FALLBACK | OUTSIDE | WEIGHT | DIGITS |');
+  console.log('| job | font not in the list (static) | stroke missing paint-order | FALLBACK | OUTSIDE | WEIGHT | DIGITS |');
   console.log('|---|---|---|---|---|---|---|');
-  for (const r of rows) console.log(`| ${r.job} | ${r.outside.join(', ') || '-'} | ${r.stroke ? 'có' : '-'} | ${r.FONT_FALLBACK} | ${r.FONT_OUTSIDE} | ${r.FONT_WEIGHT} | ${r.FONT_DIGITS} |`);
-  console.log('\nChi tiết:');
+  for (const r of rows) console.log(`| ${r.job} | ${r.outside.join(', ') || '-'} | ${r.stroke ? 'yes' : '-'} | ${r.FONT_FALLBACK} | ${r.FONT_OUTSIDE} | ${r.FONT_WEIGHT} | ${r.FONT_DIGITS} |`);
+  console.log('\nDetails:');
   for (const r of rows) if (r.details.length || r.errors?.length) console.log(`\n${r.job}\n  ` + [...r.details, ...(r.errors || [])].join('\n  '));
 }

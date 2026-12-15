@@ -1,7 +1,7 @@
-// Đọc .env ở gốc (không ghi đè biến môi trường đã có). KHÔNG bao giờ in/log giá trị khoá.
-// Khoá Anthropic, thứ tự ưu tiên: 1. khoá nhập trong app (~/.lumreels/credentials.json, xem user-key.mjs)
-//   2. ANTHROPIC_API_KEY của môi trường  3. ANTHROPIC_API_KEY trong .env. Khoá thắng được đặt vào process.env.ANTHROPIC_API_KEY
-//   để mọi chỗ gọi API (dựng cảnh, viết lại kịch bản, lời đọc) dùng chung.
+// Reads .env at the repo root (without overriding existing env vars). NEVER print/log key values.
+// Anthropic key priority: 1. key entered in the app (~/.lumreels/credentials.json, see user-key.mjs)
+//   2. ANTHROPIC_API_KEY from the environment  3. ANTHROPIC_API_KEY in .env. The winning key is put into process.env.ANTHROPIC_API_KEY
+//   so every API caller (scene generation, script rewriting, narration) shares it.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,12 +25,12 @@ function loadEnvFile() {
 }
 const keyFromEnv = !!process.env.ANTHROPIC_API_KEY;
 loadEnvFile();
-// khoá của môi trường/.env (giữ trong bộ nhớ để xoá khoá app thì quay về đúng khoá này)
+// environment/.env key (kept in memory so removing the app key falls back to exactly this key)
 const BASE_KEY = process.env.ANTHROPIC_API_KEY || '';
 const BASE_SOURCE = BASE_KEY ? (keyFromEnv ? 'env' : 'dotenv') : null;
 let keySource = BASE_SOURCE;
 
-/** Áp lại thứ tự ưu tiên khoá (gọi sau khi lưu/xoá khoá trong app). */
+/** Re-applies the key priority order (call after saving/removing a key in the app). */
 export function applyKeyPriority() {
   const user = readUserKey();
   if (user) { process.env.ANTHROPIC_API_KEY = user; keySource = 'app'; }
@@ -38,7 +38,7 @@ export function applyKeyPriority() {
   else { delete process.env.ANTHROPIC_API_KEY; keySource = null; }
   return keyInfo();
 }
-/** { present, source: app|env|dotenv|null, hint: '…abcd' } — không bao giờ có khoá đầy đủ. */
+/** { present, source: app|env|dotenv|null, hint: '…abcd' } — never the full key. */
 export function keyInfo() {
   const k = process.env.ANTHROPIC_API_KEY;
   return { present: !!k, source: k ? keySource : null, hint: keyHint(k), envAlso: !!BASE_KEY && keySource === 'app' };
@@ -54,30 +54,30 @@ export const config = {
   outputDir: () => (process.env.OUTPUT_DIR ? path.resolve(ROOT, process.env.OUTPUT_DIR) : null),
 };
 
-// Giá USD / 1 triệu token (bảng giá Anthropic, cập nhật 2026-11). Model lạ → dùng giá Opus để ước trên.
+// USD price per 1M tokens (Anthropic price list, updated 2026-11). Unknown model -> use the Opus price as an upper estimate.
 export const PRICES = {
   'claude-haiku-5-5': { in: 0.10, out: 0.50, cacheRead: 0.01 },
   'claude-sonnet-5-5': { in: 2, out: 10, cacheRead: 0.10 },
   'claude-opus-5-5': { in: 4, out: 20, cacheRead: 0.20 },
   'claude-fable-5-2': { in: 8, out: 40, cacheRead: 0.20 },
 };
-// Model viết cảnh theo job. 'auto' = đề xuất theo mẫu: 3D/shader → Opus, 2D → Sonnet (rẻ hơn, đủ tốt cho DOM/SVG/Canvas).
+// Scene-writing model per job. 'auto' = recommend by template: 3D/shader -> Opus, 2D -> Sonnet (cheaper, good enough for DOM/SVG/Canvas).
 export const MODEL_IDS = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
 export const MODEL_CHOICES = ['auto', 'opus', 'sonnet', 'haiku'];
 export function isHeavyTechnique(technique = []) {
   return (Array.isArray(technique) ? technique : [technique]).some((t) => /three|webgl|shader/i.test(String(t)));
 }
 export function recommendModel(technique) { return isHeavyTechnique(technique) ? 'opus' : 'sonnet'; }
-/** choice (auto|opus|sonnet|haiku|id đầy đủ) → { choice, alias, id, why } */
+/** choice (auto|opus|sonnet|haiku|full id) -> { choice, alias, id, why } */
 export function resolveModel(choice, technique) {
   const c = String(choice || 'auto').toLowerCase().trim();
   if (c === 'auto' || !c) {
     const alias = recommendModel(technique);
-    return { choice: 'auto', alias, id: MODEL_IDS[alias], why: alias === 'opus' ? 'mẫu 3D/shader' : 'mẫu 2D' };
+    return { choice: 'auto', alias, id: MODEL_IDS[alias], why: alias === 'opus' ? '3D/shader template' : '2D template' };
   }
-  if (MODEL_IDS[c]) return { choice: c, alias: c, id: MODEL_IDS[c], why: 'người dùng chọn' };
-  if (/^claude-[\w.-]+$/.test(c)) return { choice: c, alias: c, id: c, why: 'người dùng chọn' };
-  throw new Error(`Model không hợp lệ: ${choice} (auto|opus|sonnet|haiku)`);
+  if (MODEL_IDS[c]) return { choice: c, alias: c, id: MODEL_IDS[c], why: 'chosen by the user' };
+  if (/^claude-[\w.-]+$/.test(c)) return { choice: c, alias: c, id: c, why: 'chosen by the user' };
+  throw new Error(`Invalid model: ${choice} (auto|opus|sonnet|haiku)`);
 }
 
 export function costOf(model, usage) {

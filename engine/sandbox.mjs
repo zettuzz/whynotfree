@@ -1,62 +1,62 @@
-// Khoá engine khi dựng cảnh do AI viết (THIET-KE gói mẫu, luật L1–L4).
-//  - restrictMode(): cờ LUMREELS_RESTRICT = all | community | off (mặc định xem DEFAULT_RESTRICT).
-//  - assertJail(): khi có LUMREELS_JAIL (runClaude đặt cho tiến trình Claude), thư mục cảnh và file ra của
-//    preview/render phải nằm trong jail, sai thì thoát mã 2 (L3).
-//  - withCsp(): chèn <meta CSP> + script chặn điều hướng/popup vào index.html trong lúc HyperFrames chạy,
-//    xong trả lại nguyên bản + mtime (L4). Đây là lớp chặn Internet công khai.
-//  - offlineEnv(): bật mạng hạn chế của HyperFrames: Chromium không tới được địa chỉ nội bộ (127.0.0.1 cổng khác,
-//    LAN). KHÔNG chặn được Internet công khai qua http (ĐÃ THỬ, packs/test/t3-network.mjs).
+// Engine lockdown when building AI-written scenes (THIET-KE template bundle, rules L1–L4).
+//  - restrictMode(): the LUMREELS_RESTRICT flag = all | community | off (see DEFAULT_RESTRICT for the default).
+//  - assertJail(): when LUMREELS_JAIL is set (runClaude sets it for the Claude process), the scene directory and output file of
+//    preview/render must stay inside the jail, otherwise exit with code 2 (L3).
+//  - withCsp(): injects <meta CSP> + a navigation/popup blocking script into index.html while HyperFrames runs,
+//    then restores the original bytes + mtime (L4). This is the public-Internet blocking layer.
+//  - offlineEnv(): turns on HyperFrames' restricted networking: Chromium cannot reach internal addresses (127.0.0.1 on other ports,
+//    LAN). It does NOT block the public Internet over http (ALREADY TESTED, packs/test/t3-network.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Mặc định khi không đặt LUMREELS_RESTRICT. Đổi sau khi chạy 3 job đối chứng (THIET-KE §7, §9). */
+/** Default when LUMREELS_RESTRICT is not set. Change after running the 3 control jobs (THIET-KE §7, §9). */
 export const DEFAULT_RESTRICT = 'all';
 export const RESTRICT_MODES = ['all', 'community', 'off'];
 
-/** 'all' (mọi mẫu chạy khoá) | 'community' (chỉ mẫu không phải gốc) | 'off' (như cũ, không khoá). */
+/** 'all' (every template runs locked) | 'community' (only non-original templates) | 'off' (as before, no lock). */
 export function restrictMode(env = process.env) {
   const v = String(env.LUMREELS_RESTRICT ?? '').trim().toLowerCase();
   return RESTRICT_MODES.includes(v) ? v : DEFAULT_RESTRICT;
 }
-/** Job của mẫu nguồn `source` ('builtin' | 'local' | 'pack') có chạy khoá không. Mẫu không phải gốc: luôn khoá, kể cả cờ = off. */
+/** Whether a job from source template `source` ('builtin' | 'local' | 'pack') runs locked. Non-original templates: always locked, even when the flag = off. */
 export function isRestrictedSource(source = 'builtin', env = process.env) {
   if (source !== 'builtin') return true;
   return restrictMode(env) === 'all';
 }
-/** CSP + Chromium không mạng có bật không: luôn bật, trừ khi cờ = off và cảnh không thuộc job chạy khoá. */
+/** Whether CSP + network-less Chromium are on: always on, unless the flag = off and the scene does not belong to a locked job. */
 export function lockEngine(restricted = false, env = process.env) {
   return !!restricted || restrictMode(env) !== 'off';
 }
 
 export const CSP = "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'";
-// CSP không chặn điều hướng (location=, window.open) và HyperFrames không khoá được Chromium khỏi Internet công khai
-// (đã thử: PRODUCER_RESTRICT_PAGE_NETWORK chỉ chặn địa chỉ nội bộ; ảnh http công khai vẫn tải được) → thêm script chặn
-// điều hướng bằng Navigation API + vô hiệu window.open, chạy TRƯỚC mọi script của cảnh.
+// CSP does not block navigation (location=, window.open) and HyperFrames cannot lock Chromium out of the public Internet
+// (tested: PRODUCER_RESTRICT_PAGE_NETWORK only blocks internal addresses; public http images still load) -> so we add a script that blocks
+// navigation through the Navigation API + neutralises window.open, running BEFORE any scene script.
 //
-// iframe about:blank có window.open riêng (frames[0].open) và <a target=_blank> mở cửa sổ mới không có script chặn →
-// mọi đường đưa phần tử vào cây DOM đều đi qua bộ lọc:
-//  - createElement/createElementNS('iframe'|'frame'|'object'|'embed'|'base'|'form'|…) ra <div>;
+// An about:blank iframe has its own window.open (frames[0].open) and <a target=_blank> opens a new window with no blocking script ->
+// every path that puts an element into the DOM tree goes through the filter:
+//  - createElement/createElementNS('iframe'|'frame'|'object'|'embed'|'base'|'form'|…) produce a <div>;
 //  - innerHTML / outerHTML / insertAdjacentHTML / setHTMLUnsafe / document.write / execCommand('insertHTML'):
-//    dựng trên 1 phần tử TÁCH RỜI cùng loại (iframe chưa nối vào tài liệu thì không có cửa sổ, không chạy onload),
-//    gỡ thẻ cấm, rồi mới chuyển nút sang chỗ thật;
+//    parse on a DETACHED element of the same kind (an iframe not attached to the document has no window and does not run onload),
+//    strip forbidden tags, then move the nodes to the real place;
 //  - appendChild / insertBefore / replaceChild / append / prepend / before / after / replaceWith / replaceChildren /
-//    insertAdjacentElement / Range.insertNode / surroundContents: lọc nút (và cây con) trước khi chèn;
-//  - DOMParser / createContextualFragment / cloneNode / importNode / adoptNode / XSLT: lọc kết quả;
-//  - <a>/<area>: bỏ thuộc tính target (lúc chèn và ngay lúc click, kể cả phần tử tách rời) → điều hướng chỉ còn trong
-//    cửa sổ này, bị Navigation API chặn; form.submit/requestSubmit vô hiệu; document.open 3 đối số (= window.open) trả null;
-//  - MutationObserver gỡ thêm lần nữa (lưới cuối, cho thẻ có sẵn trong HTML tĩnh).
-// Hàm dưới đây được chèn nguyên văn (toString) vào trang cảnh, không dùng biến ngoài.
+//    insertAdjacentElement / Range.insertNode / surroundContents: filter nodes (and subtrees) before inserting;
+//  - DOMParser / createContextualFragment / cloneNode / importNode / adoptNode / XSLT: filter the result;
+//  - <a>/<area>: drop the target attribute (on insert and right at click time, including detached elements) -> navigation stays inside
+//    this window and is blocked by the Navigation API; form.submit/requestSubmit neutralised; 3-argument document.open (= window.open) returns null;
+//  - MutationObserver strips again (final net, for tags already present in static HTML).
+// The function below is injected verbatim (through toString) into the scene page and uses no outer variables.
 function lumreelsGuard() {
   var W = window, D = Document.prototype, E = Element.prototype, N = Node.prototype, F = DocumentFragment.prototype;
   var dp = Object.defineProperty, gd = Object.getOwnPropertyDescriptor;
-  var lock = function (o, k, v) { try { dp(o, k, { value: v, writable: false, configurable: false }); } catch (_) { /* bỏ qua */ } };
+  var lock = function (o, k, v) { try { dp(o, k, { value: v, writable: false, configurable: false }); } catch (_) { /* ignore */ } };
   var HTML = 'http://www.w3.org/1999/xhtml';
   var BAD_TAG = /^(i?frame|frameset|object|embed|portal|fencedframe|base|form)$/i;
   var DROP = 'iframe,frame,frameset,object,embed,portal,fencedframe,base,form,meta[http-equiv],script[type=speculationrules],'
     + 'link[rel~=prefetch],link[rel~=prerender],link[rel~=dns-prefetch],link[rel~=preconnect]';
   var LINK = 'a,area';
   var RISKY = /<(?:i?frame|frameset|object|embed|portal|fencedframe|base|form|a|area|meta|link|script)[\s/>]/i;
-  // giữ bản gốc: cảnh viết sau có ghi đè prototype cũng không lừa được bộ lọc
+  // keep the originals: even if a later scene overrides the prototypes it cannot fool the filter
   var nodeType = gd(N, 'nodeType').get, parentNode = gd(N, 'parentNode').get, firstChild = gd(N, 'firstChild').get;
   var nextSibling = gd(N, 'nextSibling').get, localName = gd(E, 'localName').get, nsURI = gd(E, 'namespaceURI').get;
   var appendChild = N.appendChild, insertBefore = N.insertBefore, replaceChild = N.replaceChild, removeChild = N.removeChild;
@@ -66,7 +66,7 @@ function lumreelsGuard() {
   var createFragment = D.createDocumentFragment;
   var ih = gd(E, 'innerHTML');
   var armed = new WeakSet();
-  var unTarget = function () { try { removeAttr.call(this, 'target'); } catch (_) { /* bỏ qua */ } };
+  var unTarget = function () { try { removeAttr.call(this, 'target'); } catch (_) { /* ignore */ } };
   function arm(a) {
     unTarget.call(a);
     if (!armed.has(a)) { armed.add(a); addEv.call(a, 'click', unTarget, true); }
@@ -82,19 +82,19 @@ function lumreelsGuard() {
     for (i = 0; i < l.length; i++) arm(l[i]);
     return root;
   }
-  /** Nút sắp chèn: thẻ cấm → chú thích rỗng; còn lại gỡ thẻ cấm trong cây con. */
+  /** Node about to be inserted: forbidden tag -> empty comment; otherwise strip forbidden tags inside the subtree. */
   function scrub(n) {
     if (!n || (typeof n !== 'object' && typeof n !== 'function')) return n;
     var k;
     try { k = nodeType.call(n); } catch (_) { return n; }
     if (k === 1) {
-      if (matches.call(n, DROP)) return createComment.call(document, 'lumreels: bỏ thẻ bị chặn');
+      if (matches.call(n, DROP)) return createComment.call(document, 'lumreels: blocked tag removed');
       if (matches.call(n, LINK)) arm(n);
       clean(n);
     } else if (k === 11 || k === 9) clean(n);
     return n;
   }
-  /** Phần tử tách rời cùng loại với ngữ cảnh (để trình duyệt phân tích HTML đúng như ở chỗ thật). */
+  /** Detached element of the same kind as the context (so the browser parses the HTML exactly as it would in the real place). */
   function ctx(el) {
     var name = 'div', ns = HTML;
     try {
@@ -113,19 +113,19 @@ function lumreelsGuard() {
   }
   var isTemplate = function (el) { try { return localName.call(el) === 'template' && nsURI.call(el) === HTML; } catch (_) { return false; } };
 
-  // ---- điều hướng + popup ----
-  try { navigation.addEventListener('navigate', function (e) { if (e.cancelable && !e.hashChange) e.preventDefault(); }); } catch (_) { /* bỏ qua */ }
+  // ---- navigation + popups ----
+  try { navigation.addEventListener('navigate', function (e) { if (e.cancelable && !e.hashChange) e.preventDefault(); }); } catch (_) { /* ignore */ }
   lock(W, 'open', function () { return null; });
-  try { dp(HTMLIFrameElement.prototype, 'contentWindow', { get: function () { return null; }, configurable: false }); } catch (_) { /* bỏ qua */ }
-  try { dp(HTMLIFrameElement.prototype, 'contentDocument', { get: function () { return null; }, configurable: false }); } catch (_) { /* bỏ qua */ }
-  try { lock(HTMLFormElement.prototype, 'submit', function () {}); lock(HTMLFormElement.prototype, 'requestSubmit', function () {}); } catch (_) { /* bỏ qua */ }
+  try { dp(HTMLIFrameElement.prototype, 'contentWindow', { get: function () { return null; }, configurable: false }); } catch (_) { /* ignore */ }
+  try { dp(HTMLIFrameElement.prototype, 'contentDocument', { get: function () { return null; }, configurable: false }); } catch (_) { /* ignore */ }
+  try { lock(HTMLFormElement.prototype, 'submit', function () {}); lock(HTMLFormElement.prototype, 'requestSubmit', function () {}); } catch (_) { /* ignore */ }
   addEv.call(W, 'click', function (e) {
     var p = e.composedPath ? e.composedPath() : [];
     for (var i = 0; i < p.length; i++) if (p[i] && p[i].nodeType === 1 && (p[i].localName === 'a' || p[i].localName === 'area')) arm(p[i]);
   }, true);
   addEv.call(W, 'submit', function (e) { e.preventDefault(); }, true);
 
-  // ---- tạo phần tử ----
+  // ---- element creation ----
   lock(D, 'createElement', function (n, o) {
     var el = createElement.call(this, BAD_TAG.test(String(n)) ? 'div' : n, o);
     if (matches.call(el, LINK)) arm(el);
@@ -138,7 +138,7 @@ function lumreelsGuard() {
     return el;
   });
 
-  // ---- chuỗi HTML ----
+  // ---- HTML strings ----
   var setInner = function (v) {
     var s = String(v);
     if (!RISKY.test(s) || isTemplate(this)) return ih.set.call(this, s);
@@ -146,7 +146,7 @@ function lumreelsGuard() {
     ih.set.call(this, '');
     appendChild.call(this, f);
   };
-  try { dp(E, 'innerHTML', { get: ih.get, set: setInner, configurable: false }); } catch (_) { /* bỏ qua */ }
+  try { dp(E, 'innerHTML', { get: ih.get, set: setInner, configurable: false }); } catch (_) { /* ignore */ }
   try {
     var sih = gd(ShadowRoot.prototype, 'innerHTML');
     if (sih) {
@@ -155,7 +155,7 @@ function lumreelsGuard() {
         set: function (v) { var s = String(v); if (!RISKY.test(s)) return sih.set.call(this, s); var f = parsed(this.host, s); sih.set.call(this, ''); appendChild.call(this, f); },
       });
     }
-  } catch (_) { /* bỏ qua */ }
+  } catch (_) { /* ignore */ }
   try {
     var oh = gd(E, 'outerHTML');
     dp(E, 'outerHTML', {
@@ -166,7 +166,7 @@ function lumreelsGuard() {
         replaceChild.call(p, parsed(nodeType.call(p) === 1 ? p : null, s), this);
       },
     });
-  } catch (_) { /* bỏ qua */ }
+  } catch (_) { /* ignore */ }
   var iah = E.insertAdjacentHTML;
   lock(E, 'insertAdjacentHTML', function (pos, v) {
     var s = String(v), w = String(pos).toLowerCase(), p = parentNode.call(this);
@@ -176,11 +176,11 @@ function lumreelsGuard() {
     if ((w === 'beforebegin' || w === 'afterend') && p && nodeType.call(p) !== 9) {
       return insertBefore.call(p, parsed(nodeType.call(p) === 1 ? p : null, s), w === 'beforebegin' ? this : nextSibling.call(this));
     }
-    return iah.call(this, pos, s); // vị trí sai / không có cha: để bản gốc báo lỗi
+    return iah.call(this, pos, s); // invalid position / no parent: let the original report the error
   });
-  // setHTMLUnsafe / parseHTMLUnsafe dựng được shadow root khai báo (querySelectorAll không soi vào) → đi đường innerHTML
+  // setHTMLUnsafe / parseHTMLUnsafe can create declared shadow roots (querySelectorAll does not look inside them) -> route through innerHTML
   if (E.setHTMLUnsafe) lock(E, 'setHTMLUnsafe', function (v) { setInner.call(this, v); });
-  try { if (ShadowRoot.prototype.setHTMLUnsafe) lock(ShadowRoot.prototype, 'setHTMLUnsafe', function (v) { this.innerHTML = v; }); } catch (_) { /* bỏ qua */ }
+  try { if (ShadowRoot.prototype.setHTMLUnsafe) lock(ShadowRoot.prototype, 'setHTMLUnsafe', function (v) { this.innerHTML = v; }); } catch (_) { /* ignore */ }
   if (Document.parseHTMLUnsafe) lock(Document, 'parseHTMLUnsafe', function (v) { return new DOMParser().parseFromString(String(v), 'text/html'); });
   var dw = D.write, dwl = D.writeln, dop = D.open, dex = D.execCommand;
   var safeHtml = function (s) { if (!RISKY.test(s)) return s; var c = ctx(null); ih.set.call(c, s); clean(c); return ih.get.call(c); };
@@ -189,7 +189,7 @@ function lumreelsGuard() {
   lock(D, 'open', function () { return arguments.length > 2 ? null : dop.apply(this, arguments); });
   if (dex) lock(D, 'execCommand', function (cmd, ui, val) { return /^inserthtml$/i.test(String(cmd)) ? dex.call(this, 'insertText', ui, String(val)) : dex.apply(this, arguments); });
 
-  // ---- chèn nút ----
+  // ---- node insertion ----
   lock(N, 'appendChild', function (n) { var x = scrub(n); appendChild.call(this, x); return n; });
   lock(N, 'insertBefore', function (n, r) { var x = scrub(n); insertBefore.call(this, x, r); return n; });
   lock(N, 'replaceChild', function (n, o) { replaceChild.call(this, scrub(n), o); return o; });
@@ -203,7 +203,7 @@ function lumreelsGuard() {
   wrapArgs(F, ['append', 'prepend', 'replaceChildren']);
   wrapArgs(D, ['append', 'prepend', 'replaceChildren']);
   wrapArgs(CharacterData.prototype, ['before', 'after', 'replaceWith']);
-  try { wrapArgs(DocumentType.prototype, ['before', 'after', 'replaceWith']); } catch (_) { /* bỏ qua */ }
+  try { wrapArgs(DocumentType.prototype, ['before', 'after', 'replaceWith']); } catch (_) { /* ignore */ }
   var iae = E.insertAdjacentElement;
   lock(E, 'insertAdjacentElement', function (pos, el) { var x = scrub(el); return x === el ? iae.call(this, pos, el) : null; });
   var R = Range.prototype, rin = R.insertNode, rsc = R.surroundContents, rcc = R.cloneContents, rcf = R.createContextualFragment;
@@ -212,7 +212,7 @@ function lumreelsGuard() {
   lock(R, 'cloneContents', function () { return clean(rcc.call(this)); });
   lock(R, 'createContextualFragment', function (s) { return clean(rcf.call(this, s)); });
 
-  // ---- nút từ nơi khác ----
+  // ---- nodes from elsewhere ----
   lock(N, 'cloneNode', function (deep) { return scrub(cloneNode.call(this, deep)); });
   var imp = D.importNode, adp = D.adoptNode;
   lock(D, 'importNode', function (n, deep) { return scrub(imp.call(this, n, deep)); });
@@ -223,9 +223,9 @@ function lumreelsGuard() {
     var X = XSLTProcessor.prototype, xf = X.transformToFragment, xd = X.transformToDocument;
     lock(X, 'transformToFragment', function (a, b) { var r = xf.call(this, a, b); return r ? clean(r) : r; });
     lock(X, 'transformToDocument', function (a) { var r = xd.call(this, a); return r ? clean(r) : r; });
-  } catch (_) { /* bỏ qua */ }
+  } catch (_) { /* ignore */ }
 
-  // ---- lưới cuối: thẻ có sẵn trong HTML tĩnh / đường nào lọt ----
+  // ---- final net: tags already present in static HTML / any path that slipped through ----
   try {
     new MutationObserver(function (recs) {
       for (var i = 0; i < recs.length; i++) {
@@ -238,15 +238,15 @@ function lumreelsGuard() {
         if (recs[i].type === 'attributes' && recs[i].target.nodeType === 1 && matches.call(recs[i].target, LINK)) arm(recs[i].target);
       }
     }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['target'] });
-  } catch (_) { /* bỏ qua */ }
+  } catch (_) { /* ignore */ }
 }
 const GUARD = `(${lumreelsGuard.toString()})();`;
 const CSP_TAG = `<meta http-equiv="Content-Security-Policy" content="${CSP}" data-lumreels-csp="1"><script data-lumreels-csp="1">${GUARD}</script>`;
 const CSP_RE = /<meta[^>]*data-lumreels-csp="1"[^>]*><script data-lumreels-csp="1">[\s\S]*?<\/script>\s*/gi;
 
 /**
- * Chèn thẻ CSP vào đầu tài liệu (ngay sau <!doctype>, trước mọi thẻ khác, kể cả script đặt trước <head>).
- * Trình duyệt áp mọi CSP cùng lúc (giao của các chính sách), nên cảnh tự thêm CSP lỏng hơn cũng không nới được.
+ * Injects the CSP tag at the top of the document (right after <!doctype>, before every other tag, including scripts placed before <head>).
+ * The browser enforces all CSPs at once (the intersection of the policies), so a scene adding a looser CSP cannot widen it.
  */
 export function injectCsp(html) {
   const clean = html.replace(CSP_RE, '');
@@ -255,7 +255,7 @@ export function injectCsp(html) {
   return CSP_TAG + '\n' + clean;
 }
 
-/** Chạy fn() trong lúc index.html của cảnh mang CSP; xong thì trả lại đúng byte + mtime cũ (Claude đang sửa file này). */
+/** Runs fn() while the scene's index.html carries the CSP; afterwards restores the exact bytes + old mtime (Claude is editing this file). */
 export async function withCsp(sceneDir, fn, on = true) {
   if (!on) return fn();
   const file = path.join(sceneDir, 'index.html');
@@ -266,32 +266,32 @@ export async function withCsp(sceneDir, fn, on = true) {
   try {
     return await fn();
   } finally {
-    try { fs.writeFileSync(file, orig); fs.utimesSync(file, st.atime, st.mtime); } catch { /* bỏ qua */ }
+    try { fs.writeFileSync(file, orig); fs.utimesSync(file, st.atime, st.mtime); } catch { /* ignore */ }
   }
 }
 
-/** Biến môi trường cho HyperFrames để Chromium không ra mạng. on = lockEngine(restricted). */
+/** Environment variables for HyperFrames so Chromium cannot reach the network. on = lockEngine(restricted). */
 export function offlineEnv(on = true) {
   if (!on) return {};
   return {
     PRODUCER_RESTRICT_PAGE_NETWORK: '1',
-    // proxy ngược của HyperFrames chĩa vào cổng chết 9. ĐÃ THỬ (packs/test/t3): ảnh http lẫn https công khai VẪN tải được
-    // (lệnh snapshot không đi qua proxy này) → lớp này chỉ chắc với địa chỉ nội bộ; chặn Internet công khai là việc của
-    // CSP + script chặn (withCsp). Giữ biến này phòng khi bản HyperFrames sau tôn trọng nó.
+    // HyperFrames' reverse proxy points at the dead port 9. ALREADY TESTED (packs/test/t3): public http and https images STILL load
+    // (the snapshot command does not go through this proxy) -> this layer is only reliable for internal addresses; blocking the public
+    // Internet is the job of the CSP + blocking script (withCsp). Keep this variable in case a later HyperFrames version honours it.
     HYPERFRAMES_CAPTURE_PROXY: 'http://127.0.0.1:9',
   };
 }
 
-/** Mã thoát khi vi phạm jail (preview.mjs / render.mjs bắt lỗi này và process.exit(2)). */
+/** Exit code used for jail violations (preview.mjs / render.mjs catch this error and call process.exit(2)). */
 export class JailError extends Error {
   constructor(msg) { super(msg); this.code = 'LUMREELS_JAIL'; }
 }
 function real(p) {
-  // file chưa có (vd -o preview.jpg lần đầu): realpath thư mục cha gần nhất có thật + phần còn lại
+  // file does not exist yet (e.g. -o preview.jpg on the first run): realpath of the nearest existing parent + the remaining part
   let cur = path.resolve(p);
   const rest = [];
   for (;;) {
-    try { return path.join(fs.realpathSync.native(cur), ...rest.reverse()); } catch { /* chưa có */ }
+    try { return path.join(fs.realpathSync.native(cur), ...rest.reverse()); } catch { /* does not exist yet */ }
     const up = path.dirname(cur);
     if (up === cur) return path.resolve(p);
     rest.push(path.basename(cur));
@@ -302,18 +302,18 @@ function inside(child, parent) {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
-/** Có LUMREELS_JAIL: mọi đường dẫn (thư mục cảnh, file ra) phải nằm trong jail sau realpath. Sai → JailError. */
+/** With LUMREELS_JAIL set: every path (scene directory, output file) must stay inside the jail after realpath. Otherwise -> JailError. */
 export function assertJail(paths, env = process.env) {
   const jail = env.LUMREELS_JAIL;
   if (!jail) return;
   const j = real(jail);
   for (const p of paths.filter(Boolean)) {
     const r = real(p);
-    if (!inside(r, j)) throw new JailError(`Đường dẫn ngoài thư mục job bị chặn: ${p}`);
+    if (!inside(r, j)) throw new JailError(`Path outside the job directory is blocked: ${p}`);
   }
 }
 
-/** Biến môi trường mang bí mật: bỏ khỏi env của tiến trình Claude / HyperFrames (L2). */
+/** Environment variables carrying secrets: strip them from the Claude / HyperFrames process env (L2). */
 export function stripSecrets(env = process.env, { keep = [] } = {}) {
   const out = {};
   for (const [k, v] of Object.entries(env)) {

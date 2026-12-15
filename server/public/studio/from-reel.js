@@ -1,6 +1,6 @@
-// Tab "Dựng từ mẫu": nút "Sửa tiếp trong Studio" trên thẻ video đã dựng xong → POST /api/edits/from-reel {job}
-// (edit/reel.mjs: giữ nguyên, tách track giọng/nhạc nếu reel còn tiếng riêng) rồi mở thẳng Studio #/edit/<id>.
-// Studio có link "↩ Reel" (#reel/<id>) quay về đúng thẻ video đó.
+// "Build from template" tab: the "Continue editing in Studio" button on a finished video card → POST /api/edits/from-reel {job}
+// (edit/reel.mjs: keeps the cut, splits voice/music tracks if the reel still has separate audio) then opens Studio directly at #/edit/<id>.
+// Studio has an "↩ Reel" link (#reel/<id>) that goes back to that same video card.
 import { $, t, I, postJSON } from './util.js';
 
 document.addEventListener('click', async (e) => {

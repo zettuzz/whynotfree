@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Kiểm lớp kịch bản (generator/story.mjs) — không gọi mạng, không cần khoá AI.
+// Checks the story layer (generator/story.mjs) — no network, no AI key needed.
 //   node server/test/story-check.mjs
-// Phủ: playbook (platform/hook/structure/cta), ép ngôn ngữ, thời lượng 3–12s nối tiếp,
-//      beat hợp lệ, cảnh báo lời đọc dài, cảnh báo số liệu (kể cả số viết bằng chữ), JSON bị cắt đuôi.
+// Covers: playbook (platform/hook/structure/cta), language forcing, 3–12 s contiguous durations,
+//      valid beats, long-narration warnings, number warnings (including numbers written as words), truncated JSON.
 import { buildStoryPrompt, parseStory, storyToContent, STORY_PRESETS, STORY_MAX_CHARS } from '../../generator/story.mjs';
 import { LLMError, isAuthError, isTransientError } from '../../generator/llm.mjs';
 
@@ -32,16 +32,16 @@ const base = {
 const p = (extra = {}) => buildStoryPrompt({ idea: 'an idea about money', durationS: 30, lang: 'en', ...extra });
 
 ok(STORY_PRESETS.platforms.length >= 3 && STORY_PRESETS.hooks.length >= 5 && STORY_PRESETS.structures.length >= 4 && STORY_PRESETS.ctas.length >= 5,
-  'presets: đủ platform / hook / structure / cta');
-ok(STORY_PRESETS.platforms.every((x) => x.id && x.label && typeof x.rule === 'string'), 'presets: mỗi mục có id, label, rule');
-ok(STORY_PRESETS.hooks.some((x) => x.id === 'auto' && x.rule === ''), 'presets: hook auto không chèn luật');
+  'presets: all platform / hook / structure / cta present');
+ok(STORY_PRESETS.platforms.every((x) => x.id && x.label && typeof x.rule === 'string'), 'presets: each entry has id, label, rule');
+ok(STORY_PRESETS.hooks.some((x) => x.id === 'auto' && x.rule === ''), 'presets: hook auto adds no rule');
 
 const enPrompt = p();
 ok(enPrompt.includes('Output language: write ALL user-facing text') && enPrompt.includes('in natural English'),
-  'prompt: ép ngôn ngữ tiếng Anh');
-ok(enPrompt.includes('Return EXACTLY one JSON block'), 'prompt: chỉ trả 1 khối JSON');
-ok(enPrompt.includes('NEVER invent'), 'prompt: cấm bịa số');
-ok(!enPrompt.includes('required language: "auto"'), 'prompt: không lộ id preset vào ngôn ngữ');
+  'prompt: forces English output');
+ok(enPrompt.includes('Return EXACTLY one JSON block'), 'prompt: returns exactly one JSON block');
+ok(enPrompt.includes('NEVER invent'), 'prompt: forbids inventing numbers');
+ok(!enPrompt.includes('required language: "auto"'), 'prompt: preset id never leaks into the language');
 
 for (const [field, id, needle] of [
   ['platform', 'reels', 'Platform Instagram Reels'],
@@ -57,109 +57,109 @@ for (const [field, id, needle] of [
 }
 
 const full = p({ platform: 'shorts', hook: 'loop', structure: 'aida', ctaType: 'comment', series: 'Money basics, part 2', keywords: 'index fund, compounding' });
-ok(full.includes('Platform YouTube Shorts'), 'playbook: nền tảng Shorts');
+ok(full.includes('Platform YouTube Shorts'), 'playbook: Shorts platform');
 ok(full.includes('Series: this is part of "Money basics, part 2"'), 'playbook: series');
-ok(full.includes('index fund, compounding'), 'playbook: từ khoá');
-ok(full.includes('## Playbook for this request'), 'playbook: có mục riêng');
-ok(p({ platform: 'nope' }).includes('Platform TikTok'), 'playbook: id lạ quay về mặc định (không nổ)');
+ok(full.includes('index fund, compounding'), 'playbook: keywords');
+ok(full.includes('## Playbook for this request'), 'playbook: has its own section');
+ok(p({ platform: 'nope' }).includes('Platform TikTok'), 'playbook: unknown id falls back to the default (does not crash)');
 
-// ---- 1b. mục Request details chỉ hiện khi có dữ liệu ----
-ok(!enPrompt.includes('## Request details'), 'details: không có mục khi không nhập gì');
+// ---- 1b. the Request details section only shows when there is data ----
+ok(!enPrompt.includes('## Request details'), 'details: no section when nothing is entered');
 const det = p({ tone: 'calm, dry', audience: 'first-time investors', brand: 'Lumfin', cta: 'Save this for later' });
-ok(det.includes('## Request details'), 'details: có mục khi nhập');
+ok(det.includes('## Request details'), 'details: section present when entered');
 ok(det.includes('- Tone of voice: calm, dry.') && det.includes('- Viewer: first-time investors.'), 'details: tone + audience');
 ok(det.includes('- Channel / brand: Lumfin') && det.includes('CTA the user wants: "Save this for later"'), 'details: brand + cta');
-ok(!det.includes('- Tone of voice: .'), 'details: không sinh dòng rỗng');
+ok(!det.includes('- Tone of voice: .'), 'details: never emits an empty line');
 
-// ---- 1c. engine auto chuyển OpenCode khi provider sập (không chỉ khi khoá sai) ----
+// ---- 1c. engine auto switches to OpenCode when the provider is down (not only on a bad key) ----
 const llm = (status, code) => new LLMError('x', { status, code });
-ok(isAuthError(llm(401, 'invalid')) && isAuthError(llm(403, 'forbidden')), 'fallback: 401/403 là lỗi khoá');
-ok(!isAuthError(llm(502, 'server')), 'fallback: 502 không phải lỗi khoá');
+ok(isAuthError(llm(401, 'invalid')) && isAuthError(llm(403, 'forbidden')), 'fallback: 401/403 are key errors');
+ok(!isAuthError(llm(502, 'server')), 'fallback: 502 is not a key error');
 for (const [status, code, name] of [
-  [502, 'server', '502 máy chủ lỗi'],
-  [503, 'server', '503 quá tải'],
-  [429, 'rate_limited', '429 giới hạn lượt'],
-  [null, 'network', 'không kết nối được'],
-  [null, 'timeout', 'quá thời gian'],
-  [null, 'bad_response', 'trả sai dạng API'],
+  [502, 'server', '502 server error'],
+  [503, 'server', '503 overloaded'],
+  [429, 'rate_limited', '429 rate limited'],
+  [null, 'network', 'cannot connect'],
+  [null, 'timeout', 'timed out'],
+  [null, 'bad_response', 'malformed API response'],
 ]) {
-  ok(isTransientError(llm(status, code)), `fallback: ${name} → chuyển OpenCode`);
+  ok(isTransientError(llm(status, code)), `fallback: ${name} → switch to OpenCode`);
 }
-ok(!isTransientError(llm(400, 'bad_request')), 'fallback: 400 giữ nguyên lỗi');
-ok(!isTransientError(llm(404, 'not_found')), 'fallback: 404 giữ nguyên lỗi');
+ok(!isTransientError(llm(400, 'bad_request')), 'fallback: 400 keeps the error');
+ok(!isTransientError(llm(404, 'not_found')), 'fallback: 404 keeps the error');
 ok(buildStoryPrompt({ idea: 'x', lang: 'vi' }).includes('in natural Vietnamese'), 'prompt: lang vi');
-ok(!buildStoryPrompt({ idea: 'x' }).includes('Required language'), 'prompt: không có lang = theo ngôn ngữ ý tưởng');
+ok(!buildStoryPrompt({ idea: 'x' }).includes('Required language'), 'prompt: no lang = follow the idea language');
 
-// ---- 2. parse cơ bản ----
+// ---- 2. basic parse ----
 const st = parseStory(JSON_BLOCK(base), { durationS: 30, lang: 'en', idea: '80 percent quit by February, ten minute rule' });
-ok(st.scenes.length === 5, 'parse: 5 cảnh');
-ok(st.scenes[0].beat === 'hook', 'parse: cảnh 1 là hook');
-ok(st.scenes.at(-1).beat === 'cta', 'parse: cảnh cuối là cta (có CTA)');
-ok(st.scenes.some((s) => s.beat === 'payoff'), 'parse: có payoff');
-ok(st.scenes[0].from === 0 && st.scenes.at(-1).to === 30, 'parse: from 0 → to = tổng thời lượng');
-ok(st.scenes.every((s, i) => i === 0 || s.from === st.scenes[i - 1].to), 'parse: các cảnh nối tiếp không hở');
-ok(st.scenes.every((s) => s.to - s.from >= 3 && s.to - s.from <= 12.01), 'parse: mỗi cảnh 3–12 giây');
-ok(st.language === 'en' && st.voiceLang === 'en', 'parse: giữ ngôn ngữ');
-ok(st.warnings.length === 0, 'parse: không cảnh báo khi số có trong ý tưởng (ten ≈ 10)', JSON.stringify(st.warnings));
+ok(st.scenes.length === 5, 'parse: 5 scenes');
+ok(st.scenes[0].beat === 'hook', 'parse: scene 1 is the hook');
+ok(st.scenes.at(-1).beat === 'cta', 'parse: last scene is the cta (CTA present)');
+ok(st.scenes.some((s) => s.beat === 'payoff'), 'parse: has a payoff');
+ok(st.scenes[0].from === 0 && st.scenes.at(-1).to === 30, 'parse: from 0 → to = total duration');
+ok(st.scenes.every((s, i) => i === 0 || s.from === st.scenes[i - 1].to), 'parse: scenes are contiguous with no gaps');
+ok(st.scenes.every((s) => s.to - s.from >= 3 && s.to - s.from <= 12.01), 'parse: each scene 3–12 seconds');
+ok(st.language === 'en' && st.voiceLang === 'en', 'parse: keeps the language');
+ok(st.warnings.length === 0, 'parse: no warning when the number is in the idea (ten ≈ 10)', JSON.stringify(st.warnings));
 
-// ---- 3. cảnh báo ----
+// ---- 3. warnings ----
 const warn = parseStory(JSON_BLOCK(base), { durationS: 30, lang: 'en', idea: 'people quit the gym in winter' });
-ok(warn.warnings.some((w) => /Số liệu không có trong ý tưởng/.test(w)), 'warning: số lạ bị bắt', JSON.stringify(warn.warnings));
-ok(warn.warnings.some((w) => w.includes('80')), 'warning: nêu đúng số 80');
+ok(warn.warnings.some((w) => /Numbers not in the idea/.test(w)), 'warning: unknown number is caught', JSON.stringify(warn.warnings));
+ok(warn.warnings.some((w) => w.includes('80')), 'warning: names the exact number 80');
 
 const autoCta = { ...base, scenes: base.scenes.slice(0, 4), cta: '', totalDurationS: 24 };
 const stAuto = parseStory(JSON_BLOCK(autoCta), { durationS: 24, lang: 'en' });
-ok(stAuto.scenes.at(-1).beat === 'payoff', 'parse: không CTA thì kết ở payoff');
-ok(stAuto.cta === '', 'parse: cta rỗng giữ rỗng');
+ok(stAuto.scenes.at(-1).beat === 'payoff', 'parse: without a CTA it ends on the payoff');
+ok(stAuto.cta === '', 'parse: empty cta stays empty');
 
-// ---- 4. thời lượng lệch / quá ngắn / quá dài ----
+// ---- 4. duration mismatch / too short / too long ----
 const wide = { ...base, scenes: [
   { from: 0, to: 2, beat: 'hook', onScreen: ['h'], narration: 'Hook.', visual: 'v', shot: 'w' },
   { from: 2, to: 50, beat: 'payoff', onScreen: ['p'], narration: 'Payoff.', visual: 'v', shot: 'w' },
 ], cta: '', totalDurationS: 30 };
 const stWide = parseStory(JSON_BLOCK(wide), { durationS: 30, lang: 'en' });
-ok(stWide.scenes.every((s) => s.to - s.from <= 12.01), 'parse: cảnh 48 giây bị tách ≤ 12 giây');
-ok(stWide.scenes.at(-1).to === 30, 'parse: tổng vẫn đúng 30 giây');
+ok(stWide.scenes.every((s) => s.to - s.from <= 12.01), 'parse: a 48 s scene is split to ≤ 12 s');
+ok(stWide.scenes.at(-1).to === 30, 'parse: the total is still exactly 30 s');
 
 const stShort = parseStory(JSON_BLOCK(base), { durationS: 8, lang: 'en' });
-ok(stShort.scenes.length >= 2 && stShort.scenes.at(-1).to === 8, 'parse: 8 giây gộp cảnh cho khớp tổng');
-ok(stShort.scenes.every((s) => s.to > s.from), 'parse: không cảnh rỗng sau khi gộp');
+ok(stShort.scenes.length >= 2 && stShort.scenes.at(-1).to === 8, 'parse: 8 s merges scenes to match the total');
+ok(stShort.scenes.every((s) => s.to > s.from), 'parse: no empty scene after merging');
 
-// ---- 5. JSON bị cắt / rác quanh JSON ----
+// ---- 5. truncated JSON / junk around the JSON ----
 const tailCut = '```json\n' + JSON.stringify(base).slice(0, 400);
 ok((() => { try { parseStory(tailCut, { durationS: 30 }); return true; } catch { return true; } })(),
-  'parse: JSON cắt đuôi không làm crash tiến trình');
+  'parse: truncated JSON does not crash the process');
 const noisy = 'Đây là kịch bản:\n\n' + JSON_BLOCK(base) + '\n\nChúc bạn thành công!';
-ok(parseStory(noisy, { durationS: 30 }).scenes.length === 5, 'parse: bỏ chữ thừa trước/sau JSON');
+ok(parseStory(noisy, { durationS: 30 }).scenes.length === 5, 'parse: drops extra text before/after the JSON');
 ok((() => { try { parseStory('không có json', { durationS: 30 }); return false; } catch (e) { return /JSON/.test(e.message); } })(),
-  'parse: không có JSON → lỗi rõ ràng');
-ok((() => { try { parseStory(JSON_BLOCK({ ...base, scenes: [] }), { durationS: 30 }); return false; } catch (e) { return /cảnh/.test(e.message); } })(),
-  'parse: scenes rỗng → lỗi rõ ràng');
+  'parse: no JSON → clear error');
+ok((() => { try { parseStory(JSON_BLOCK({ ...base, scenes: [] }), { durationS: 30 }); return false; } catch (e) { return /no scenes/.test(e.message); } })(),
+  'parse: empty scenes → clear error');
 
-// ---- 6. nội dung để dán vào ô Nội dung ----
+// ---- 6. content to paste into the Content box ----
 const content = storyToContent(st);
-ok(content.startsWith('Topic: The 10-minute rule'), 'content: có dòng chủ đề');
-ok(/Scene 1 \(0–3s, hook\):/.test(content), 'content: có số cảnh + mốc giây + beat');
-ok(content.includes('On screen: 80% quit by Feb'), 'content: có chữ trên màn');
-ok(content.includes('Narration: Eighty percent'), 'content: có lời đọc');
-ok(content.includes('CTA: Save this'), 'content: CTA luôn ở cuối');
-ok(storyToContent(st).length <= STORY_MAX_CHARS, 'content: không vượt trần ký tự');
+ok(content.startsWith('Topic: The 10-minute rule'), 'content: has the topic line');
+ok(/Scene 1 \(0–3s, hook\):/.test(content), 'content: has the scene number + seconds + beat');
+ok(content.includes('On screen: 80% quit by Feb'), 'content: has the on-screen text');
+ok(content.includes('Narration: Eighty percent'), 'content: has the narration');
+ok(content.includes('CTA: Save this'), 'content: CTA always at the end');
+ok(storyToContent(st).length <= STORY_MAX_CHARS, 'content: never exceeds the character cap');
 const huge = { ...st, scenes: st.scenes.map((s) => ({ ...s, narration: 'x'.repeat(400) })) };
-ok(storyToContent(huge).includes('CTA:'), 'content: cắt bớt vẫn giữ CTA');
+ok(storyToContent(huge).includes('CTA:'), 'content: trimming still keeps the CTA');
 
-// ---- 7. chuẩn hoá đầu vào cảnh ----
+// ---- 7. scene input normalization ----
 const messy = { ...base, scenes: [
   { from: -5, to: 0, beat: 'hook', onScreen: ['a', 'b', 'c', 'd'], narration: '  nhiều   khoảng trắng  ', visual: 'v', shot: 'w' },
   { from: 24, to: 30, beat: 'unknown-beat', onScreen: 'một dòng', narration: 'ok', visual: 'v', shot: 'w' },
 ], cta: '' };
 const stMessy = parseStory(JSON_BLOCK(messy), { durationS: 30, lang: 'en' });
-ok(stMessy.scenes.every((s) => s.from >= 0 && s.to <= 30), 'parse: kẹp from/to vào [0, tổng]');
-ok(stMessy.scenes.every((s) => s.onScreen.length <= 3), 'parse: onScreen tối đa 3 dòng');
-ok(stMessy.scenes.every((s) => ['hook', 'setup', 'turn', 'payoff', 'cta'].includes(s.beat)), 'parse: beat lạ → setup');
-ok(stMessy.scenes[0].narration === 'nhiều khoảng trắng', 'parse: gộp khoảng trắng trong lời đọc');
-ok(stMessy.scenes[0].onScreen.join('') !== 'abcd', 'parse: không nhận onScreen rác 4 dòng');
+ok(stMessy.scenes.every((s) => s.from >= 0 && s.to <= 30), 'parse: clamps from/to into [0, total]');
+ok(stMessy.scenes.every((s) => s.onScreen.length <= 3), 'parse: onScreen at most 3 lines');
+ok(stMessy.scenes.every((s) => ['hook', 'setup', 'turn', 'payoff', 'cta'].includes(s.beat)), 'parse: unknown beat → setup');
+ok(stMessy.scenes[0].narration === 'nhiều khoảng trắng', 'parse: collapses whitespace in the narration');
+ok(stMessy.scenes[0].onScreen.join('') !== 'abcd', 'parse: rejects 4-line junk onScreen');
 
-// ---- 8. HTTP (tuỳ chọn): node server/test/story-check.mjs 4400 ----
+// ---- 8. HTTP (optional): node server/test/story-check.mjs 4400 ----
 const port = process.argv[2];
 if (port) {
   const base = `http://127.0.0.1:${port}`;
@@ -167,23 +167,23 @@ if (port) {
 
   try {
     const r = await get('/api/story/presets');
-    ok(r.status === 200 && /json/.test(r.type), 'HTTP: GET /api/story/presets trả JSON', `${r.status} ${r.type}`);
+    ok(r.status === 200 && /json/.test(r.type), 'HTTP: GET /api/story/presets returns JSON', `${r.status} ${r.type}`);
     const j = JSON.parse(r.text);
-    ok(STORY_PRESETS.platforms.length === j.platforms.length && STORY_PRESETS.hooks.length === j.hooks.length, 'HTTP: presets khớp module');
-    ok(j.platforms && j.hooks && j.structures && j.ctas, 'HTTP: presets đủ 4 nhóm');
+    ok(STORY_PRESETS.platforms.length === j.platforms.length && STORY_PRESETS.hooks.length === j.hooks.length, 'HTTP: presets match the module');
+    ok(j.platforms && j.hooks && j.structures && j.ctas, 'HTTP: presets have all 4 groups');
   } catch (e) { ok(false, 'HTTP: GET /api/story/presets', e.message); }
 
   try {
     const r = await get('/script');
-    ok(r.status === 200 && /html/.test(r.type), 'HTTP: GET /script là trang HTML', `${r.status} ${r.type}`);
-    ok(r.text.includes('/script.js') && r.text.includes('/script.css'), 'HTTP: trang /script nạp js + css riêng');
-    ok(r.text.includes('id="ssIdea"') && r.text.includes('id="ssPlatform"'), 'HTTP: trang /script có form + chip');
-    ok(!r.text.includes('lang-sw'), 'HTTP: trang /script không còn công tắc ngôn ngữ');
+    ok(r.status === 200 && /html/.test(r.type), 'HTTP: GET /script is an HTML page', `${r.status} ${r.type}`);
+    ok(r.text.includes('/script.js') && r.text.includes('/script.css'), 'HTTP: /script page loads its own js + css');
+    ok(r.text.includes('id="ssIdea"') && r.text.includes('id="ssPlatform"'), 'HTTP: /script page has the form + chips');
+    ok(!r.text.includes('lang-sw'), 'HTTP: /script page no longer has the language switch');
   } catch (e) { ok(false, 'HTTP: GET /script', e.message); }
 
   try {
     const r = await get('/script/');
-    ok(r.status === 200 && /html/.test(r.type), 'HTTP: GET /script/ cũng là trang HTML', `${r.status}`);
+    ok(r.status === 200 && /html/.test(r.type), 'HTTP: GET /script/ is also an HTML page', `${r.status}`);
   } catch (e) { ok(false, 'HTTP: GET /script/', e.message); }
 
   try {
@@ -191,8 +191,8 @@ if (port) {
     const list = JSON.parse(r.text);
     ok(r.status === 200 && list.length > 0, 'HTTP: GET /api/templates', `${r.status}`);
     ok(list.filter((x) => x.source === 'builtin').every((x) => typeof x.nameEn === 'string' && x.nameEn.length > 0),
-      'HTTP: mọi mẫu gốc có nameEn (giao diện chỉ tiếng Anh)');
-    ok(list.filter((x) => x.source === 'builtin').every((x) => typeof x.genreEn === 'string'), 'HTTP: mẫu gốc có genreEn');
+      'HTTP: every builtin template has nameEn (the UI is English only)');
+    ok(list.filter((x) => x.source === 'builtin').every((x) => typeof x.genreEn === 'string'), 'HTTP: builtin templates have genreEn');
   } catch (e) { ok(false, 'HTTP: GET /api/templates', e.message); }
 }
 

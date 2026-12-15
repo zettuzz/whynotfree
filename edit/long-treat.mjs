@@ -1,6 +1,6 @@
-// Cắt clip dài — "edit thêm nếu gốc chưa sẵn": máy quyết cách xử lý từng ứng viên (decideTreat, bảng mục 7.1 của
-// docs/design/cat-clip-dai.md) và áp lên EDL của reel (applyTreat, gọi trong pipeline.buildEdl).
-// treat: {reframe: 'face'|'fill'|'none', captions: 'on'|'off', graphics: 'on'|'off', zoom: 'on'|'off', cut: 'tidy'|'keep', why: [mã], multi?}
+// Long-clip cutting — "extra edit if the source is not ready": the machine decides each candidate's treatment (decideTreat, table in §7.1 of
+// docs/design/cat-clip-dai.md) and applies it to the reel's EDL (applyTreat, called in pipeline.buildEdl).
+// treat: {reframe: 'face'|'fill'|'none', captions: 'on'|'off', graphics: 'on'|'off', zoom: 'on'|'off', cut: 'tidy'|'keep', why: [codes], multi?}
 
 export const TREAT_KEYS = ['reframe', 'captions', 'graphics', 'zoom', 'cut'];
 export const TREAT_VALUES = { reframe: ['face', 'fill', 'none'], captions: ['on', 'off'], graphics: ['on', 'off'], zoom: ['on', 'off'], cut: ['tidy', 'keep'] };
@@ -9,8 +9,8 @@ const RATIO_WH = { '9:16': 9 / 16, '16:9': 16 / 9, '4:3': 4 / 3, '3:4': 3 / 4 };
 const median = (xs) => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 /**
- * Tóm tắt hình trong [start, end] (giây nguồn) từ visual.json: số mặt thường gặp, tỉ lệ khung có mặt, cỡ mặt lớn nhất
- * (theo chiều cao khung nội dung), số cảnh cắt/phút, bố cục.
+ * Summarises the picture in [start, end] (source seconds) from visual.json: most common face count, share of frames with a face, largest face size
+ * (by content-frame height), shot cuts per minute, layout.
  */
 export function visualWindow(visual, start, end) {
   if (!visual || !Array.isArray(visual.faces)) return null;
@@ -34,17 +34,17 @@ export function visualWindow(visual, start, end) {
   return { layout, faces, faceShare: +faceShare.toFixed(2), faceHeight, shotsPerMin };
 }
 
-/** Tỉ lệ (rộng/cao) của khung nội dung (bỏ viền đen) trong visual.json, không có thì của nguồn. */
+/** Aspect (width/height) of the content frame (black bars removed) from visual.json, else the source's. */
 export function contentAspect(visual, src) {
   const b = visual?.contentBox; if (b && b[2] > 0 && b[3] > 0) return b[2] / b[3];
   return src?.width && src?.height ? src.width / src.height : 16 / 9;
 }
 
 /**
- * Bảng quyết định (xét từ trên xuống): phụ đề cháy hình + đúng khung → giữ nguyên; phụ đề + khác khung → cả hình;
- * đúng khung → không cắt khung; không/ít mặt → cả hình, không zoom; 1 người / đa máy quay → bám mặt;
- * 2+ người cùng khung → bám mặt to nhất + cờ multi (giai đoạn 3: theo người nói).
- * sourceCaptions: 'yes' | 'no'. vw: visualWindow(...). Trả treat (why = mã lý do, UI tự dịch).
+ * Decision table (top to bottom): burned-in captions + right frame → keep as is; captions + other frame → whole picture;
+ * right frame → no cropping; no/few faces → whole picture, no zoom; 1 person / multiple cameras → track the face;
+ * 2+ people in frame → track the biggest face + multi flag (phase 3: follow the speaker).
+ * sourceCaptions: 'yes' | 'no'. vw: visualWindow(...). Returns treat (why = reason codes, the UI translates them).
  */
 export function decideTreat({ aspect, ratio = '9:16', sourceCaptions = 'no', vw = null }) {
   const want = RATIO_WH[ratio] || 9 / 16;
@@ -60,17 +60,17 @@ export function decideTreat({ aspect, ratio = '9:16', sourceCaptions = 'no', vw 
   return { reframe: 'face', captions: 'on', graphics: 'on', zoom: 'on', cut: 'tidy', why: [L === 'multicam' ? 'multicam' : 'oneFace', 'noCaptions'] };
 }
 
-/** Giá trị dùng khi dựng = máy quyết + người dùng ghi đè (chỉ nhận giá trị hợp lệ). */
+/** Value used at build time = machine decision + user override (only valid values accepted). */
 export function effectiveTreat(treat, override = {}) {
   const t = { ...treat };
   for (const k of TREAT_KEYS) if (TREAT_VALUES[k].includes(override?.[k])) t[k] = override[k];
-  // phụ đề tắt mà vẫn cắt ngập ngừng thì phụ đề cháy hình sẽ nhảy: người dùng tắt phụ đề → không tự đổi cut, chỉ ghi đè gì dùng nấy
+  // with captions off but filler still cut, burned-in captions would jump: the user turned captions off → never auto-change cut, use exactly the override
   return t;
 }
 
 /**
- * Áp cách xử lý lên EDL của reel (sau compileEdl, cùng chỗ keepWhole). range: {start, end} giây trên file nguồn ngắn.
- * keep = chỉ cắt đúng vào/ra (+ chuẩn âm của bước tiếng), không cắt ngập ngừng bên trong, không móc/sfx.
+ * Applies the treatment to the reel's EDL (after compileEdl, next to keepWhole). range: {start, end} seconds on the short source file.
+ * keep = cut exactly on in/out (+ audio levelling from the audio step), no filler cutting inside, no hook/sfx.
  */
 export function applyTreat(edl, treat, ing, range) {
   if (!treat) return edl;
@@ -80,21 +80,21 @@ export function applyTreat(edl, treat, ing, range) {
   if (treat.graphics === 'off') e.graphics = [];
   if (treat.zoom === 'off') e.zooms = [];
   if (treat.cut === 'keep' && range) {
-    // range đã nằm ở giữa khoảng lặng (snapEdges/refineEdges): không đệm lần 2
+    // range already sits in the middle of a silence (snapEdges/refineEdges): no second padding
     const a = Math.max(0, range.start); const b = Math.min(ing.source.duration, range.end);
     e.keep = [{ start: +a.toFixed(3), end: +b.toFixed(3) }]; e.removed = []; e.hook = null; e.sfx = [];
   } else if (range && Array.isArray(e.keep) && e.keep.length) {
-    // gọn (tidy): giữa đoạn vẫn cắt lặng/ậm ừ như edit thường, nhưng 2 MÉP NGOÀI lấy đúng mép đã đo trên tiếng thật
-    // (whisper của reel hay báo chữ đầu muộn ~0,4 s → mép "edge" của edit thường lẹm mất âm đầu, vd "Năm" của "5070")
+    // tidy: filler/hesitations inside are still cut like a normal edit, but the 2 OUTER edges use the edges measured on the real audio
+    // (the reel's whisper often reports the first word ~0.4 s late → the normal edit's "edge" clips the first sound, e.g. the "five" of "5070")
     const dur = ing.source.duration;
     const keep = e.keep.map((k) => ({ ...k }));
     const a = Math.max(0, range.start); const b = Math.min(dur, range.end);
-    // chỉ khi mép edit thường nằm sát mép đã đo (≤ 0,6 s): xa hơn là LLM đã chủ ý bỏ mấy chữ đầu/cuối → giữ ý đó
+    // only when the normal edit's edge is close to the measured one (≤ 0.6 s): further away means the LLM deliberately dropped words there → respect that
     const NEAR = 0.6;
     if (a < keep[0].end && Math.abs(keep[0].start - a) <= NEAR) keep[0].start = +a.toFixed(3);
     const z = keep.length - 1;
     if (b > keep[z].start && Math.abs(keep[z].end - b) <= NEAR) keep[z].end = +b.toFixed(3);
-    // mốc chữ phụ đề lệch ra ngoài mép mới (whisper sớm/muộn vài trăm ms) → kẹp vào trong đoạn giữ
+    // subtitle word timestamps poking outside the new edges (whisper is a few hundred ms early/late) → clamp into the kept span
     if (Array.isArray(e.captions?.words) && e.captions.words.length) {
       const k0 = keep[0].start; const k1 = keep[z].end;
       e.captions = { ...e.captions, words: e.captions.words.map((w) => {
@@ -112,8 +112,8 @@ export function applyTreat(edl, treat, ing, range) {
   return e;
 }
 
-// ---- mép theo tiếng thật (không theo mốc whisper) ----
-/** Mức tiếng (dB so với full scale) mỗi khung `frame` giây từ PCM s16le mono. */
+// ---- edges from the real audio (not whisper timestamps) ----
+/** Audio level (dB from full scale) per `frame` seconds from mono s16le PCM. */
 export function frameLevels(buf, rate = 16000, frame = 0.02) {
   const n = Math.floor(buf.length / 2); const w = Math.max(1, Math.round(rate * frame));
   const out = new Float32Array(Math.floor(n / w));
@@ -126,11 +126,11 @@ export function frameLevels(buf, rate = 16000, frame = 0.02) {
 }
 const pct = (arr, q) => { const a = Array.from(arr).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(q * a.length))] : -90; };
 /**
- * Chỉnh mép reel vào khoảng lặng THẬT ngoài chữ đầu/chữ cuối. whisper hay báo chữ bắt đầu muộn (âm đầu "n", "m" nhẹ)
- * nên giữa khoảng hở theo mốc chữ có khi vẫn nằm trong chữ. Mép vào: từ mốc chữ đầu (ws) lùi tới khung lặng đầu tiên
- * rồi lấy giữa đoạn lặng đó (tối đa 0,4 s trước tiếng); mép ra: từ mốc hết chữ cuối (we) tiến tới khung lặng đầu tiên,
- * lấy giữa đoạn lặng (tối đa 0,4 s sau tiếng). Không tìm thấy lặng trong [lo, hi] (mốc chữ liền kề) → giữ start/end cũ.
- * levels: dB/khung; mọi mốc tính bằng giây trên cùng trục với levels. Trả {start, end, inQuiet, outQuiet}.
+ * Snaps reel edges into the REAL silence outside the first/last word. whisper often reports words starting late (soft first sounds)
+ * so the gap midpoint from word timestamps can still be inside the word. In edge: from the first word timestamp (ws) back to the first silent frame
+ * then its middle (at most 0.4 s before the sound); out edge: from the last word end (we) forward to the first silent frame,
+ * its middle (at most 0.4 s after the sound). No silence found in [lo, hi] (words touching) → keep the old start/end.
+ * levels: dB/frame; all timestamps in seconds on the same axis as levels. Returns {start, end, inQuiet, outQuiet}.
  */
 export function refineEdges(levels, frame, { start, end, ws, we, lo = 0, hi = Infinity }) {
   if (!levels?.length) return { start, end, inQuiet: false, outQuiet: false, inDip: false, outDip: false };
@@ -139,7 +139,7 @@ export function refineEdges(levels, frame, { start, end, ws, we, lo = 0, hi = In
   const N = levels.length; const fi = (t) => Math.max(0, Math.min(N - 1, Math.floor(t / frame)));
   const isQ = (f) => levels[f] <= quiet;
   let s = start; let e = end; let inQuiet = false; let outQuiet = false;
-  // vào: lùi từ ws tìm khung lặng cuối (q1), rồi lùi tiếp tới hết đoạn lặng (q0)
+  // in: from ws look back for the last silent frame (q1), then continue back to the start of that silence (q0)
   const loF = fi(Math.max(0, lo)); let f = fi(ws);
   while (f >= loF && !isQ(f)) f--;
   if (f >= loF) {
@@ -147,7 +147,7 @@ export function refineEdges(levels, frame, { start, end, ws, we, lo = 0, hi = In
     const q0 = Math.max(lo, (f + 1) * frame);
     s = +Math.max(q0 + (q1 - q0) / 2, q1 - 0.4, 0).toFixed(3); inQuiet = true;
   }
-  // ra: tiến từ we tìm khung lặng đầu (q0), rồi tiến tới hết đoạn lặng (q1)
+  // out: from we look forward for the first silent frame (q0), then continue to the end of that silence (q1)
   const hiF = fi(Math.min(hi, N * frame)); f = fi(we);
   while (f <= hiF && !isQ(f)) f++;
   if (f <= hiF) {
@@ -155,8 +155,8 @@ export function refineEdges(levels, frame, { start, end, ws, we, lo = 0, hi = In
     const q1 = Math.min(hi, f * frame);
     e = +Math.min(q0 + (q1 - q0) / 2, q0 + 0.4).toFixed(3); outQuiet = true;
   }
-  // không có lặng (nói liền, câu bị tách giữa chừng): cắt ở chỗ TRŨNG nhất quanh mốc chữ, nếu trũng rõ (≥ 8 dB dưới giữa cửa sổ)
-  // — whisper lệch ~0,2–0,4 s nên mốc chữ có thể rơi vào đuôi chữ trước ("các" của "cũng như các | bên…")
+  // no silence (continuous speech, sentence split mid-way): cut at the deepest DIP around the word timestamp, if the dip is clear (≥ 8 dB below the window median)
+  // — whisper is off by ~0.2–0.4 s so the timestamp can land on the tail of the previous word
   const dip = (a, b) => {
     const fa = fi(Math.max(0, a)); const fb = fi(b); if (fb - fa < 3) return null;
     const win = Array.from(levels.slice(fa, fb + 1)); const med = pct(win, 0.5);
@@ -169,15 +169,15 @@ export function refineEdges(levels, frame, { start, end, ws, we, lo = 0, hi = In
   return { start: s, end: e, inQuiet, outQuiet, inDip, outDip };
 }
 
-// ---- khớp mép đoạn với lời chép lại của reel ----
+// ---- match span edges with the reel's own transcript ----
 const normW = (w) => String(w || '').toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '');
 const commonPrefix = (a, b) => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
 
 /**
- * Reel tự chép lời lại trên file nguồn ngắn: mốc chữ lệch với lời chép của clip dài, và có khi tách/gộp chữ khác
- * ("5070" ↔ "50 70"). Tìm chữ đầu/cuối của đoạn trong lời mới theo NỘI DUNG (vài chữ đầu/cuối của clip dài, so theo
- * chuỗi đã bỏ dấu cách), trong cửa sổ ±2 s quanh mép. Trả {from, to} (chỉ số trong words) hoặc null (không khớp).
- * words: [{w, s, e}] của reel; range: {start, end, head?: [chữ], tail?: [chữ]}.
+ * The reel re-transcribes the short source file: word timestamps differ from the long clip's transcript, and words may be split/merged differently
+ * ("5070" ↔ "50 70"). Finds the span's first/last word in the new transcript by CONTENT (a few words from the long clip's start/end, compared
+ * as a space-stripped string), within a ±2 s window around the edge. Returns {from, to} (indices in words) or null (no match).
+ * words: [{w, s, e}] of the reel; range: {start, end, head?: [words], tail?: [words]}.
  */
 export function alignRange(words, range, { win = 2 } = {}) {
   if (!range || !words?.length) return null;
@@ -204,7 +204,7 @@ export function alignRange(words, range, { win = 2 } = {}) {
     }
     if (best < Math.min(4, tail.length)) to = null;
   }
-  // không khớp nội dung: chữ có tâm trong đoạn (cách cũ)
+  // no content match: words whose midpoint is in the span (old way)
   if (from === null) { from = words.findIndex((w) => (w.s + w.e) / 2 >= range.start); if (from < 0) return null; }
   if (to === null) { to = -1; for (let i = words.length - 1; i >= 0; i--) if ((words[i].s + words[i].e) / 2 <= range.end) { to = i; break; } if (to < 0) return null; }
   return from <= to ? { from, to } : null;

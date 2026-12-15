@@ -1,9 +1,9 @@
-// Script Studio (/script): ý tưởng + playbook → POST /api/story → kịch bản sửa được → gửi sang trang dựng video.
-// Không framework. Chữ người dùng nhập luôn vào DOM qua value/textContent (không innerHTML) để tránh chèn thẻ.
+// Script Studio (/script): idea + playbook → POST /api/story → an editable script → send it to the video build page.
+// No framework. User text always reaches the DOM through value/textContent (never innerHTML) so tags cannot be injected.
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const T = (window.I18N?.srv) || ((s) => s); // dịch câu lỗi server sang tiếng Anh
+  const T = (window.I18N?.srv) || ((s) => s); // translate server error text into English
   const PENDING_KEY = 'lumreels.pendingStory';
   const DRAFT_KEY = 'lumreels.scriptDraft';
   const MAX_CHARS = 4000;
@@ -21,7 +21,7 @@
     result: null, // {story, content, engine, usage}
   };
 
-  // ---------- presets (server = nguồn chuẩn; hỏng thì dùng bản tối thiểu) ----------
+  // ---------- presets (the server is the source of truth; fall back to a minimal set if it fails) ----------
   const FALLBACK = {
     platforms: [{ id: 'tiktok', label: 'TikTok' }, { id: 'reels', label: 'Instagram Reels' }, { id: 'shorts', label: 'YouTube Shorts' }, { id: 'linkedin', label: 'LinkedIn video' }],
     hooks: [{ id: 'auto', label: 'Best fit (auto)' }, { id: 'stat', label: 'Shocking number' }, { id: 'question', label: 'Sharp question' }, { id: 'loop', label: 'Open loop' }, { id: 'contrarian', label: 'Contrarian take' }, { id: 'mistake', label: 'Costly mistake' }, { id: 'before_after', label: 'Before → after' }],
@@ -29,7 +29,7 @@
     ctas: [{ id: 'auto', label: 'Auto' }, { id: 'follow', label: 'Follow' }, { id: 'comment', label: 'Comment a keyword' }, { id: 'save', label: 'Save' }, { id: 'share', label: 'Share' }, { id: 'link', label: 'Link / profile' }, { id: 'none', label: 'No CTA' }],
   };
 
-  // Chip hiện tên ngắn ("PAS"), phần giải thích nằm ở title/aria: form gọn mà vẫn tra được.
+  // The chip shows the short name ("PAS"); the explanation lives in title/aria: a compact form that is still discoverable.
   const shortLabel = (x) => { const i = x.label.indexOf(' ('); return i > 0 ? x.label.slice(0, i) : x.label; };
 
   function chipGroup(box, items, key) {
@@ -52,11 +52,11 @@
     try {
       const r = await fetch('/api/story/presets');
       if (r.ok) state.presets = await r.json();
-    } catch { /* dùng bản tối thiểu */ }
+    } catch { /* use the minimal set */ }
     renderPresets();
   }
 
-  // ---------- chọn chip ----------
+  // ---------- chip selection ----------
   for (const [sel, key] of [['#ssPlatform', 'platform'], ['#ssHook', 'hook'], ['#ssStructure', 'structure'], ['#ssCta', 'ctaType'], ['#ssDur', 'durationS']]) {
     $(sel).addEventListener('click', (e) => {
       const b = e.target.closest('.ss-chip');
@@ -71,7 +71,7 @@
     });
   }
 
-  // ---------- đếm ký tự ----------
+  // ---------- character count ----------
   const idea = $('#ssIdea');
   const countChars = () => { $('#ssChars').textContent = idea.value.length; };
   idea.addEventListener('input', countChars);
@@ -83,7 +83,7 @@
     n.textContent = msg || '';
   }
 
-  // ---------- kịch bản → nội dung dán vào ô Nội dung (giống generator/story.mjs storyToContent) ----------
+  // ---------- script → content pasted into the Script box (same as storyToContent in generator/story.mjs) ----------
   function storyToContent(story) {
     const lines = [];
     if (story.title) lines.push(`Topic: ${story.title}`);
@@ -101,7 +101,7 @@
   const fmtDur = (s) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
   const engLabel = (r) => (r.engine === 'api' ? (r.usage?.provider || 'API') : 'OpenCode');
 
-  // ---------- vẽ kết quả ----------
+  // ---------- paint the result ----------
   function sceneHtml(s) {
     return `<article class="ss-scene" data-scene="${s.index}">
       <div class="ss-scene-head">
@@ -149,7 +149,7 @@
       </div>
       <div id="ssToast"></div>`;
 
-    // sửa cảnh → cập nhật story + content
+    // editing a scene → update story + content
     out.querySelectorAll('.ss-scene').forEach((card) => {
       card.querySelectorAll('[data-f]').forEach((el) => {
         el.addEventListener('input', () => {
@@ -173,9 +173,9 @@
     if (box) box.innerHTML = `<div class="ss-toast">${esc(msg)}</div>`;
   }
 
-  // ---------- lưu nháp để quay lại không mất ----------
+  // ---------- save a draft so coming back loses nothing ----------
   function saveDraft() {
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(state.result)); } catch { /* đầy bộ nhớ: bỏ qua */ }
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(state.result)); } catch { /* storage full: ignore */ }
   }
   function loadDraft() {
     try {
@@ -183,10 +183,82 @@
       if (!raw) return;
       const d = JSON.parse(raw);
       if (d?.story?.scenes?.length) { state.result = d; render(); }
-    } catch { /* nháp hỏng: bỏ qua */ }
+    } catch { /* draft unreadable: ignore */ }
   }
 
-  // ---------- gọi AI ----------
+  // ---------- OpenCode model (same as the video build page; one shared setting) ----------
+  let ocInfo = null;
+  const OC_KEY = 'lumreels.ocModel';
+  const ocStored = () => { try { return localStorage.getItem(OC_KEY) || ''; } catch { return ''; } };
+  function ocHint(extra) {
+    const h = $('#ssOcHint');
+    if (!h) return;
+    $('#ssOcSetDefault').disabled = !$('#ssOcModel')?.value;
+    if (extra) { h.textContent = extra; return; }
+    if (!ocInfo) { h.textContent = ''; return; }
+    if (!ocInfo.installed) { h.textContent = 'OpenCode not found on this machine.'; return; }
+    if (!ocInfo.models.length) { h.textContent = 'OpenCode has no usable models.'; return; }
+    h.textContent = (ocInfo.default ? `OpenCode default: ${ocInfo.default}.` : 'Could not read the OpenCode default.')
+      + (ocInfo.envModel ? ` OPENCODE_MODEL is ${ocInfo.envModel} (takes precedence).` : '')
+      + ' Change it in opencode.json or with the button; /models in the TUI only changes the open session.';
+  }
+  function renderOc() {
+    const sel = $('#ssOcModel');
+    if (!sel || !ocInfo) return;
+    const keep = sel.value || ocStored();
+    sel.replaceChildren();
+    const follow = document.createElement('option');
+    follow.value = '';
+    follow.textContent = ocInfo.default ? `Follow OpenCode default · ${ocInfo.default}` : 'Follow OpenCode default';
+    sel.appendChild(follow);
+    const byProv = new Map();
+    for (const id of ocInfo.models) {
+      const i = id.indexOf('/'), prov = i < 0 ? id : id.slice(0, i);
+      if (!byProv.has(prov)) byProv.set(prov, []);
+      byProv.get(prov).push(id);
+    }
+    for (const [prov, ids] of byProv) {
+      const g = document.createElement('optgroup');
+      g.label = prov;
+      for (const id of ids) {
+        const o = document.createElement('option');
+        o.value = id;
+        o.textContent = id.slice(prov.length + 1);
+        g.appendChild(o);
+      }
+      sel.appendChild(g);
+    }
+    if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+    $('#ssOcSetDefault').disabled = !sel.value;
+    ocHint();
+  }
+  function loadOc() {
+    return fetch('/api/opencode').then((r) => r.json()).then((d) => { ocInfo = d; renderOc(); }).catch(() => {});
+  }
+  $('#ssOcModel')?.addEventListener('change', () => {
+    try { localStorage.setItem(OC_KEY, $('#ssOcModel').value); } catch { /* ignore */ }
+    ocHint();
+  });
+  $('#ssOcSetDefault')?.addEventListener('click', async () => {
+    const model = $('#ssOcModel').value;
+    if (!model) return;
+    const b = $('#ssOcSetDefault');
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/opencode/default', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+      ocInfo = { ...ocInfo, default: d.model };
+      renderOc();
+      ocHint(`Wrote ${d.model} to ${String(d.file).split(/[\\/]/).pop()}. The CLI in this folder picks it up immediately.`);
+    } catch (e) {
+      ocHint(e.message);
+    } finally {
+      b.disabled = !$('#ssOcModel').value;
+    }
+  });
+
+  // ---------- call the AI ----------
   async function generate() {
     if (state.busy) return;
     const text = idea.value.trim();
@@ -199,7 +271,7 @@
     btn.querySelector('span').textContent = 'Writing…';
     note('Writing a ' + fmtDur(state.durationS) + ' script…');
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 130_000);
+    const timer = setTimeout(() => ctl.abort(), 250_000);
     try {
       const r = await fetch('/api/story', {
         method: 'POST',
@@ -210,6 +282,7 @@
           durationS: state.durationS,
           lang: 'en',
           engine: state.engine,
+          opencodeModel: $('#ssOcModel')?.value || undefined,
           platform: state.platform,
           hook: state.hook,
           structure: state.structure,
@@ -231,7 +304,7 @@
       note('Done — ' + j.story.scenes.length + ' scenes, ' + fmtDur(j.story.totalDurationS) + '.', 'ok');
       $('#ssResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
-      note(e.name === 'AbortError' ? 'Timed out after 130s. Try a shorter video or retry.' : T(e.message), 'err');
+      note(e.name === 'AbortError' ? 'Timed out after 250s. Try a shorter video, another OpenCode model, or retry.' : T(e.message), 'err');
     } finally {
       clearTimeout(timer);
       state.busy = false;
@@ -240,13 +313,13 @@
     }
   }
 
-  // ---------- đưa sang trang dựng video ----------
+  // ---------- hand off to the video build page ----------
   function send() {
     const r = state.result;
     if (!r) return;
     const content = storyToContent(r.story);
     const payload = { story: r.story, content, at: Date.now() };
-    try { localStorage.setItem(PENDING_KEY, JSON.stringify(payload)); } catch { /* bỏ qua */ }
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(payload)); } catch { /* ignore */ }
     location.href = '/?from=script';
   }
 
@@ -275,7 +348,7 @@
     toast('story.json downloaded.');
   }
 
-  // ---------- nút ----------
+  // ---------- buttons ----------
   $('#ssGo').addEventListener('click', generate);
   $('#ssEngine').addEventListener('change', (e) => { state.engine = e.target.value; });
   $('#ssClear').addEventListener('click', () => {
@@ -283,19 +356,20 @@
     countChars();
     for (const id of ['#ssAudience', '#ssTone', '#ssBrand', '#ssSeries', '#ssCtaText', '#ssKeywords']) $(id).value = '';
     state.result = null;
-    try { localStorage.removeItem(DRAFT_KEY); } catch { /* bỏ qua */ }
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
     note('');
     render();
     idea.focus();
   });
   idea.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } });
 
-  // Ctrl/Cmd+Enter từ ô ghi chú cũng chạy; Enter thường để xuống dòng.
+  // Ctrl/Cmd+Enter also runs from the notes box; a plain Enter starts a new line.
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target !== idea) { e.preventDefault(); generate(); }
   });
 
   render();
   loadPresets();
+  loadOc();
   loadDraft();
 })();

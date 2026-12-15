@@ -1,4 +1,4 @@
-// Chụp từng mục ở 375px (ảnh cả trang trên mobile dài quá giới hạn của Chrome).
+// Screenshot each section at 375px (a full-page mobile shot is taller than Chrome's limit).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

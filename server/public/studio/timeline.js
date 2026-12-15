@@ -1,7 +1,7 @@
-// Timeline đáy Studio: thước giờ, đầu phát kéo được, 5 track (Video dải ảnh khung · Phụ đề · Zoom · Đồ hoạ · Nhạc sóng thật).
-// Khối phụ đề/zoom/đồ hoạ: kéo thân để dời, kéo mép để đổi giờ, không đè nhau, hít vào mép khối bên cạnh + đầu phát.
-// Mượt: khi kéo chỉ đổi transform/width của đúng 1 khối (rAF), thả tay mới ghi vào store (1 bước Undo) và vẽ lại track.
-// Dải ảnh + sóng nhạc vẽ trên canvas "dính" (sticky) đúng bề rộng khung nhìn, vẽ lại khi cuộn/phóng.
+// Studio bottom timeline: time ruler, draggable playhead, 6 tracks (Video with frame strip · B-roll · Captions · Zoom · Graphics · Music with a real waveform).
+// Caption/zoom/graphic blocks: drag the body to move, drag the edge to change times, never overlap, snap to neighbouring block edges + the playhead.
+// Smooth: while dragging only transform/width of that one block change (rAF); releasing writes to the store (one Undo step) and redraws the track.
+// The frame strip + music waveform are drawn on a "sticky" canvas exactly as wide as the viewport, redrawn on scroll/zoom.
 import { el, tx, icon, iconBtn, fmtT, fmtDb, plain, clamp, t, tokens, store as ls } from './util.js';
 
 const PAD = 14;
@@ -19,14 +19,14 @@ export class Timeline {
     this.pps = 60; this.t = 0; this.focus = 'cap';
     this.root = el('section', 'st-tl');
     this.root.setAttribute('aria-label', t('st.timeline')); this.root.dataset.i18nAria = 'st.timeline';
-    // ---- thanh công cụ ----
+    // ---- toolbar ----
     const bar = el('div', 'tl-bar');
     this.bSplit = iconBtn('cut', 'st.splitS', 'mini');
     this.bMerge = iconBtn('merge', 'st.mergeNext', 'mini');
     this.bDel = iconBtn('trash', 'st.delSel', 'mini');
     this.bAddZ = iconBtn('plus', 'st.addZoom', 'mini');
-    // b-roll: nút có chữ (không chỉ icon) — chèn cảnh ở đầu phát
-    // màn hẹp: chỉ còn biểu tượng (CSS ẩn chữ) — tên đọc được nhờ aria-label + title
+    // b-roll: a button with text (not icon-only) — inserts a clip at the playhead
+    // narrow screen: icon only (CSS hides the text) — still readable via aria-label + title
     this.bAddB = el('button', 'btn ghost sm tl-addb', null, { type: 'button', 'aria-label': t('st.addBroll'), title: t('st.addBroll'), 'data-i18n-aria': 'st.addBroll', 'data-i18n-title': 'st.addBroll' }); this.bAddB.append(icon('broll'), tx('span', null, 'st.addBroll'));
     const sep = el('span', 'sep');
     const zm = el('div', 'tl-zoomer');
@@ -38,7 +38,7 @@ export class Timeline {
     zm.append(icon('mag'), this.bOutZ, this.range, this.bInZ, this.bFit);
     this.hint = el('span', 'tl-hint');
     bar.append(this.bSplit, this.bMerge, this.bDel, sep, this.bAddZ, this.bAddB, this.hint, zm);
-    // ---- nhãn track + vùng cuộn ----
+    // ---- track labels + scroll area ----
     const main = el('div', 'tl-main');
     this.labs = el('div', 'tl-labs');
     this.labs.append(el('div', 'lab ruler'));
@@ -74,7 +74,7 @@ export class Timeline {
   x(tt) { return PAD + tt * this.pps; }
   tAt(clientX) { const r = this.inner.getBoundingClientRect(); return (clientX - r.left - PAD) / this.pps; }
 
-  // ---- phóng to/thu nhỏ ngang ----
+  // ---- horizontal zoom ----
   ppsToRange(p) { return Math.round((Math.log(p / PPS_MIN) / Math.log(PPS_MAX / PPS_MIN)) * 1000); }
   rangeToPps(v) { return PPS_MIN * (PPS_MAX / PPS_MIN) ** (v / 1000); }
   setPps(p, quiet, anchorX) {
@@ -87,11 +87,11 @@ export class Timeline {
     if (!quiet) this.sc.scrollLeft = Math.max(0, PAD + tAnchor * this.pps - ax);
     this.draw();
   }
-  /** Vừa khung: thấy toàn bộ video. */
+  /** Fit: show the whole video. */
   fitAll() { const w = this.sc.clientWidth || 900; if (this.dur > 0) { this.setPps((w - PAD * 2 - 20) / this.dur, true); this.sc.scrollLeft = 0; } }
   /**
-   * Mức phóng khi mở: mức đã dùng lần trước trên máy này (localStorage), không có thì mức để khối phụ đề trung vị hiện
-   * đủ 2 chữ đầu (~6,4 px/ký tự cỡ 11 px + lề 16 px). Video dài thì cuộn ngang.
+   * Zoom level when opening: the level used last time on this machine (localStorage); otherwise the level that shows
+   * the first 2 words of the median caption block fully (~6.4 px/character at 11 px + 16 px margin). Long video → scroll horizontally.
    */
   openDefault() {
     const saved = Number(ls.get('lumreels.studio.pps'));
@@ -108,7 +108,7 @@ export class Timeline {
   }
   remember() { ls.set('lumreels.studio.pps', Math.round(this.pps * 10) / 10); }
 
-  // ---- vẽ toàn bộ (nạp / đổi doc / phóng) ----
+  // ---- draw everything (load / doc change / zoom) ----
   layout() {
     const W = Math.ceil(this.x(this.dur) + PAD + 40);
     this.inner.style.width = W + 'px';
@@ -150,7 +150,7 @@ export class Timeline {
           map.set(it.u, b); this.rows[kind].append(b);
         }
         this.place(b, it.a, it.b);
-        const lab = b.querySelector(':scope > span.t'); if (lab && lab.textContent !== it.label) lab.textContent = it.label; // không dùng firstChild: brollThumb chèn <img> lên đầu
+        const lab = b.querySelector(':scope > span.t'); if (lab && lab.textContent !== it.label) lab.textContent = it.label; // not firstChild: brollThumb inserts an <img> at the front
         b.title = kind === 'broll' ? brollTip(it.ref, it.a, it.b) : `${it.label} · ${fmtT(it.a)}–${fmtT(it.b)}`;
         if (kind === 'broll') brollThumb(b, it.ref);
         b.className = `blk ${kind}` + (sel?.kind === kind && sel.u === it.u ? ' on' : '') + (kind === 'cap' && this.ctx.flagged?.(it.u) ? ' w' : '')
@@ -162,7 +162,7 @@ export class Timeline {
     this.rows.broll.classList.toggle('empty', !nb);
     this.rows.broll.dataset.empty = nb ? '' : t('st.noBroll');
     this.paintVideoMarks();
-    // nhạc: 1 khối suốt video
+    // music: one block across the whole video
     const m = this.ctx.store.doc?.music;
     const on = m && m.source !== 'none';
     this.mBlock.hidden = !on;
@@ -184,7 +184,7 @@ export class Timeline {
     this.t = tt;
     const x = this.x(tt);
     this.head.style.transform = `translateX(${(x - 1).toFixed(1)}px)`;
-    // đang phát: giữ đầu phát trong khung nhìn
+    // playing: keep the playhead in view
     if (this.follow) {
       const v0 = this.sc.scrollLeft; const w = this.sc.clientWidth;
       if (x > v0 + w - 60 || x < v0) this.sc.scrollLeft = Math.max(0, x - 80);
@@ -203,7 +203,7 @@ export class Timeline {
   }
   setWave(w) { this.wave = w || null; this.draw(); }
 
-  // ---- canvas: chỉ vẽ phần đang nhìn ----
+  // ---- canvas: draw only the visible part ----
   draw() { cancelAnimationFrame(this.drawQ); this.drawQ = requestAnimationFrame(() => { this.drawVideo(); this.drawMusic(); }); }
   sizeCanvas(c, h) {
     const w = this.sc.clientWidth; const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -230,7 +230,7 @@ export class Timeline {
         g.drawImage(s.img, i * s.tileW, 0, s.tileW, s.tileH, x, 0, tw + 0.5, h);
       }
     }
-    // vết cắt
+    // cut marks
     g.fillStyle = '#131210';
     for (const ct of this.ctx.store.view?.cuts || []) { const x = this.x(ct) - sl; if (x > -2 && x < w + 2) g.fillRect(x - 1, 0, 2, h); }
     g.restore();
@@ -256,7 +256,7 @@ export class Timeline {
     }
   }
 
-  // ---- thao tác ----
+  // ---- interactions ----
   bind() {
     this.sc.addEventListener('scroll', () => this.draw(), { passive: true });
     new ResizeObserver(() => this.draw()).observe(this.sc);
@@ -276,7 +276,7 @@ export class Timeline {
     this.bDel.addEventListener('click', () => this.ctx.deleteSel?.());
     this.bAddZ.addEventListener('click', () => this.ctx.onZoomAdd?.());
     this.bAddB.addEventListener('click', () => this.ctx.addBroll?.());
-    // thước + đầu phát: bấm để tua, kéo để rê
+    // ruler + playhead: click to seek, drag to scrub
     const scrub = (e) => {
       e.preventDefault();
       const target = e.currentTarget; target.setPointerCapture(e.pointerId);
@@ -304,13 +304,13 @@ export class Timeline {
     this.inner.addEventListener('dblclick', (e) => {
       const b = e.target.closest('.blk.cap'); if (b) this.inlineEdit(b.dataset.u);
     });
-    // phím trên khối đang focus: Enter sửa chữ (thay bấm đúp)
+    // key on the focused block: Enter edits text (instead of double click)
   }
-  /** Bắt đầu kéo 1 khối: mode l (mép trái) / r (mép phải) / move (thân). */
+  /** Starts dragging one block: mode l (left edge) / r (right edge) / move (body). */
   /**
-   * Bắt đầu kéo 1 khối: mode l (mép trái) / r (mép phải) / move (thân).
-   * Cảm ứng: chạm nhanh = chọn; khối CHƯA chọn mà vuốt = cuộn timeline; khối đã chọn hoặc bấm giữ 350 ms = kéo
-   * (mép rộng 16 px cho ngón tay).
+   * Starts dragging one block: mode l (left edge) / r (right edge) / move (body).
+   * Touch: a quick tap = select; swiping an UNSELECTED block = scroll the timeline; a selected block or a 350 ms hold = drag
+   * (edges 16 px wide for fingers).
    */
   down(e, b) {
     const kind = b.dataset.k; const u = b.dataset.u;
@@ -337,7 +337,7 @@ export class Timeline {
       if (!st.moved) {
         if (Math.abs(dx) < (touch ? 6 : 3)) return;
         clearTimeout(hold);
-        if (!st.armed) { st.pan = true; this.sc.scrollLeft = st.sl0 - dx; return; } // vuốt khối chưa chọn: cuộn
+        if (!st.armed) { st.pan = true; this.sc.scrollLeft = st.sl0 - dx; return; } // swiping an unselected block: scroll
         if (ro) return;
         st.moved = true; this.ctx.store.begin(); b.classList.add('drag'); this.ctx.select({ kind, u }, { quiet: true });
       }
@@ -353,13 +353,13 @@ export class Timeline {
     };
     b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
   }
-  // ---- track video: tách clip (S), chọn vùng (kéo), xoá = cắt bỏ đoạn; chỗ đã cắt hiện gạch chéo, bấm để chọn (Xoá = trả lại) ----
-  /** Mốc chia clip: đầu/cuối, điểm tách, mép chỗ cắt. */
+  // ---- video track: split clip (S), select a range (drag), delete = cut out that span; cut spans show hatching, click to select (Delete = restore) ----
+  /** Clip boundaries: start/end, split points, cut edges. */
   clipBounds() {
     const d = this.ctx.store.doc;
     return [...new Set([0, this.dur, ...(d?.vsplits || []), ...(d?.cuts || []).flat()].map((x) => Math.round(x * 1000) / 1000))].sort((a, b) => a - b);
   }
-  /** Clip (giữa 2 mốc, không nằm trong chỗ cắt) chứa tt. */
+  /** Clip (between 2 boundaries, not inside a cut) containing tt. */
   clipAt(tt) {
     const bs = this.clipBounds();
     for (let k = 0; k + 1 < bs.length; k++) if (tt >= bs[k] && tt < bs[k + 1] && !this.ctx.store.cutAt((bs[k] + bs[k + 1]) / 2)) return [bs[k], bs[k + 1]];
@@ -380,7 +380,7 @@ export class Timeline {
     }
     this.vLayer.replaceChildren(...kids);
   }
-  /** Bấm track video: tua + chọn clip chứa chỗ bấm; kéo: chọn vùng [a, b]. */
+  /** Click on the video track: seek + select the clip under the click; drag: select the range [a, b]. */
   videoDown(e) {
     this.ctx.player.pause();
     const t0 = clamp(this.tAt(e.clientX), 0, this.dur);
@@ -403,7 +403,7 @@ export class Timeline {
     };
     row.addEventListener('pointermove', mv); row.addEventListener('pointerup', up); row.addEventListener('pointercancel', up);
   }
-  /** 1 khung kéo: tính giờ mới (kẹp + hít), ghi tạm vào doc, chỉ đổi transform/width của khối đó. */
+  /** One drag frame: compute the new times (clamp + snap), write them tentatively into the doc, only change that block's transform/width. */
   dragTo(st, dx) {
     const dt = dx / this.pps; const thr = SNAP_PX / this.pps;
     let a = st.a0; let z = st.b0; let snapAt = null;
@@ -422,7 +422,7 @@ export class Timeline {
       z = clamp(z, st.a0 + st.minL, Math.min(st.hi, st.a0 + st.maxL));
     }
     a = Math.round(a * 100) / 100; z = Math.round(z * 100) / 100;
-    // ghi tạm vào doc (store.begin đã chụp bản trước)
+    // write tentatively into the doc (store.begin already snapshotted the previous state)
     const r = st.ref;
     if (st.kind === 'cap' || st.kind === 'broll') { r.start = a; r.end = z; } else if (st.kind === 'zoom') { r.at = a; r.dur = Math.round((z - a) * 100) / 100; } else { r.at = a; r.until = z; }
     this.place(st.b, a, z);
@@ -433,7 +433,7 @@ export class Timeline {
     this.tip.style.transform = `translate(${this.x(st.mode === 'r' ? z : a).toFixed(1)}px, ${st.b.parentElement.offsetTop + st.b.offsetTop - 24}px)`;
     this.ctx.onDrag?.(st.kind, st.u);
   }
-  /** Bấm đúp khối phụ đề: ô sửa chữ ngay trên khối (Enter lưu, Esc huỷ). */
+  /** Double-click a caption block: inline text editor on the block (Enter saves, Esc cancels). */
   inlineEdit(u) {
     if (this.ctx.store.view?.readOnly) return;
     const b = this.els.cap.get(u); const l = this.ctx.store.doc.lines.find((x) => x.u === u); if (!b || !l) return;
@@ -460,12 +460,12 @@ export class Timeline {
   }
 }
 
-/** Chú thích khi rê chuột khối b-roll: chữ nó gắn + nguồn + giờ. */
+/** Tooltip when hovering a b-roll block: its word + source + times. */
 function brollTip(b, a, z) {
   const src = b.source === 'mine' ? t('st.brMine') : b.source === 'pexels' ? 'Pexels' : 'Pixabay';
   return `${b.word ? `“${b.word}” · ` : ''}${src} · ${fmtT(a)}–${fmtT(z)}`;
 }
-/** Ảnh nhỏ trong khối b-roll (đổi cảnh → đổi ảnh). */
+/** Thumbnail inside a b-roll block (changes when the clip changes). */
 function brollThumb(blk, b) {
   const want = b.thumb && /^\/(?!\/)/.test(b.thumb) ? b.thumb : '';
   let img = blk.querySelector('img.th');
@@ -473,3 +473,4 @@ function brollThumb(blk, b) {
   if (!img) { img = el('img', 'th', null, { alt: '', draggable: 'false', decoding: 'async' }); blk.prepend(img); }
   if (img.getAttribute('src') !== want) img.setAttribute('src', want);
 }
+

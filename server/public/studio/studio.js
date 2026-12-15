@@ -1,7 +1,7 @@
-// Studio: mở 1 bản edit toàn màn hình (#/edit/<id> hoặc #/edit/<id>/r<n>) — trình edit kiểu CapCut.
-// Thanh trên (← tên · cách dựng · thời lượng, r0…rN, Undo/Redo, Cần xem lại, Xuất bản mới, Tải MP4) · cột icon trái ·
-// player giữa (xem trước tức thì, không render) · bảng thuộc tính phải · timeline đáy.
-// API: GET /api/edits/:id, GET /api/edits/:id/manual[?rev=], POST …/manual (bản vá), POST …/revise, POST …/music,
+// Studio: opens one edit full screen (#/edit/<id> or #/edit/<id>/r<n>) — a CapCut-like editor.
+// Top bar (← name · style · duration, r0…rN, Undo/Redo, Review, Publish new version, Download MP4) · left icon rail ·
+// centre player (instant preview, no render) · right properties panel · bottom timeline.
+// API: GET /api/edits/:id, GET /api/edits/:id/manual[?rev=], POST …/manual (patch), POST …/revise, POST …/music,
 //      GET …/strip, GET …/wave (edit/http.mjs).
 import { $, el, tx, icon, iconBtn, fmtT, fmtDur, plain, clamp, r2, t, I, getJSON, postJSON, safeUrl, ID_RE, store as ls, narrow, tokens, untokens } from './util.js';
 import { Store } from './store.js';
@@ -27,10 +27,10 @@ class Studio {
     this.route();
   }
 
-  // ---- khung ----
+  // ---- shell ----
   build() {
     const R = el('div', 'studio', null, { id: 'studio', hidden: true, role: 'application', 'aria-roledescription': 'video editor' });
-    // thanh trên
+    // top bar
     const top = el('header', 'st-top');
     this.bBack = iconBtn('back', 'st.back', 'st-back');
     this.bBack.addEventListener('click', () => this.leave());
@@ -56,7 +56,7 @@ class Studio {
     this.aDl.append(icon('dl'), tx('span', null, 'ed.mp4'));
     top.append(this.bBack, ttl, this.reelA, this.vers, mid, this.bReview, this.bReset, this.bLog, this.bPub, this.aDl);
     this.prog = el('div', 'st-prog', null, { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }); this.prog.append(el('i')); this.prog.hidden = true;
-    // giữa
+    // middle
     const main = el('div', 'st-main');
     this.rail = el('nav', 'st-rail');
     this.rail.setAttribute('aria-label', t('st.tools')); this.rail.dataset.i18nAria = 'st.tools';
@@ -75,7 +75,7 @@ class Studio {
     this.insp = new Inspector(this.ctx());
     main.append(this.rail, this.player.root, this.insp.root);
     this.timeline = new Timeline(this.ctx());
-    // lớp chờ (đang dựng / đang xuất) + thông báo
+    // wait layer (building / exporting) + notifications
     this.wait = el('div', 'st-wait', null, { role: 'status', 'aria-live': 'polite' }); this.wait.hidden = true;
     this.waitT = el('p'); this.waitBar = el('div', 'st-wbar'); this.waitBar.append(el('i'));
     this.wait.append(this.waitT, this.waitBar);
@@ -120,7 +120,7 @@ class Studio {
     };
   }
 
-  // ---- định tuyến ----
+  // ---- routing ----
   route() {
     const m = /^#\/edit\/([\w-]{1,80})(?:\/r(\d{1,4}))?$/.exec(location.hash);
     if (!m) { if (this.id) this.close(); return; }
@@ -173,7 +173,7 @@ class Studio {
     if (v.media.outName) getJSON(`/api/edits/${encodeURIComponent(id)}/strip?out=${encodeURIComponent(v.media.outName)}`).then((s) => { if (this.id === id) this.timeline.setStrip({ ...s, url: safeUrl(s.url) }); }).catch(() => {});
     this.loadWave(true);
   }
-  /** Sóng + file nhạc cho nguồn đang chọn (đổi bài → tải sóng mới). */
+  /** Waveform + music file for the selected source (changing the track → load a new waveform). */
   async loadWave(force) {
     const v = this.store.view; const src = this.store.doc?.music.source; const id = this.id;
     if (!v || !src || src === 'none') { this.timeline.setWave(null); this.player.setMusic(null); this.waveSrc = src; return; }
@@ -188,10 +188,10 @@ class Studio {
   }
   async loadEdl() {
     const url = safeUrl(this.job?.links?.edl); const id = this.id; if (!url) return;
-    try { const e = await getJSON(url); if (this.id === id) { this.edl = e; this.review.build(); this.repaintAll(); } } catch { /* không có EDL: không có mục xem lại */ }
+    try { const e = await getJSON(url); if (this.id === id) { this.edl = e; this.review.build(); this.repaintAll(); } } catch { /* no EDL: no review items */ }
   }
 
-  // ---- vẽ ----
+  // ---- drawing ----
   repaintAll() {
     if (!this.store.view) return;
     this.paintTop(); this.paintRail();
@@ -206,11 +206,11 @@ class Studio {
     this.tName.textContent = name; this.tName.title = name;
     const style = j?.styleName || j?.style || '';
     this.tSub.textContent = [v?.keepAll ? t('st.fromReel') : style, v ? fmtDur(v.duration) : ''].filter(Boolean).join(' · ');
-    // nguồn là reel (Sửa tiếp trong Studio): link quay về video đó ở tab Dựng từ mẫu
+    // the source is a reel (Continue in Studio): link back to that video in the Build-from-template tab
     const reel = v?.reel || j?.reel;
     this.reelA.hidden = !reel;
     if (reel) { this.reelA.textContent = t('st.reelLink', { title: reel.title || reel.id }); this.reelA.href = `#reel/${encodeURIComponent(reel.id)}`; this.reelA.title = t('st.reelBack'); }
-    // phiên bản
+    // versions
     const vs = v?.versions || [];
     this.vers.replaceChildren(...vs.filter((x) => x.out).map((x) => {
       const on = x.n === v.rev;
@@ -231,7 +231,7 @@ class Studio {
     this.bPub.hidden = !n && !this.publishing;
     this.bPub.disabled = busy || !n;
     this.bPub.replaceChildren(icon('upload'), el('span', null, this.publishing ? t('st.publishing') : t('st.publish', { n })));
-    // nhật ký: lần xuất/sửa gần nhất lỗi (reviseError) hoặc job lỗi → nút nổi màu cảnh báo
+    // log: the last export/edit failed (reviseError) or the job failed → floating button in warning colour
     const bad = !!j && (j.status === 'error' || !!j.reviseError);
     this.bLog.dataset.logId = this.id || '';
     this.bLog.classList.toggle('bad', bad); this.bLog.classList.toggle('log-btn', bad);
@@ -270,12 +270,12 @@ class Studio {
     if (this.store.doc?.music.source !== this.waveSrc) this.loadWave();
     else this.player.syncAudio(false);
   }
-  /** Đổi tỉ lệ khung (1 bước Undo). Xuất bản mới: reframe theo mặt, phụ đề/đồ hoạ đặt lại trên khung mới. */
+  /** Change the frame ratio (1 Undo step). Publishing a new version: reframe on the face, captions/graphics relaid out on the new frame. */
   setRatio(r) {
     if (!this.store.doc || this.store.view?.readOnly) return;
     if (this.store.commit((d) => { d.ratio = r; })) this.toast(t('st.ratioChanged', { r }));
   }
-  /** Cảnh đồ hoạ xem trước: server dựng HTML/CSS từ đồ hoạ đang sửa (giờ + ô chữ/số), khung sandbox vẽ theo t. */
+  /** Preview graphic scene: the server builds HTML/CSS from the graphic being edited (times + text/number cells), the sandbox frame draws it at t. */
   refreshGfx(now) {
     const v = this.store.view; const id = this.id;
     if (!v || v.readOnly) { this.player.setGfxScene(null); return; }
@@ -290,14 +290,14 @@ class Studio {
       try {
         const sc = await postJSON(`/api/edits/${encodeURIComponent(id)}/gfx-preview`, { graphics: list });
         if (this.id === id && this.gfxKey === key) this.player.setGfxScene(sc);
-      } catch { /* ô đang gõ dở (vd số rỗng): giữ cảnh trước */ }
+      } catch { /* field being typed (e.g. empty number): keep the previous scene */ }
     };
     if (now) go(); else this.gfxT = setTimeout(go, 160);
   }
   onTime(tt) { this.timeline.setTime(tt); this.insp.onTime(tt); }
   seek(tt) { this.player.seek(tt); }
 
-  // ---- chọn khối ----
+  // ---- block selection ----
   findSel(s) {
     const d = this.store.doc; if (!d || !s) return null;
     if (s.kind === 'cap') return d.lines.find((x) => x.u === s.u);
@@ -325,7 +325,7 @@ class Studio {
     if (this.sel && narrow() && !quiet) this.openSheet();
   }
 
-  // ---- thao tác ----
+  // ---- actions ----
   splitAtHead(u) {
     const st = this.store; const tt = this.player.time;
     if (!u && this.vfocus) { this.splitClip(); return; }
@@ -354,14 +354,14 @@ class Studio {
     else if (s.kind === 'cut') this.store.commit((d) => { d.cuts = (d.cuts || []).filter((_, i) => i !== s.i); });
     this.sel = null; this.repaintAll();
   }
-  /** S khi đang ở track video: tách clip tại đầu phát (chọn clip rồi Xoá = cắt bỏ). */
+  /** S while on the video track: split the clip at the playhead (select a clip then Delete = cut it out). */
   splitClip() {
     const st = this.store; const tt = r2(this.player.time);
     if (tt <= 0.05 || tt >= st.view.duration - 0.05 || st.cutAt(tt)) { this.toast(t('st.noSplitHere')); return; }
     st.commit((d) => { d.vsplits = [...new Set([...(d.vsplits || []), tt])].sort((a, b) => a - b); });
     const c = this.timeline.clipAt(tt + 0.01); if (c) this.select({ kind: 'clip', a: c[0], b: c[1] });
   }
-  /** Zoom mới tại đầu phát: đẩy chậm 1,1× dài 1,5 s (ngắn lại nếu sát zoom sau / cuối video). */
+  /** New zoom at the playhead: slow push 1.1× for 1.5 s (shorter if close to the next zoom / the end of the video). */
   addZoom() {
     const st = this.store; if (st.view?.readOnly) return;
     const tt = r2(this.player.time); const dur = st.view.duration;
@@ -376,7 +376,7 @@ class Studio {
   }
   // ---- b-roll ----
   ratioNow() { return this.store.doc?.ratio || this.store.view?.output?.ratio || '9:16'; }
-  /** Chèn 1 cảnh vào [start, end] (giây bản ra): cắt ngắn trước khối sau; đè khối có sẵn → không chèn. */
+  /** Insert one clip into [start, end] (output seconds): shortened before the next block; overlapping an existing block → not inserted. */
   insertBroll(spot, item) {
     const st = this.store; if (!st.doc || st.view?.readOnly) return false;
     const dur = st.view.duration; const list = st.doc.broll || [];
@@ -391,7 +391,7 @@ class Studio {
     this.toast(t('st.brollAdded', { a: fmtT(a), b: fmtT(z) }));
     return true;
   }
-  /** + Thêm b-roll ở đây: chọn cảnh (của tôi / miễn phí) cho chỗ đầu phát, dài 2,5 s (ngắn lại nếu sát khối sau). */
+  /** + Add b-roll here: pick a clip (mine / free) for the playhead spot, 2.5 s long (shorter if close to the next block). */
   addBroll() {
     const st = this.store; if (!st.doc || st.view?.readOnly) return;
     const tt = r2(this.player.time); const list = st.doc.broll || [];
@@ -405,8 +405,8 @@ class Studio {
     openPicker({ editId: this.id, ratio: this.ratioNow(), word, query: word, tab: 'mine', titleKey: 'br.addTitle', onPick: (item) => this.insertBroll({ start: tt, end, word }, item) });
   }
   /**
-   * Chữ phụ đề quanh mốc a (gắn vào cảnh mới để rê chuột thấy): lấy từ chữ đang nói lúc a tới dấu câu kế tiếp, tối đa 4 chữ,
-   * bỏ từ chức năng ở đầu/cuối và dấu câu — không ghép qua dấu câu ("… là. Những nhà …").
+   * Caption text around mark a (attached to the new clip so hovering shows it): from the word being spoken at a to the next punctuation mark, at most 4 words,
+   * dropping function words at the start/end and punctuation — never joining across punctuation ("… is. The sellers …").
    */
   wordsAt(a, b) {
     const l = (this.store.doc?.lines || []).find((x) => x.end > a && x.start <= a) || (this.store.doc?.lines || []).find((x) => x.end > a && x.start < b);
@@ -415,7 +415,7 @@ class Studio {
     const at = Math.max(0, Math.min(ws.length - 1, Math.floor(((Math.max(a, l.start) - l.start) / Math.max(0.01, l.end - l.start)) * ws.length)));
     const STOP = new Set('là và của thì mà cái con chiếc những các một này đó kia nó với cho để có không rồi cũng đã đang sẽ bị được ở như nhé nha ạ à ừ ờ ơ vậy thế nhưng vì nên hay hoặc thì lại còn mình bạn anh em tôi tao mày'.split(' '));
     const clean = (w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-    // đầu cụm: lùi về đầu mệnh đề (sau dấu câu gần nhất phía trước), tối đa 2 chữ
+    // start of the run: back to the start of the clause (after the nearest punctuation before it), at most 2 words
     let s = at; while (s > 0 && at - s < 2 && !/[.,!?;:…]$/.test(ws[s - 1])) s--;
     const out = [];
     for (let k = s; k < ws.length && out.length < 4; k++) { out.push(ws[k]); if (/[.,!?;:…]$/.test(ws[k])) break; }
@@ -424,18 +424,18 @@ class Studio {
     while (seg.length && STOP.has(seg[seg.length - 1].toLowerCase())) seg.pop();
     return seg.join(' ').slice(0, 80);
   }
-  /** Đổi cảnh / Dùng cảnh của tôi cho khối u (giữ giờ + chữ gắn). */
+  /** Change clip / Use my clip for block u (keeps times + attached word). */
   changeBroll(u, tab) {
     const b = (this.store.doc?.broll || []).find((x) => x.u === u); if (!b) return;
     this.player.pause();
     openPicker({ editId: this.id, ratio: this.ratioNow(), word: b.word, query: b.word, tab, titleKey: tab === 'mine' ? 'br.mineTitle' : 'br.changeTitle',
       onPick: (item) => { this.store.commit((d) => { const y = (d.broll || []).find((x) => x.u === u); if (y) Object.assign(y, { source: item.source, file: item.file, url: item.url || null, thumb: item.thumb || null, credit: item.credit || null, kind: item.kind || 'video' }); }); this.toast(t('st.brollChanged')); } });
   }
-  /** Tìm b-roll: chỗ nên chèn theo lời nói (từ bản đã xuất) + cảnh cho từng chỗ. */
+  /** Find b-roll: spots where it should be inserted based on the speech (from the exported version) + a clip for each spot. */
   findBroll() {
     if (!this.store.doc || this.store.view?.readOnly) return;
     this.player.pause();
-    // gửi b-roll đang có trong Studio (kể cả chưa xuất bản): server né đúng chỗ đã chèn, không theo edl.json trên đĩa
+    // send the b-roll already in Studio (even unpublished): the server avoids exactly those spots, not what edl.json on disk says
     const current = () => (this.store.doc?.broll || []).map((b) => ({ start: Math.round(b.start * 100) / 100, end: Math.round(b.end * 100) / 100, source: b.source, file: b.file, word: (b.word || '').slice(0, 80) }));
     openFinder({ editId: this.id, ratio: this.ratioNow(), current, onUse: (sp, item) => this.insertBroll(sp, item) });
   }
@@ -471,7 +471,7 @@ class Studio {
     return src;
   }
 
-  // ---- Xuất bản mới: bản vá → server dựng lại phần cần thiết → r<n+1> ----
+  // ---- Publish new version: patch → server rebuilds what is needed → r<n+1> ----
   async publish() {
     const st = this.store; const id = this.id;
     const p = st.patch(); if (!Object.keys(p).length || this.publishing) return;
@@ -481,7 +481,7 @@ class Studio {
       this.select({ kind: 'cap', u }); this.toast(t('st.fixFirst', { n: bad.size }), 'bad'); return;
     }
     this.publishing = true; this.paintTop();
-    this.player.release(); // Windows: nhả base.mp4 trước khi server ghi lại
+    this.player.release(); // Windows: release base.mp4 before the server writes it again
     this.setProg(2);
     try {
       this.job = await postJSON(`/api/edits/${encodeURIComponent(id)}/manual`, p);
@@ -500,7 +500,7 @@ class Studio {
     catch (e) { this.toast(I.srv(e.message), 'bad'); this.reloadSources(); return; }
     this.publishing = 'revise'; this.paintTop(); this.watchJob(true);
   }
-  /** Theo dõi job (dựng / xuất / sửa bằng lời): thanh mảnh dưới thanh trên; xong thì tự chuyển sang bản mới. */
+  /** Watches a job (build / export / revise by text): thin bar under the top bar; when done, switches to the new version automatically. */
   watchJob(mine) {
     clearTimeout(this.pollT);
     const id = this.id;
@@ -549,14 +549,14 @@ class Studio {
     if (!sticky) this.toastT = setTimeout(() => { this.toastEl.hidden = true; }, kind === 'bad' ? 7000 : 3200);
   }
 
-  // ---- phím tắt ----
+  // ---- keyboard shortcuts ----
   onKey(e) {
     if (!this.id || this.R.hidden) return;
-    if (document.querySelector('dialog.br-dlg[open]')) return; // hộp b-roll đang mở: phím thuộc về hộp
+    if (document.querySelector('dialog.br-dlg[open]')) return; // b-roll dialog open: keys belong to the dialog
     const tg = e.target; const typing = tg.closest?.('input, textarea, select, [contenteditable="true"]');
     const mod = e.ctrlKey || e.metaKey;
     if (mod && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) {
-      if (typing) return; // ô nhập tự Undo chữ của nó
+      if (typing) return; // input fields undo their own text
       e.preventDefault();
       if (e.key === 'y' || e.shiftKey) this.store.doRedo(); else this.store.doUndo();
       return;
@@ -574,7 +574,7 @@ class Studio {
     if (e.key === 'Escape') { if (this.sel) { this.select(null); } else this.closeSheet(); }
   }
 
-  // ---- "Cần xem lại": chữ AI sửa + số nghe không chắc; đi lần lượt, đầu phát nhảy tới đúng chỗ ----
+  // ---- "Review": AI-fixed text + uncertain numbers; walk through them one by one, the playhead jumps to each spot ----
   makeReview() {
     const S = this; let list = []; let idx = 0; let id = null; let res = {};
     const key = () => `lumreels.studio.review.${id}`;
@@ -595,7 +595,7 @@ class Studio {
         const out = [];
         for (let i = 0; i < fx.length; i++) {
           const f = fx[i]; let heard = f.heard || '';
-          // "vờ" + "ga" → "VGA": chữ sau bị gộp (text rỗng) nối vào chữ trước
+          // "vờ" + "ga" → "VGA": the next word was merged (empty text) into the previous one
           while (fx[i + 1] && fx[i + 1].word === fx[i].word + 1 && !fx[i + 1].text && f.text) { heard += ' ' + (fx[i + 1].heard || ''); i++; }
           const w = words.get(f.word);
           out.push({ key: `fix:${f.word}`, kind: 'fix', at: toOut(w ? w.start : null), heard: heard.trim(), text: f.text || '', why: '' });
@@ -634,7 +634,7 @@ class Studio {
         S.seek(it.at); S.select({ kind: 'cap', u: l.u });
         S.paintTop(); S.paintRail();
       },
-      /** Số trên đồ hoạ: ô đồ hoạ tương ứng {g, path, cur} (cùng loại, đang hiện quanh lúc đó) hoặc null. */
+      /** Graphic number: the matching graphic cell {g, path, cur} (same type, shown around that time) or null. */
       figTarget(it) {
         if (it.kind !== 'fig' || !it.gtype || !it.where) return null;
         const gs = (S.store.doc?.gfx || []).filter((g) => g.type === it.gtype && it.at >= g.at - 0.6 && it.at <= g.until + 0.6)
@@ -654,7 +654,7 @@ class Studio {
         }
         return null;
       },
-      /** Số nghe được (nghe lại riêng trước, rồi lời chép): "9 rưỡi" → 9,5. */
+      /** Numbers heard (dedicated re-listen first, then the transcript): "9 rưỡi" → 9.5. */
       heardNums(it) {
         const out = [];
         for (const src of [it.relisten, it.heard]) {
@@ -664,11 +664,11 @@ class Studio {
         }
         return out;
       },
-      /** Giá trị trả lại cho ô đồ hoạ: số nghe được đầu tiên khác số đang in. */
+      /** Value restored into a graphic cell: the first heard number that differs from the printed one. */
       figRevertValue(it, tg) {
         const nums = R.heardNums(it); const num = (x) => Number(String(x).replace(',', '.'));
         if (typeof tg.cur === 'number') { const x = nums.map(num).find((v) => Number.isFinite(v) && v !== tg.cur); return x ?? null; }
-        // ô chữ ("22–23"): thay lần lượt từng số trong ô bằng số nghe được cùng vị trí (cửa sổ bắt đầu ở số trùng số đầu ô)
+        // text cell ("22–23"): replace each number in the cell with the heard number at the same position (window starting at the number matching the cell's first)
         const curNums = String(tg.cur).match(/\d+(?:[.,]\d+)?/g) || [];
         if (!curNums.length || !nums.length) return null;
         let i0 = nums.indexOf(curNums[0]); if (i0 < 0 || i0 + curNums.length > nums.length) i0 = Math.max(0, nums.length - curNums.length);

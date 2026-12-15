@@ -1,7 +1,7 @@
-// Gói mẫu .lumpack: hộp "Nhập gói" (chọn file → xem trước → Cài) và trang "Gói của tôi" (xem, gỡ, xuất).
-// API: packs/http.mjs. L9: MỌI chữ lấy từ gói (tên, tác giả, liên hệ, mô tả, guidance) chỉ đi vào textContent;
-// không innerHTML, không href/src/style lấy từ gói (ảnh do server ghép từ id/slug đã kiểm).
-// Báo cho app.js / edit-panel.js bằng sự kiện window 'lumreels:packs' {detail:{show?, removed?}}.
+// .lumpack template packs: the "Import pack" dialog (pick a file → preview → Install) and the "My packs" page (view, remove, export).
+// API: packs/http.mjs. L9: EVERY string taken from a pack (name, author, contact, description, guidance) only goes into textContent;
+// never innerHTML, never href/src/style taken from a pack (images are assembled by the server from a validated id/slug).
+// Notifies app.js / edit-panel.js through the window event 'lumreels:packs' {detail:{show?, removed?}}.
 (() => {
   const I = window.I18N;
   const t = (k, v) => I.t(k, v);
@@ -23,7 +23,7 @@
   const PROV = ['original', 'own-video', 'style-study'];
   const notify = (detail = {}) => window.dispatchEvent(new CustomEvent('lumreels:packs', { detail }));
 
-  /** Chữ guidance có tô vàng các từ cần đọc kỹ (mark), dựng bằng nút chữ — không bao giờ phân tích như HTML. */
+  /** Guidance text with words that need care highlighted (mark), built from text nodes — never parsed as HTML. */
   function markedText(text, words) {
     const pre = h('pre', { class: 'pk-text' });
     const list = (words || []).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -50,7 +50,7 @@
   }
 
   // ================================================================================================================
-  // Hộp "Nhập gói"
+  // "Import pack" dialog
   // ================================================================================================================
   const imp = { dlg: null, body: null, view: null, file: null, busy: false, replace: false, done: null };
   function importDialog() {
@@ -215,7 +215,7 @@
   function showTplTab() { document.querySelector('.tab[data-tab="tpl"]')?.click(); }
 
   // ================================================================================================================
-  // Trang "Gói của tôi"
+  // "My packs" page
   // ================================================================================================================
   const mine = { dlg: null, body: null, data: null, state: 'loading', open: new Set(), details: new Map(), confirm: null, exporting: false, exp: null, msg: null };
   function mineDialog() {
@@ -301,7 +301,7 @@
     if (mine.open.has(id)) { mine.open.delete(id); renderMine(); return; }
     mine.open.add(id); renderMine();
     if (!mine.details.has(id)) {
-      try { const r = await fetch('/api/packs/' + encodeURIComponent(id)); if (r.ok) { mine.details.set(id, await r.json()); renderMine(); } } catch { /* bỏ qua: vẫn có danh sách mục */ }
+      try { const r = await fetch('/api/packs/' + encodeURIComponent(id)); if (r.ok) { mine.details.set(id, await r.json()); renderMine(); } } catch { /* ignore: the item list is still there */ }
     }
   }
   async function del(url) {
@@ -325,7 +325,7 @@
     await loadMine();
   }
 
-  // ---- Xuất gói (chỉ mục "Của tôi") ----
+  // ---- Export a pack ("Mine" items only) ----
   const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).replace(/-+$/, '');
   const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -396,7 +396,7 @@
     return box;
   }
 
-  // ---- nút mở ----
+  // ---- open buttons ----
   document.addEventListener('click', (e) => {
     if (e.target.closest?.('[data-pack-import]')) { e.preventDefault(); openImport(); }
     else if (e.target.closest?.('[data-packs-open]')) { e.preventDefault(); openMine(); }

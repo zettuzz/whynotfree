@@ -1,19 +1,19 @@
-// Player giữa Studio — xem trước tức thì, không render:
-//  · nền SẠCH (preview-clean.mp4: đã cắt + khung, CHƯA zoom/kính/chữ) → MỌI zoom (cũ lẫn mới) chạy bằng CSS transform
-//    theo EDL đang sửa, cùng công thức lumedit Zooms (punch/push, tâm đầu lúc zoom bắt đầu, khung đặt 0,42 chiều cao);
-//  · phụ đề HTML theo đúng tham số LOOKS (cỡ, stroke, bóng, cy, chữ hoa, bỏ dấu câu cuối) + hiệu ứng vào (GSAP ease
-//    tương đương) + karaoke theo giờ từng chữ — tính thuần theo t nên tua tới đâu đúng tới đó;
-//  · đồ hoạ: chính HTML/CSS/runtime của lớp HyperFrames trong <iframe sandbox="allow-scripts"> (postMessage), kính mờ
-//    dưới thẻ bằng backdrop-filter;
-//  · nhạc phát song song (<audio>, âm lượng theo dB, tự hạ khi có lời).
-// Không có nền sạch → nền cũ (base.mp4, đã có zoom gốc: chỉ zoom mới chạy CSS). "Bản xuất" → phát MP4 đã xuất, không vẽ đè.
+// Studio centre player — instant preview, no render:
+//  · CLEAN background (preview-clean.mp4: already cut + framed, NOT yet zoomed/glass/captions) → EVERY zoom (old and new) runs via CSS transform
+//    per the EDL being edited, with the same formula as lumedit Zooms (punch/push, centre of the first frame when the zoom starts, frame placed at 0.42 of the height);
+//  · HTML captions with exactly the LOOKS parameters (size, stroke, shadow, cy, uppercase, trailing punctuation dropped) + entrance effect (equivalent
+//    GSAP ease) + per-word karaoke timing — computed purely from t, so seeking anywhere is always exact;
+//  · graphics: the actual HTML/CSS/runtime of the HyperFrames layer inside <iframe sandbox="allow-scripts"> (postMessage), blurred glass
+//    under the card via backdrop-filter;
+//  · music plays in parallel (<audio>, volume in dB, auto-ducked under speech).
+// No clean background → the old background (base.mp4, already has the original zoom: only new zooms run via CSS). "Exported version" → plays the exported MP4, no overlay.
 import { el, tx, icon, iconBtn, fmtT, tokens, clamp, t } from './util.js';
 
 const FPS = 30;
-// khung bản ra (edl.output.ratio; đổi trong Studio = doc.ratio): cùng bảng với engine/ratio.mjs + edit/edl.mjs frameCy
+// output frame (edl.output.ratio; changed in Studio = doc.ratio): same table as engine/ratio.mjs + edit/edl.mjs frameCy
 export const RATIO_DIMS = { '9:16': [1080, 1920], '16:9': [1920, 1080], '4:3': [1440, 1080], '3:4': [1080, 1440] };
 const SAFE_OF = { '9:16': { x0: 120 / 1080, x1: 960 / 1080, y1: 0.80 }, '16:9': { x0: 0.06, x1: 0.94, y1: 0.90 }, '4:3': { x0: 0.06, x1: 0.94, y1: 0.90 }, '3:4': { x0: 0.07, x1: 0.93, y1: 0.86 } };
-/** Tâm dòng phụ đề (viết cho 9:16) trên khung r — như edit/edl.mjs frameCy. */
+/** Caption centre (written for 9:16) on frame r — like edit/edl.mjs frameCy. */
 export function frameCy(cy, r) {
   if (r === '9:16' || !Number.isFinite(cy)) return cy;
   const land = RATIO_DIMS[r][0] > RATIO_DIMS[r][1];
@@ -27,7 +27,7 @@ const pOut = (n) => (x) => 1 - (1 - clamp(x, 0, 1)) ** (n + 1);
 const pIn = (n) => (x) => clamp(x, 0, 1) ** (n + 1);
 const backOut = (c) => (x) => { x = clamp(x, 0, 1); return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
 
-/** Như lumedit Zooms.scale_at: punch (vào 0,08 s, giữ, ra 0,12 s) / push (đẩy chậm, lùi 0,3 s cuối). Trả {s, z}. */
+/** Like lumedit Zooms.scale_at: punch (in 0.08 s, hold, out 0.12 s) / push (slow push, back off in the last 0.3 s). Returns {s, z}. */
 export function zoomAt(zs, tt) {
   for (const z of zs) {
     if (tt < z.at || tt >= z.at + z.dur) continue;
@@ -48,7 +48,7 @@ export class Player {
     this.video = el('video', null, null, { playsinline: true, preload: 'auto' });
     this.video.playsInline = true;
     this.zoomWrap = el('div', 'st-zw'); this.zoomWrap.append(this.video);
-    // b-roll: cảnh phủ toàn khung trên hình người nói (dưới kính/đồ hoạ/phụ đề — như bước ghép), tiếng gốc giữ nguyên
+    // b-roll: full-frame clip over the speaker video (under glass/graphics/captions — like the compositing step), original audio kept
     this.brLayer = el('div', 'st-broll', null, { 'aria-hidden': 'true' }); this.brLayer.hidden = true;
     this.brCur = null;
     this.glassLayer = el('div', 'st-glass', null, { 'aria-hidden': 'true' });
@@ -66,7 +66,7 @@ export class Player {
     this.bPrev = iconBtn('prev', 'st.prevFrame', 'st-tbtn');
     this.bPlay = el('button', 'st-play', null, { type: 'button' });
     this.bNext = iconBtn('next', 'st.nextFrame', 'st-tbtn');
-    // tỉ lệ khung: đổi ở đây = 1 thay đổi (Undo được), xuất bản mới mới reframe theo mặt + đặt lại phụ đề/đồ hoạ
+    // frame ratio: changing it here = 1 change (undoable); publishing a new version reframes on the face + relayouts captions/graphics
     this.bRatio = el('select', 'st-pill st-ratiosel', null, { 'aria-label': t('st.ratioAria'), title: t('st.ratioAria'), 'data-i18n-aria': 'st.ratioAria', 'data-i18n-title': 'st.ratioAria' });
     for (const r of Object.keys(RATIO_DIMS)) this.bRatio.append(el('option', null, r, { value: r }));
     this.bRatio.addEventListener('change', () => this.ctx.onRatio?.(this.bRatio.value));
@@ -74,7 +74,7 @@ export class Player {
     ctrl.append(this.tm, this.bPrev, this.bPlay, this.bNext, this.bRatio, this.bOut);
     this.root.append(this.box, ctrl, this.audio);
     this.paintPlay();
-    this.mode = 'edit'; // 'edit' (nền + vẽ đè) | 'out' (MP4 đã xuất)
+    this.mode = 'edit'; // 'edit' (background + overlay) | 'out' (exported MP4)
     this.src = { clean: null, base: null, out: null };
     this.cap = null; this.raf = 0; this.musicDur = 0; this.frameReady = false; this.gfxIds = []; this.lastGlass = '';
     this.bPlay.addEventListener('click', () => this.toggle());
@@ -98,7 +98,7 @@ export class Player {
   }
   get time() { return this.video.currentTime || 0; }
   get duration() { return this.ctx.store.view?.duration || this.video.duration || 0; }
-  /** Nguồn đang vẽ đè: 'clean' (mọi zoom CSS) | 'base' (zoom gốc đã nằm trong nền) | null (MP4 đã xuất). */
+  /** Source being overlaid: 'clean' (all zooms via CSS) | 'base' (original zoom already in the background) | null (exported MP4). */
   get layerSrc() { return this.mode !== 'edit' ? null : this.src.clean ? 'clean' : this.src.base ? 'base' : null; }
   paintPlay() {
     const playing = !this.video.paused && !this.video.ended;
@@ -133,7 +133,7 @@ export class Player {
     if (url === this.musicUrl) return;
     this.musicUrl = url; this.audio.src = url; this.audio.load();
   }
-  /** Nhả file (Windows giữ khoá file đang phát): trước khi server ghi đè base.mp4 / bản sạch. */
+  /** Release the file (Windows keeps a lock on the playing file): before the server overwrites base.mp4 / the clean copy. */
   release() {
     this.video.pause(); this.video.removeAttribute('src'); this.video.load();
     this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load(); this.musicUrl = null;
@@ -149,10 +149,10 @@ export class Player {
   }
   step(dt) { this.pause(); this.seek(Math.round((this.time + dt) * FPS) / FPS); }
 
-  // ---- nhạc song song: âm lượng theo dB (gần đúng), tự hạ khi có lời ----
+  // ---- music in parallel: volume in dB (approximate), auto-ducked under speech ----
   musicVolume(tt) {
     const m = this.ctx.store.doc?.music; if (!m || m.source === 'none' || this.mode !== 'edit') return 0;
-    let db = m.gainDb + 12; // nền tiếng gốc ~ −12 dBFS
+    let db = m.gainDb + 12; // original speech bed ~ −12 dBFS
     if (m.duck && this.ctx.store.lineAt(tt) >= 0) db -= this.ctx.store.view?.music?.duckDb || 10;
     const d = this.duration; if (m.fadeOut > 0 && tt > d - m.fadeOut) db += 20 * Math.log10(Math.max(0.001, (d - tt) / m.fadeOut));
     return clamp(10 ** (db / 20), 0, 1);
@@ -174,8 +174,8 @@ export class Player {
     this.raf = requestAnimationFrame(f);
   }
   /**
-   * Khung đang xem = tỉ lệ đang sửa (doc.ratio) — khác bản đã xuất thì là xem trước gần đúng: hình cắt giữa (object-fit),
-   * phụ đề đúng chỗ khung mới, không zoom CSS / đồ hoạ (vị trí mặt và đồ hoạ chỉ có sau khi xuất).
+   * Frame being viewed = the ratio being edited (doc.ratio) — if different from the exported version this is an approximate preview: image centre-cropped (object-fit),
+   * captions positioned for the new frame, no CSS zoom / graphics (face positions and graphics only exist after export).
    */
   applyFrame() {
     const v = this.ctx.store.view; const doc = this.ctx.store.doc;
@@ -194,11 +194,11 @@ export class Player {
     this.cap = null; this.lastGlass = '';
     this.fit();
   }
-  /** Vẽ 1 khung theo t: giờ, zoom CSS, phụ đề, đồ hoạ (iframe), kính. */
+  /** Draws one frame at t: time, CSS zoom, captions, graphics (iframe), glass. */
   tick(at) {
     this.applyFrame();
     let tt = at ?? this.time;
-    // đang phát qua chỗ đã cắt (chưa xuất bản): nhảy qua như bản sau khi cắt
+    // playing across a cut (not yet published): jump over it like the cut version
     const cut = this.layerSrc && !this.video.paused ? this.ctx.store.cutAt(tt) : null;
     if (cut) { this.video.currentTime = Math.min(cut[1] + 0.001, this.duration); tt = cut[1]; }
     this.tmNow.textContent = fmtT(tt); this.tmDur.textContent = fmtT(this.duration);
@@ -211,8 +211,8 @@ export class Player {
     this.paintGfx(src && doc ? tt : null);
     this.paintSel();
   }
-  /** Lớp b-roll: video câm (hoặc ảnh) đúng giờ trong khối; ngoài khối thì ẩn. Không có link (file mất) → ẩn. */
-  /** Tải trước clip b-roll sắp tới (≤ 4 s): tới lúc chèn đã có khung đầu, không chớp đen ~1 s. */
+  /** B-roll layer: silent video (or image) timed to the block; hidden outside it. No link (missing file) → hidden. */
+  /** Preload the upcoming b-roll clip (≤ 4 s): by the time it is inserted the first frame exists, no ~1 s black flash. */
   preBroll(b) {
     const url = b && /^\/(?!\/)/.test(b.url || '') ? b.url : null;
     if (!url || url === this.brCur || this.brPre?.url === url) return;
@@ -228,7 +228,7 @@ export class Player {
     const img = b.kind === 'image';
     if (this.brCur !== url || !m || (img ? m.tagName !== 'IMG' : m.tagName !== 'VIDEO')) {
       this.brCur = url;
-      if (!img && this.brPre?.url === url) { m = this.brPre.v; this.brPre = null; } // đã tải trước
+      if (!img && this.brPre?.url === url) { m = this.brPre.v; this.brPre = null; } // already preloaded
       else {
         m = img ? el('img', null, null, { alt: '', decoding: 'async' }) : el('video', null, null, { muted: true, playsinline: true, preload: 'auto' });
         if (!img) { m.muted = true; m.playsInline = true; }
@@ -238,13 +238,13 @@ export class Player {
     }
     if (img) return;
     const off = Math.max(0, tt - b.start);
-    const want = m.duration ? Math.min(off, Math.max(0, m.duration - 0.05)) : off; // clip ngắn hơn khối: giữ khung cuối
+    const want = m.duration ? Math.min(off, Math.max(0, m.duration - 0.05)) : off; // shorter clip than the block: hold the last frame
     const playing = !this.video.paused && !this.video.ended;
-    if (!playing || Math.abs(m.currentTime - want) > 0.3) { try { m.currentTime = want; } catch { /* chưa nạp */ } }
+    if (!playing || Math.abs(m.currentTime - want) > 0.3) { try { m.currentTime = want; } catch { /* not loaded yet */ } }
     if (playing && m.paused && off < (m.duration || Infinity)) m.play().catch(() => {});
     if (!playing && !m.paused) m.pause();
   }
-  /** Tâm zoom (px khung bản ra, vd 1080×1920): tâm khung đầu lúc zoom bắt đầu (faces-out), không có mặt thì (giữa, 40%). */
+  /** Zoom centre (px in the output frame, e.g. 1080×1920): centre of the first frame when the zoom starts (faces-out), or (middle, 40%) without a face. */
   zoomCenter(z) {
     const f = this.ctx.store.view?.faces; let c = [W / 2, H * 0.4];
     if (f?.boxes?.length) {
@@ -258,7 +258,7 @@ export class Player {
     const out = this.mode !== 'edit' && !!(this.src.clean || this.src.base);
     const key = out ? 'st.viewingOut' : this.pendingRatio ? 'st.ratioPending' : null;
     this.badge.hidden = !key;
-    if (key) { this.badge.textContent = t(key, { r: RATIO }); if (key === 'st.viewingOut') this.badge.dataset.i18n = key; else delete this.badge.dataset.i18n; } // chuỗi có {r}: vẽ lại ở tick khi đổi ngôn ngữ
+    if (key) { this.badge.textContent = t(key, { r: RATIO }); if (key === 'st.viewingOut') this.badge.dataset.i18n = key; else delete this.badge.dataset.i18n; } // string with {r}: redrawn on tick when the language changes
   }
   paintZoom(src, doc, tt) {
     let tr = '';
@@ -269,7 +269,7 @@ export class Player {
       if (s > 1.0005) {
         const k = this.k || 0.25;
         if (src === 'clean') {
-          // như lumedit: cửa sổ W/s × H/s, x0 = cx − W/2s, y0 = cy − 0,42·H/s, kẹp trong khung
+          // like lumedit: window W/s × H/s, x0 = cx − W/2s, y0 = cy − 0.42·H/s, clamped to the frame
           const [cx, cy] = this.zoomCenter(z);
           const x0 = clamp(cx - W / (2 * s), 0, W - W / s); const y0 = clamp(cy - (H * 0.42) / s, 0, H - H / s);
           tr = `translate(${(-x0 * s * k).toFixed(2)}px, ${(-y0 * s * k).toFixed(2)}px) scale(${s.toFixed(4)})`;
@@ -291,8 +291,8 @@ export class Player {
     return s.view?.captions.looks.find((l) => l.id === id)?.css || null;
   }
 
-  // ---- phụ đề: dựng DOM khi đổi dòng, mỗi khung chỉ đổi transform/opacity/màu ----
-  /** Giờ từng chữ: giờ karaoke gốc (co giãn theo giờ dòng mới) nếu chữ không đổi, không thì chia theo số ký tự như server. */
+  // ---- captions: build the DOM when the line changes, each frame only changes transform/opacity/colour ----
+  /** Per-word times: original karaoke times (rescaled to the new line times) if the words did not change, otherwise split by character count like the server. */
   wordTimes(line, ws) {
     const o = line.wo; const n = ws.length;
     if (Array.isArray(o) && o.length === n && line.wt === line.text && Number.isFinite(line.w0) && line.w1 > line.w0) {
@@ -370,7 +370,7 @@ export class Player {
     }
     box.style.transform = `translate(${(x * k).toFixed(2)}px, ${(y * k).toFixed(2)}px) scale(${sc.toFixed(4)})`;
     box.style.opacity = op.toFixed(3);
-    // karaoke: chữ đang nói tô màu nhấn
+    // karaoke: the word being spoken is painted in the highlight colour
     if (look.karaoke && c.words.length > 1) {
       c.words.forEach((w, q) => {
         const a = c.wo[q]; const b = q + 1 < c.wo.length ? c.wo[q + 1] : line.end;
@@ -379,7 +379,7 @@ export class Player {
       });
     }
   }
-  /** Khung chọn quanh dòng chữ đang chọn (như mẫu) — chỉ khi dòng đó đang hiện. */
+  /** Selection box around the selected caption line (like the mockup) — only while that line shows. */
   paintSel() {
     const sel = this.ctx.getSel?.();
     const show = !!this.layerSrc && sel?.kind === 'cap' && !this.capText.hidden && this.cap?.line?.u === sel.u;
@@ -390,13 +390,13 @@ export class Player {
     this.capSel.style.width = `${(r.width + 12).toFixed(1)}px`; this.capSel.style.height = `${(r.height + 8).toFixed(1)}px`;
   }
 
-  // ---- đồ hoạ: cảnh thật trong iframe sandbox + kính mờ ----
-  /** Cảnh mới (server dựng từ đồ hoạ đang sửa): gửi vào khung. scene = {css, html, data} | null. */
+  // ---- graphics: real scene in the sandbox iframe + blurred glass ----
+  /** New scene (built by the server from the graphic being edited): send it to the frame. scene = {css, html, data} | null. */
   setGfxScene(scene) { this.gfxScene = scene; this.postScene(); this.tick(); }
   postScene() {
     if (!this.frameReady || !this.frame.contentWindow) return;
     const sc = this.gfxScene || { css: '', html: '', data: [] };
-    // khung sandbox có origin rỗng → targetOrigin '*'; chỉ gửi cảnh đồ hoạ (không có gì bí mật)
+    // the sandbox frame has an empty origin → targetOrigin '*'; only the graphic scene is sent (nothing secret)
     this.frame.contentWindow.postMessage({ type: 'scene', css: sc.css, html: sc.html, G: sc.data }, '*');
   }
   paintGfx(tt) {
@@ -404,7 +404,7 @@ export class Player {
     const on = tt != null && !!this.gfxScene?.data?.length && !this.pendingRatio;
     this.frame.hidden = !on;
     if (on && this.frameReady && tt !== this.lastGfxT) { this.lastGfxT = tt; this.frame.contentWindow.postMessage({ type: 't', t: tt }, '*'); }
-    // kính mờ dưới thẻ (như bước ghép: tem giá / sticker / thẻ ghim không có kính)
+    // blurred glass under the card (like the compositing step: price tag / sticker / pinned card have no glass)
     const doc = this.ctx.store.doc; const k = this.k || 0.25;
     const list = on && this.layerSrc === 'clean' ? doc.gfx.filter((g) => g.box && !['price_tag', 'sticker'].includes(g.type) && !g.data?.pin && tt >= g.at && tt < g.until) : [];
     const key = list.map((g) => `${g.u}|${JSON.stringify(g.box)}`).join('#') + k;

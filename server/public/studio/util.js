@@ -1,10 +1,10 @@
-// Tiện ích chung của Studio + màn tạo mới. Chữ từ server chỉ vào DOM qua textContent (luật P2): el(tag, cls, text).
+// Shared Studio + create-screen utilities. Text from the server only enters the DOM via textContent (rule P2): el(tag, cls, text).
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const I = window.I18N;
 export const t = (k, v) => I.t(k, v);
 
-/** Tạo phần tử; text đi qua textContent. attrs: {data-*, aria-*, type…} (giá trị là chuỗi, không phải HTML). */
+/** Creates an element; text goes through textContent. attrs: {data-*, aria-*, type…} (values are strings, not HTML). */
 export function el(tag, cls, text, attrs) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -12,10 +12,10 @@ export function el(tag, cls, text, attrs) {
   if (attrs) for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) e.setAttribute(k, v === true ? '' : String(v));
   return e;
 }
-/** Phần tử có chữ dịch được: data-i18n (I18N.apply đổi lại khi đổi VI/EN). */
+/** Element with translatable text: data-i18n (I18N.apply re-renders it when switching VI/EN). */
 export function tx(tag, cls, key, attrs) { const e = el(tag, cls, t(key), attrs); e.dataset.i18n = key; return e; }
 
-// bộ icon nét (Lucide-like), hằng số của app — không có dữ liệu người dùng
+// stroke icon set (Lucide-like), app constants — no user data
 const P = {
   back: 'M12 19l-7-7 7-7M19 12H5',
   cap: 'M5 5h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM7 14.5h4M14 14.5h3M7 10.5h2M12 10.5h5',
@@ -65,7 +65,7 @@ export function icon(name, cls) {
   s.append(p);
   return s;
 }
-/** Nút chỉ có icon: luôn có aria-label (+ title) dịch được. */
+/** Icon-only button: always has a translatable aria-label (+ title). */
 export function iconBtn(name, labelKey, cls, extra) {
   const b = el('button', 'ib' + (cls ? ' ' + cls : ''), null, { type: 'button', ...(extra || {}) });
   b.append(icon(name));
@@ -82,7 +82,7 @@ export const fmtT = (s) => { const x = Math.max(0, Math.round(s * 10) / 10); con
 export const fmtDur = (s) => { const x = Math.max(0, Math.round(s)); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
 export const fmtDb = (x) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x)} dB`;
 export const fmtMB = (b) => (b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB');
-/** chỉ nhận đường dẫn cùng gốc ("/edits/…"), không nhận javascript:, //host… */
+/** only accepts same-origin paths ("/edits/…"), never javascript:, //host… */
 export const safeUrl = (u) => (typeof u === 'string' && /^\/(?!\/)/.test(u) ? u : null);
 export const ID_RE = /^[\w-]{1,80}$/;
 
@@ -100,10 +100,10 @@ export async function postJSON(url, body) {
 }
 export const store = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* đầy / riêng tư: bỏ qua */ } },
-  del(k) { try { localStorage.removeItem(k); } catch { /* bỏ qua */ } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full / private: skip */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 };
-/** "*Giá* tăng" → [{w, hi}] (như edit/manual.mjs lineTokens) */
+/** "*Price* up" → [{w, hi}] (like edit/manual.mjs lineTokens) */
 export function tokens(text) {
   const out = []; const re = /\*([^*]+)\*|([^*]+)/g; let m;
   while ((m = re.exec(String(text)))) { const hi = !!m[1]; for (const w of (m[1] || m[2]).split(/\s+/)) if (w.trim()) out.push({ w: w.trim(), hi }); }
@@ -111,7 +111,7 @@ export function tokens(text) {
 }
 export const untokens = (ws) => ws.map((w) => (w.hi ? `*${w.w}*` : w.w)).join(' ');
 export const plain = (text) => String(text).replace(/\*/g, '');
-/** Gắn chữ (có chữ nhấn) vào phần tử: chữ nhấn bọc <em>, tất cả qua textContent. */
+/** Attaches words (with highlights) to an element: highlights wrapped in <em>, everything via textContent. */
 export function paintWords(node, text, { hiClass = null } = {}) {
   const ws = tokens(text);
   node.replaceChildren();

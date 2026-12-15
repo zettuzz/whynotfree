@@ -1,4 +1,4 @@
-# Gộp subset latin + vietnamese của Be Vietnam Pro thành 1 woff2 / độ đậm (chạy 1 lần, kết quả để trong site/src/fonts).
+# Merge the latin + vietnamese subsets of Be Vietnam Pro into one woff2 per weight (run once; output goes to site/src/fonts).
 # python site/tools/merge-fonts.py
 import os
 from fontTools.ttLib import TTFont

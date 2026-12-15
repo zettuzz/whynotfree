@@ -1,6 +1,6 @@
-// Thẻ "kiểu edit" dùng chung: thư viện ở bước 1 (xem trước khi có clip) + lưới chọn ở bước 2, và hộp chi tiết (demo lớn,
-// mô tả, đặc điểm đọc từ preset). Không giữ trạng thái: ai gọi thì truyền vào kiểu đang chọn / có clip chưa.
-// Dữ liệu từ GET /api/edit-options (styles[]: name, summary, fit, about, demo, thumb, traits). Chữ từ server chỉ qua textContent (P2, L9).
+// Shared "edit style" cards: the library at step 1 (preview before a clip exists) + the picker grid at step 2, and the detail dialog (big demo,
+// description, traits read from the preset). Stateless: callers pass in the selected style / whether a clip exists.
+// Data from GET /api/edit-options (styles[]: name, summary, fit, about, demo, thumb, traits). Server text only via textContent (P2, L9).
 import { $, el, t, I, safeUrl, icon } from './util.js';
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -9,13 +9,13 @@ export const srcOf = (s) => (SRC.includes(s?.source) ? s.source : 'builtin');
 const en = () => I.lang === 'en';
 export const styleName = (s) => (en() && s.nameEn ? s.nameEn : s.name);
 export const styleSummary = (s) => (en() && s.summaryEn ? s.summaryEn : s.summary);
-/** "Hợp với": loại nội dung hợp kiểu này (không có thì dùng tóm tắt). */
+/** "Good for": the kind of content this style fits (falls back to the summary). */
 export const styleFit = (s) => (en() ? s.fitEn || s.summaryEn || s.summary : s.fit || s.summary) || '';
-/** Mô tả đầy đủ: đoạn đầu phần hướng dẫn (VI) / aboutEn (EN). */
+/** Full description: first paragraph of the guide (VI) / aboutEn (EN). */
 export const styleAbout = (s) => (en() ? s.aboutEn || s.summaryEn || s.summary : s.about || s.summary) || '';
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// ---- đặc điểm (đọc từ preset ở server: edit/jobs.mjs styleTraits) ----
+// ---- traits (read from the preset on the server: edit/jobs.mjs styleTraits) ----
 const range = (r) => (Array.isArray(r) && r.length === 2 ? { a: r[0], b: r[1] } : null);
 const cap1 = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1);
 function gfxText(tr) {
@@ -34,11 +34,11 @@ function capText(tr) {
   if (tr.karaoke) parts.push(t('lib.cap.karaoke'));
   return cap1(parts.join(', '));
 }
-/** Tên nhạc nền đã dịch (lib.m.<id>), id lạ thì viết hoa chữ đầu. */
+/** Translated music name (lib.m.<id>); unknown id gets its first letter capitalized. */
 export const musicName = (id) => { const k = 'lib.m.' + id; const v = t(k); return v === k ? cap1(id) : v; };
 const lenText = (tr) => { const r = range(tr.len); return !r ? t('lib.len.auto') : r.a === r.b ? t('lib.len.one', r) : t('lib.len.range', r); };
 
-/** Các dòng đặc điểm cho hộp chi tiết: [{k, label, value}]. Kiểu không có traits (gói cũ) → []. */
+/** Trait rows for the detail dialog: [{k, label, value}]. Style without traits (old pack) → []. */
 export function traitRows(s) {
   const tr = s.traits; if (!tr) return [];
   const rows = [];
@@ -52,7 +52,7 @@ export function traitRows(s) {
   if (tr.music) rows.push(['music', musicName(tr.music)]);
   return rows.map(([k, value]) => ({ k, label: t('lib.t.' + k), value }));
 }
-/** 3 nhãn ngắn trên thẻ: nhịp · nét phụ đề/đồ hoạ · độ dài. */
+/** 3 short labels on the card: pace · caption/graphic feel · length. */
 export function traitChips(s) {
   const tr = s.traits; if (!tr) return [];
   const out = [];
@@ -67,7 +67,7 @@ export function traitChips(s) {
   return out.slice(0, 3);
 }
 
-// ---- thẻ ----
+// ---- cards ----
 function picOf(s) {
   const pic = el('span', 'pic');
   const thumb = safeUrl(s.thumb);
@@ -78,9 +78,9 @@ function picOf(s) {
   return pic;
 }
 /**
- * Thẻ một kiểu edit.
- *  variant 'pick' (bước 2): radio trong radiogroup, bấm = chọn.
- *  variant 'lib'  (thư viện bước 1): nút mở chi tiết (và chọn kiểu), có "hợp với" + nhãn đặc điểm.
+ * One edit-style card.
+ *  variant 'pick' (step 2): a radio inside a radiogroup, click = select.
+ *  variant 'lib'  (step 1 library): button that opens the detail (and selects the style), with "good for" + trait chips.
  */
 export function styleCard(s, { on = false, variant = 'pick' } = {}) {
   const lib = variant === 'lib';
@@ -102,12 +102,12 @@ export function styleCard(s, { on = false, variant = 'pick' } = {}) {
   b.append(picOf(s), body);
   return b;
 }
-/** Thẻ thư viện: nhãn đọc màn hình + aria-current theo trạng thái đang chọn. */
+/** Library card: screen-reader label + aria-current for the selected state. */
 function libAria(b, on) {
   b.setAttribute('aria-label', t('lib.cardAria', { name: b.dataset.ariaName, fit: b.dataset.ariaFit, on }) + (b.dataset.ariaSrc || ''));
   if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
 }
-/** Đánh dấu thẻ đang chọn trong một lưới (không vẽ lại): lớp .on + aria-checked (bước 2) / aria-current + nhãn (thư viện). */
+/** Marks the selected card in a grid (without redrawing): .on class + aria-checked (step 2) / aria-current + label (library). */
 export function markCards(root, id) {
   root.querySelectorAll('.sty').forEach((x) => {
     const on = x.dataset.id === id;
@@ -117,8 +117,8 @@ export function markCards(root, id) {
   });
 }
 
-// ---- demo động khi rê chuột / focus bàn phím (không tự chạy nếu người dùng tắt chuyển động) ----
-let playingCard = null; // cả trang chỉ 1 demo chạy
+// ---- animated demo on hover / keyboard focus (does not autoplay if the user turned motion off) ----
+let playingCard = null; // only 1 demo plays on the whole page
 function startDemo(card) {
   const src = safeUrl(card.dataset.demo); if (!src || reduced()) return;
   if (playingCard && playingCard !== card) stopDemo(playingCard);
@@ -134,9 +134,9 @@ function stopDemo(card) {
   pic.classList.remove('playing');
   pic.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); });
 }
-/** Dừng demo đang chạy trên thẻ (nếu có). */
+/** Stops the demo playing on a card (if any). */
 export function stopAllDemos() { if (playingCard) stopDemo(playingCard); }
-/** Gắn 1 lần cho mỗi lưới (event delegation, lưới vẽ lại vẫn chạy). */
+/** Wires a grid once (event delegation, keeps working when the grid redraws). */
 export function wireDemoHover(root) {
   root.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const c = e.target.closest('.sty'); if (c && !c.contains(e.relatedTarget)) startDemo(c); });
   root.addEventListener('pointerout', (e) => { const c = e.target.closest('.sty'); if (c && !c.contains(e.relatedTarget)) stopDemo(c); });
@@ -144,7 +144,7 @@ export function wireDemoHover(root) {
   root.addEventListener('focusout', (e) => { const c = e.target.closest('.sty'); if (c) stopDemo(c); });
 }
 
-// ---- hộp chi tiết ----
+// ---- detail dialog ----
 let dlg = null; let onUseCb = null; let returnFocusCb = null;
 function ensureDialog() {
   if (dlg) return dlg;
@@ -152,17 +152,17 @@ function ensureDialog() {
   dlg.id = 'styDlg';
   dlg.addEventListener('close', () => {
     const v = $('video', dlg); if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
-    // focus không rơi về BODY: về thẻ bên gọi chỉ định (vd thẻ đang chọn ở bước 2)
+    // focus must not fall back to BODY: return it to the element the caller says (e.g. the selected card at step 2)
     const back = returnFocusCb?.(); returnFocusCb = null;
     if (back?.isConnected) back.focus();
   });
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // bấm nền tối = đóng
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // click on the dark backdrop = close
   document.body.append(dlg);
   return dlg;
 }
 /**
- * Mở chi tiết một kiểu. opts: { hasClip: đã có clip?, onUse(s): bấm nút chính, returnFocus(): phần tử nhận focus khi đóng }.
- * Nút chính: chưa có clip → "Chọn clip để dựng kiểu này" (gọi onUse, bên gọi mở chọn file); có clip → "Dùng kiểu này".
+ * Opens the detail of a style. opts: { hasClip: clip already chosen?, onUse(s): primary button click, returnFocus(): element to focus when closing }.
+ * Primary button: no clip → "Choose a clip to build this style" (calls onUse, the caller opens the file picker); clip → "Use this style".
  */
 export function openStyleDetail(s, { hasClip = false, onUse = null, returnFocus = null } = {}) {
   const d = ensureDialog(); onUseCb = onUse; returnFocusCb = returnFocus;

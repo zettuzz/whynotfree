@@ -1,5 +1,5 @@
-// "Giọng của tôi": nhân bản giọng người dùng (tải file hoặc thu âm bằng micro) → dùng như giọng có sẵn.
-// Tự chứa: tự nạp CSS, tạo 1 khối (window.LumVoices.el) mà audio-panel.js gắn ngay dưới ô "Giọng đọc".
+// "My voices": clone the user's own voice (upload a file or record with the mic) → then use it like a built-in voice.
+// Self-contained: loads its own CSS and builds one block (window.LumVoices.el) that audio-panel.js mounts right under the "Voice" field.
 // API: GET/POST /api/voices/mine · PATCH/DELETE /api/voices/mine/:id · /api/voices/mine/:id/(sample|ref).wav
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
@@ -22,9 +22,9 @@
   let data = { voices: [], support: { vieneu: true, whisper: true }, limits: { minS: 10, maxS: 180, maxBytes: 30 * 1024 * 1024, nameMax: 40, ext: ['.wav', '.mp3', '.m4a', '.ogg', '.webm'] } };
   let loadState = 'loading'; // loading | ok | error
   let formOpen = false;
-  let editing = null; // id đang đổi tên
+  let editing = null; // id currently being renamed
   let pollTimer = null;
-  // trạng thái form (giữ khi vẽ lại do đổi ngôn ngữ)
+  // form state (kept across a repaint caused by a language change)
   const F = { mode: 'file', blob: null, blobName: '', blobUrl: '', durS: null, name: '', consent: false, err: {}, sending: false, pct: 0 };
   let rec = null; // { mr, stream, t0, timer, chunks }
 
@@ -32,7 +32,7 @@
   el.className = 'vc';
   el.setAttribute('aria-labelledby', 'vcTitle');
 
-  // ---------- trình phát chung ----------
+  // ---------- shared player ----------
   const player = new Audio();
   let playing = null;
   player.addEventListener('ended', () => setPlaying(null));
@@ -47,7 +47,7 @@
     player.play().then(() => setPlaying(btn)).catch(() => setPlaying(null));
   }
 
-  // ---------- dữ liệu ----------
+  // ---------- data ----------
   async function load() {
     try {
       const r = await fetch('/api/voices/mine');
@@ -63,18 +63,18 @@
     if (data.voices.some((v) => v.status === 'processing')) pollTimer = setTimeout(async () => {
       const before = new Map(data.voices.map((v) => [v.id, v.status]));
       await load();
-      // vừa xong → chọn luôn giọng này trong ô "Giọng đọc"
+      // just finished → select this voice in the "Voice" field
       const fresh = data.voices.find((v) => before.get(v.id) === 'processing' && v.status === 'ready');
       if (fresh) { window.LumAudio?.reload(fresh.id); announce(t('vc.readyNote', { name: fresh.name })); }
       else if (data.voices.some((v) => before.get(v.id) === 'processing' && v.status !== 'processing')) window.LumAudio?.reload();
     }, 2500);
   }
-  // vùng đọc thông báo cho trình đọc màn hình + hiện chữ ngắn: giữ nguyên qua các lần vẽ lại
+  // live region for screen readers plus a short visible message: preserved across repaints
   const live = document.createElement('div');
   live.className = 'vc-live hint'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite');
   const announce = (msg) => { live.textContent = msg; };
 
-  // ---------- vẽ ----------
+  // ---------- painting ----------
   function statusChip(v) {
     if (v.status === 'ready') return `<span class="vc-chip ok">${esc(t('vc.ready'))}</span>`;
     if (v.status === 'error') return `<span class="vc-chip bad">${esc(t('vc.error'))}</span>`;
@@ -157,7 +157,7 @@
     el.appendChild(live);
   }
 
-  // ---------- kiểm phía máy (báo lỗi bằng ngôn ngữ giao diện) ----------
+  // ---------- client-side checks (errors in the interface language) ----------
   function probeDuration(url) {
     return new Promise((res) => {
       const a = new Audio(); a.preload = 'metadata';
@@ -193,7 +193,7 @@
     return !Object.keys(F.err).length;
   }
 
-  // ---------- thu âm ----------
+  // ---------- recording ----------
   function pickMime() {
     const c = [['audio/webm;codecs=opus', '.webm'], ['audio/webm', '.webm'], ['audio/ogg;codecs=opus', '.ogg'], ['audio/mp4', '.m4a']];
     return c.find(([m]) => window.MediaRecorder?.isTypeSupported?.(m)) || ['', '.webm'];
@@ -214,7 +214,7 @@
       clearInterval(rec.timer); rec = null;
       const blob = new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' });
       await setBlob(blob, `${t('vc.recFile')}${ext}`);
-      if (F.durS == null) F.durS = dur; // webm thu từ trình duyệt thường không ghi độ dài
+      if (F.durS == null) F.durS = dur; // browser-recorded webm usually carries no duration
       F.err.file = checkFile(); if (!F.err.file) delete F.err.file;
       render(); $('.vc-picked audio', el)?.focus();
     };
@@ -227,7 +227,7 @@
     render(); $('[data-act="recstop"]', el)?.focus();
   }
 
-  // ---------- gửi ----------
+  // ---------- upload ----------
   function submit() {
     if (!validate()) { render(); const first = $('[aria-invalid="true"]', el); first?.focus(); return; }
     F.sending = true; F.pct = 0; render();
@@ -240,7 +240,7 @@
     x.upload.onprogress = (e) => { if (e.lengthComputable) { F.pct = Math.round((e.loaded / e.total) * 100); const b = $('.vc-form .ap-go', el); if (b) b.textContent = t('vc.sending', { pct: F.pct }); } };
     x.onload = () => {
       F.sending = false;
-      let j = {}; try { j = JSON.parse(x.responseText); } catch { /* bỏ qua */ }
+      let j = {}; try { j = JSON.parse(x.responseText); } catch { /* ignore */ }
       if (x.status === 202 || x.status === 200) {
         resetForm(); formOpen = false;
         announce(t('vc.processing', { name: j.name || '' }));
@@ -255,7 +255,7 @@
     Object.assign(F, { blob: null, blobName: '', blobUrl: '', durS: null, name: '', consent: false, err: {}, sending: false, pct: 0 });
   }
 
-  // ---------- sự kiện ----------
+  // ---------- events ----------
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const act = b.dataset.act, item = b.closest('.vc-item'), id = item?.dataset.id;

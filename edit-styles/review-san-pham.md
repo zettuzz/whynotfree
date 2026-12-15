@@ -23,42 +23,42 @@
   }
 }
 ---
-# Review sản phẩm
+# Product review
 
-Cho đập hộp, đánh giá đồ (điện thoại, tai nghe, mỹ phẩm, đồ gia dụng). Người xem cần biết 3 thứ: giá bao nhiêu, có gì, có nên mua. Mở bằng giá hoặc nhận định gây tò mò, giữa là điểm cộng/trừ, cuối là kết luận mua hay không.
+For unboxing and reviewing gear (phones, earbuds, cosmetics, home goods). Viewers need 3 things: the price, what is in it, and whether to buy. Opens on the price or a curious take, then pros and cons, and ends with a buy-or-not verdict.
 
-## Cắt
-- Bỏ câu chào, câu nói lại (giữ lần sau cùng), lúc loay hoay bóc hộp không nói gì quá 1 giây (code rút khoảng lặng).
-- Giữ mọi câu có giá, thông số, điểm cộng, điểm trừ, so sánh với máy khác.
-- Không bỏ câu kết luận cuối. Không bỏ phủ định ("không đáng", "chưa mượt").
+## Cutting
+- Drop greetings, retakes (keep the last one), and stretches of silent fumbling with the box longer than 1 second (the code trims silences).
+- Keep every sentence with a price, spec, pro, con, or comparison with another device.
+- Never drop the final verdict sentence. Never drop negation ("not worth it", "not smooth yet").
 
-## Phụ đề
-- 2–3 chữ một lần, chữ hoa hẹp (Oswald 700) ở 1/4 dưới khung, nảy nhẹ khi vào.
-- Số và đơn vị ("7 triệu", "5000 mAh") tự tô tím #A78BFA. Nhấn thêm tên sản phẩm, "đáng", "lỗi", "mượt".
+## Captions
+- 2–3 words at a time, condensed uppercase (Oswald 700) in the lower quarter, popping in gently.
+- Numbers and units ("7 triệu" (7 million), "5000 mAh") are coloured purple #A78BFA automatically. Also highlight the product name, "worth it", "bug", "smooth".
 
 ## Zoom
-- Push nhẹ 1,08× trong 1,4 giây khi người nói giơ sản phẩm lên hoặc nói điểm cộng/trừ lớn. 5–10 lần mỗi phút, cách nhau ≥ 4 giây.
+- Gentle 1.08× push over 1.4 seconds when the speaker holds the product up or states a big pro/con. 5–10 times per minute, ≥ 4 seconds apart.
 
-## Đồ hoạ
-- Giá: `price_tag` đúng lúc nói giá, `label` = tên sản phẩm. Người nói giá cũ và giá mới thì điền `old`.
-- Thông số (pin, RAM, màn, cân nặng): `spec_table`, dòng hiện theo lời, tối đa 6 dòng.
-- So với đối thủ theo nhiều tiêu chí: `compare`, `winner` đúng như người nói khen.
-- Điểm cộng/trừ liệt kê liền nhau: `checklist` (`ok: true` cộng, `ok: false` trừ).
-- Cuối clip 1 `sticker` kết luận, ở câu kết luận của người nói:
-  - "ĐÁNG MUA" khi người nói khuyên mua rõ ràng,
-  - "CÂN NHẮC" khi người nói khen nhưng có điểm trừ lớn hoặc chê giá,
-  - "BỎ QUA" khi người nói khuyên đừng mua.
-  - Người nói không kết luận thì KHÔNG dán sticker, ghi lý do vào notes. Không tự phán thay người nói.
-- Số trên đồ hoạ đúng như lời. Nói "hơn 7 triệu" thì ghi 7 triệu kèm chữ trong nhãn, không tự đoán 7,2.
+## Graphics
+- Price: `price_tag` exactly when the price is said, `label` = product name. If the speaker gives an old and a new price, fill `old`.
+- Specs (battery, RAM, screen, weight): `spec_table`, rows appearing with the narration, 6 rows at most.
+- Comparing with a rival across criteria: `compare`, `winner` exactly as the speaker praises it.
+- Pros/cons listed back to back: `checklist` (`ok: true` pro, `ok: false` con).
+- At the end of the clip, 1 verdict `sticker` on the speaker's verdict sentence:
+  - "ĐÁNG MUA" (WORTH BUYING) when the speaker clearly recommends it,
+  - "CÂN NHẮC" (THINK TWICE) when the speaker likes it but there is a big downside or the price is criticised,
+  - "BỎ QUA" (SKIP) when the speaker advises against it.
+  - If the speaker gives no verdict, do NOT add a sticker, record the reason in notes. Never decide on the speaker's behalf.
+- Numbers on graphics must match the narration. If they say "more than 7 million", write 7 million with that wording in the label, never guess 7.2.
 
-## Tiếng động
-- Code tự gắn: "swoosh" khi bảng vào, "stamp" khi tem giá và sticker dập, "tick" mỗi dòng checklist.
-- Mày thêm tối đa 2 "pop" ở lúc mở hộp hoặc lộ sản phẩm.
+## Sound effects
+- The code attaches: "swoosh" when a board enters, "stamp" when a price tag or sticker stamps, "tick" for each checklist row.
+- You add at most 2 "pop"s when unboxing or revealing the product.
 
-## Nhạc
-- "playful" (marimba) −24 dB, tự hạ khi nói.
+## Music
+- "playful" (marimba) at −24 dB, ducked under speech.
 
-## Tự kiểm
-- Có price_tag nếu người nói có nói giá.
-- Sticker cuối khớp đúng kết luận người nói.
-- Đồ hoạ không đè sản phẩm đang cầm trên tay (đặt phía trên phụ đề, code né mặt).
+## Self-check
+- A price_tag exists if the speaker says a price.
+- The final sticker matches the speaker's actual verdict.
+- Graphics do not cover the product held in hand (place them above the captions, the code avoids the face).

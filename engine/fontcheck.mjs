@@ -1,5 +1,5 @@
-// Kiểm font lúc chạy: mở cảnh trong Chrome (puppeteer-core, Chrome có sẵn trên máy), seek vài thời điểm,
-// gọi window.__fontReport() (engine/runtime/scene.js) để bắt chữ đang hiển thị bằng font hệ thống / thiếu glyph.
+// Runtime font check: opens the scene in Chrome (puppeteer-core, using the Chrome already on the machine), seeks to a few times,
+// calls window.__fontReport() (engine/runtime/scene.js) to catch text rendering with a system font / missing glyphs.
 // node engine/fontcheck.mjs <sceneDir> [--json]
 import fs from 'node:fs';
 import http from 'node:http';
@@ -28,7 +28,7 @@ function serve(dir) {
       const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
       const file = path.resolve(dir, rel);
       if (!file.startsWith(path.resolve(dir) + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
-      // CSP qua header (chặn cả WebSocket, thứ request interception của puppeteer không bắt được)
+      // CSP via header (also blocks WebSocket, which puppeteer request interception cannot catch)
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff' });
       fs.createReadStream(file).pipe(res);
     });
@@ -36,47 +36,47 @@ function serve(dir) {
   });
 }
 
-/** Trả {ok, skipped?, issues:[{kind,text,font,weight,why,t}], lines:[…]} */
+/** Returns {ok, skipped?, issues:[{kind,text,font,weight,why,t}], lines:[…]} */
 export async function fontCheck(sceneDir, { log = () => {}, times, readOnly = false } = {}) {
   sceneDir = path.resolve(sceneDir);
-  if (readOnly) { // không ghi gì vào thư mục cảnh (vd cảnh của agent khác): chép ra thư mục tạm
+  if (readOnly) { // write nothing into the scene directory (e.g. another agent's scene): copy to a temp directory instead
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fontcheck-'));
     fs.cpSync(sceneDir, tmp, { recursive: true, filter: (s) => !/^[\\/](lib|\.hyperframes)([\\/]|$)/.test(path.relative(sceneDir, s) ? '/' + path.relative(sceneDir, s) : '') });
     try { return await fontCheck(tmp, { log, times }); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   }
   const chrome = findChrome();
-  if (!chrome) return { ok: true, skipped: 'không thấy Chrome (đặt CHROME_PATH)', issues: [], lines: [] };
+  if (!chrome) return { ok: true, skipped: 'no Chrome found (set CHROME_PATH)', issues: [], lines: [] };
   let puppeteer;
-  try { puppeteer = (await import('puppeteer-core')).default; } catch { return { ok: true, skipped: 'thiếu puppeteer-core', issues: [], lines: [] }; }
+  try { puppeteer = (await import('puppeteer-core')).default; } catch { return { ok: true, skipped: 'puppeteer-core is missing', issues: [], lines: [] }; }
   syncLib(sceneDir);
   const kinds = Object.fromEntries(availableFonts().map((f) => [f.family, f.kind]));
   const srv = await serve(sceneDir);
   const port = srv.address().port;
-  // Chromium không mạng: mọi thứ (kể cả 127.0.0.1 cổng khác) đi qua proxy chết, trừ đúng máy chủ cảnh ở trên.
+  // Network-less Chromium: everything (including 127.0.0.1 on other ports) goes through a dead proxy, except the scene server above.
   const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ['--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--proxy-server=http://127.0.0.1:9', `--proxy-bypass-list=<-loopback>;127.0.0.1:${port}`, '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] });
   const issues = [];
   const errors = [];
   try {
     const page = await browser.newPage();
-    // cỡ khung theo #root của cảnh (9:16 1080×1920, 16:9 1920×1080, 4:3 1440×1080, 3:4 1080×1440)
+    // frame size from the scene's #root (9:16 1080×1920, 16:9 1920×1080, 4:3 1440×1080, 3:4 1080×1440)
     let vw = 1080; let vh = 1920;
     try {
       const tag = (fs.readFileSync(path.join(sceneDir, 'index.html'), 'utf8').match(/<div[^>]*id=["']root["'][^>]*>/i) || [''])[0];
       const w = Number((tag.match(/data-width=["'](\d+)/) || [])[1]); const h = Number((tag.match(/data-height=["'](\d+)/) || [])[1]);
       if (w >= 200 && h >= 200 && w <= 4096 && h <= 4096) { vw = w; vh = h; }
-    } catch { /* giữ 9:16 */ }
+    } catch { /* keep 9:16 */ }
     await page.setViewport({ width: vw, height: vh });
     page.on('pageerror', (e) => errors.push(String(e.message || e).slice(0, 200)));
-    // Shader GLSL không biên dịch: Three.js chỉ in console.error, cảnh vẫn chạy nhưng mất hiệu ứng (AUTHORING §10.10).
+    // GLSL shader fails to compile: Three.js only logs console.error, the scene still runs but loses the effect (AUTHORING §10.10).
     let shaderErrs = 0;
     page.on('console', (m) => {
       const txt = m.text();
       if (m.type() === 'error' && /Shader Error|WebGLProgram|ERROR: \d+:\d+/i.test(txt) && shaderErrs++ < 3) {
-        errors.push('SHADER_ERROR (shader không biên dịch, hiệu ứng sẽ mất): ' + txt.replace(/\s+/g, ' ').slice(0, 300));
+        errors.push('SHADER_ERROR (shader failed to compile, the effect will be missing): ' + txt.replace(/\s+/g, ' ').slice(0, 300));
       }
     });
-    // Chỉ cho request tới đúng máy chủ cảnh (không phải 127.0.0.1 bất kỳ: server LumReels cũng nằm ở đó).
+    // Only allow requests to the scene server itself (not any 127.0.0.1: the LumReels server lives there too).
     const own = `http://127.0.0.1:${port}/`;
     await page.setRequestInterception(true);
     page.on('request', (r) => (r.url().startsWith(own) || /^(data|blob):/.test(r.url()) ? r.continue() : r.abort()));
@@ -96,7 +96,7 @@ export async function fontCheck(sceneDir, { log = () => {}, times, readOnly = fa
         seen.add(key);
         issues.push({ ...i, t: +t.toFixed(2) });
       }
-      // Số in bằng font script/viết tay: khó đọc (luật AUTHORING §5).
+      // Digits set in a script/handwriting font: hard to read (AUTHORING §5 rule).
       const digits = await page.evaluate(() => {
         const out = [];
         document.querySelectorAll('body *').forEach((el) => {
@@ -113,7 +113,7 @@ export async function fontCheck(sceneDir, { log = () => {}, times, readOnly = fa
         const key = `FONT_DIGITS|${d.text}|${d.font}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        issues.push({ kind: 'FONT_DIGITS', text: d.text, font: d.font, why: 'con số dùng font script/viết tay — khó đọc, đổi sang sans/mono', t: +t.toFixed(2) });
+        issues.push({ kind: 'FONT_DIGITS', text: d.text, font: d.font, why: 'digits in a script/handwriting font — hard to read, switch to sans/mono', t: +t.toFixed(2) });
       }
     }
   } catch (e) {
@@ -124,15 +124,15 @@ export async function fontCheck(sceneDir, { log = () => {}, times, readOnly = fa
   }
   const lines = issues.map((i) => `${i.kind}: "${i.text}" ${i.font} ${i.weight || ''}${i.why ? ' — ' + i.why : ''} (t=${i.t}s)`.replace(/\s+—/, ' —'));
   for (const l of lines) log(l);
-  for (const e of errors) log('CẢNH BÁO ' + e);
+  for (const e of errors) log('WARNING ' + e);
   return { ok: !issues.some((i) => i.kind === 'FONT_OUTSIDE' || i.kind === 'FONT_FALLBACK'), issues, lines, errors };
 }
 
 if (path.resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
   const { pos, opt } = parseArgs(process.argv.slice(2));
-  if (!pos[0]) { console.error('Dùng: node engine/fontcheck.mjs <sceneDir> [--json] [--readonly]'); process.exit(2); }
+  if (!pos[0]) { console.error('Usage: node engine/fontcheck.mjs <sceneDir> [--json] [--readonly]'); process.exit(2); }
   const r = await fontCheck(pos[0], { log: opt.json ? () => {} : (l) => console.log(l), readOnly: !!opt.readonly });
   if (opt.json) console.log(JSON.stringify(r, null, 2));
-  else console.log(r.skipped ? `BỎ QUA: ${r.skipped}` : r.issues.length ? `${r.issues.length} vấn đề font` : 'FONT OK');
+  else console.log(r.skipped ? `SKIPPED: ${r.skipped}` : r.issues.length ? `${r.issues.length} font issues` : 'FONT OK');
   process.exit(r.ok ? 0 : 1);
 }

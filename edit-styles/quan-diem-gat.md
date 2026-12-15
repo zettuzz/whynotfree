@@ -24,36 +24,36 @@
   }
 }
 ---
-# Quan điểm gắt
+# Hot take
 
-Cho hot take, tranh luận ("tiết kiệm là vô dụng nếu…", "đừng nghe lời khuyên mua nhà"). Câu gây tranh cãi nhất phải nghe được ngay giây đầu, rồi mới tới lập luận. Khi chọn đoạn: hook là câu nhận định gắt nhất (≤ 4 giây), body là 2–3 lý do, end là câu chốt thách thức người xem.
+For hot takes and debates ("saving is useless if…", "don't listen to home-buying advice"). The most controversial line must be heard in the very first second, then the argument. When picking the segment: the hook is the spiciest claim (≤ 4 seconds), the body is 2–3 reasons, the end is a closing line that challenges the viewer.
 
-## Cắt
-- Cắt rất gắt: bỏ câu chào, câu rào đón ("theo quan điểm cá nhân thôi nhé…" nếu dài), câu nói lại, từ đệm.
-- Khoảng lặng code rút còn rất ngắn. Nhịp dồn, không cho người xem thở.
-- Không bỏ phủ định, điều kiện ("nếu", "trừ khi") vì bỏ là đổi nghĩa và thành nói sai.
-- Tìm câu móc: câu gắt nhất, ngắn nhất, đứng một mình vẫn hiểu. Ghi vào notes dạng `HOOK: [i]–[j]` (chỉ số chữ đầu và cuối). Khi engine có `hook.pullToFront`, code kéo câu này lên đầu clip, chèn chớp trắng + "boom", rồi phát clip từ đầu (câu đó vẫn nằm ở chỗ cũ). Trước khi engine làm được: bỏ mọi câu đứng trước câu móc mà không mang ý, để câu móc rơi vào 2 giây đầu nhiều nhất có thể.
+## Cutting
+- Cut very hard: drop greetings, hedging ("in my personal opinion…" if long), retakes, filler words.
+- Silences are trimmed by the code to a very short length. Relentless rhythm, no room to breathe.
+- Never drop negation or conditions ("if", "unless") because dropping them changes the meaning and makes it wrong.
+- Find the hook sentence: the spiciest, shortest line that still makes sense alone. Record it in notes as `HOOK: [i]–[j]` (first and last word indices). When the engine has `hook.pullToFront`, the code pulls it to the front of the clip, inserts a white flash + "boom", then plays the clip from the start (the line stays in its original place too). Before the engine can do that: drop every sentence before the hook that carries no meaning, so the hook lands in the first 2 seconds as much as possible.
 
-## Phụ đề
-- 1–2 chữ một lần, chữ hoa chân vuông dày (Alfa Slab One, 104 px), chính giữa khung.
-- Chữ đập xuống (to rồi thu về, rung nhẹ; engine sẽ làm, trước đó dùng kiểu nảy). Karaoke chữ đang nói đỏ #FF1F1F.
-- Chữ nhấn đỏ (khoảng 1 chữ mỗi 4 giây): từ phán xét ("sai", "vô dụng", "lừa"), con số, chữ phủ định.
+## Captions
+- 1–2 words at a time, thick square-serif uppercase (Alfa Slab One, 104 px), dead centre.
+- Words slam down (big then settle, slight shake; the engine will do it, until then use a pop). Karaoke: the spoken word turns red #FF1F1F.
+- Red highlights (about 1 word every 4 seconds): judgment words ("wrong", "useless", "scam"), numbers, negation words.
 
 ## Zoom
-- Punch mạnh 1,35× (0,7 giây) ở chữ nặng nhất mỗi câu. 15–25 lần mỗi phút, cách nhau ≥ 2 giây.
-- Câu móc luôn có 1 cú zoom ở chữ gắt nhất.
+- Hard 1.35× punch (0.7 s) on the heaviest word of each sentence. 15–25 times per minute, ≥ 2 seconds apart.
+- The hook sentence always gets 1 zoom on its spiciest word.
 
-## Đồ hoạ
-- 1–2 `sticker` chữ ngắn ≤ 16 ký tự ở câu móc và câu chốt, lấy từ chính lời người nói ("SAI BÉT", "ĐỪNG MUA"). Không bịa nhận định người nói không nói.
+## Graphics
+- 1–2 `sticker`s of short text ≤ 16 characters on the hook and closing lines, taken from the speaker's own words ("SAI BÉT" (DEAD WRONG), "ĐỪNG MUA" (DON'T BUY)). Never invent a claim the speaker did not make.
 
-## Tiếng động
-- Code tự gắn "punch" vào mỗi zoom, "impact" khi sticker dập.
-- Mày thêm "boom" ở chữ cuối câu móc (1 cái) và tối đa 1 "braam" ở câu chốt.
+## Sound effects
+- The code attaches "punch" to every zoom, "impact" when the sticker stamps.
+- You add "boom" on the last word of the hook (1) and at most 1 "braam" on the closing line.
 
-## Nhạc
-- "epic" (dàn dây, trống trận) −22 dB, tự hạ khi nói.
+## Music
+- "epic" (strings, war drums) at −22 dB, ducked under speech.
 
-## Tự kiểm
-- notes có dòng `HOOK:` chỉ đúng một câu trọn nghĩa, ≤ 4 giây.
-- Câu giữ lại không bị cắt mất điều kiện làm đổi nghĩa.
-- Không dán sticker công kích cá nhân/nhóm người cụ thể.
+## Self-check
+- notes has a `HOOK:` line covering exactly one complete sentence, ≤ 4 seconds.
+- No kept sentence lost a condition that changes its meaning.
+- No sticker attacking a specific person/group.

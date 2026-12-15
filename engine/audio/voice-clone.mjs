@@ -1,7 +1,7 @@
-// Tạo giọng nhân bản từ 1 file âm thanh người dùng tải lên / thu âm:
-//   1. prepareClone: ffmpeg → mono 48 kHz, kiểm 10 s – 3 phút, cắt im lặng, chọn đoạn sạch 8–15 s → ref.wav (nhanh, chạy trong request)
-//   2. finishClone: lời đoạn mẫu (whisper nếu máy có), VieNeu mã hoá tham chiếu (ref.npz) + đọc 1 câu nghe thử (sample.wav)
-// Kho file: voice-store.mjs. Đọc bằng giọng nhân bản: voice.mjs + tts_vieneu.py (voice = id "vc-…").
+// Creates a cloned voice from one audio file the user uploads / records:
+//   1. prepareClone: ffmpeg → mono 48 kHz, check 10 s – 3 minutes, trim silence, pick a clean 8–15 s segment → ref.wav (fast, runs inside the request)
+//   2. finishClone: sample transcript (whisper if available), VieNeu encodes the reference (ref.npz) + reads one test sentence (sample.wav)
+// File store: voice-store.mjs. Reading with the cloned voice: voice.mjs + tts_vieneu.py (voice = id "vc-…").
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -19,22 +19,23 @@ const PY = process.env.LUMREELS_PYTHON || 'python';
 const SR = 48000;
 export const CLONE_LIMITS = { minS: 10, maxS: 180, maxBytes: 30 * 1024 * 1024, refMinS: 8, refMaxS: 15 };
 export const CLONE_EXT = new Set(['.wav', '.mp3', '.m4a', '.ogg', '.webm', '.oga', '.opus']);
+// Vietnamese sample sentence (the cloned voice reads it, so it stays Vietnamese)
 export const CLONE_SAMPLE_TEXT = 'Xin chào, đây là giọng nói của tôi được nhân bản ngay trên máy. Bạn nghe thử xem có giống không nhé.';
 const httpErr = (code, msg) => Object.assign(new Error(msg), { code });
 
-// ---------- whisper (tuỳ máy) ----------
+// ---------- whisper (machine-dependent) ----------
 const hasModule = (py, m) => {
   try { return spawnSync(py, ['-c', `import importlib.util,sys;sys.exit(0 if importlib.util.find_spec('${m}') else 1)`], { windowsHide: true, timeout: 20000 }).status === 0; } catch { return false; }
 };
 let whisperPy;
-/** Python có faster-whisper: edit/.venv (LumReels Edit) trước, rồi Python của máy. null = không có. */
+/** Python with faster-whisper: edit/.venv (LumReels Edit) first, then the machine Python. null = not available. */
 export function whisperPython() {
   if (whisperPy !== undefined) return whisperPy;
   const cands = [venvPython(), PY].filter((p, i, a) => a.indexOf(p) === i && (p === PY || fs.existsSync(p)));
   whisperPy = cands.find((p) => hasModule(p, 'faster_whisper')) || null;
   return whisperPy;
 }
-/** Chép lời 1 file (tiếng Việt mặc định). Trả {text, device} hoặc null khi máy không có whisper / lỗi. */
+/** Transcribes one file (Vietnamese by default). Returns {text, device} or null when the machine has no whisper / on error. */
 export async function transcribe(file, { lang = 'vi', log = () => {} } = {}) {
   const py = whisperPython();
   if (!py) return null;
@@ -44,12 +45,12 @@ export async function transcribe(file, { lang = 'vi', log = () => {} } = {}) {
   try {
     const j = JSON.parse(line);
     if (j.ok) return { text: j.text, device: j.device };
-    log('whisper lỗi: ' + String(j.error).slice(0, 300));
-  } catch { log('whisper lỗi: ' + r.out.trim().split(/\r?\n/).slice(-2).join(' ').slice(0, 300)); }
+    log('whisper error: ' + String(j.error).slice(0, 300));
+  } catch { log('whisper error: ' + r.out.trim().split(/\r?\n/).slice(-2).join(' ').slice(0, 300)); }
   return null;
 }
 
-/** Chỗ có tiếng người nói [[giây đầu, giây cuối], …] bằng Silero VAD (đi kèm faster-whisper). null = máy không có / lỗi. */
+/** Speech regions [[start_second, end_second], …] via Silero VAD (ships with faster-whisper). null = not available / error. */
 export async function detectSpeech(file) {
   const py = whisperPython();
   if (!py) return null;
@@ -57,9 +58,9 @@ export async function detectSpeech(file) {
   try { const j = JSON.parse(r.out.split(/\r?\n/).reverse().find((l) => l.startsWith('{"ok"'))); return j.ok ? j.speech : null; } catch { return null; }
 }
 
-// ---------- chọn đoạn mẫu ----------
-const FR = Math.round(0.02 * SR); // khung 20 ms
-/** Năng lượng từng khung (dBFS) + đỉnh. */
+// ---------- picking the sample segment ----------
+const FR = Math.round(0.02 * SR); // 20 ms frame
+/** Energy per frame (dBFS) + peak. */
 function frames(x) {
   const n = Math.floor(x.length / FR), db = new Float32Array(n), peak = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -72,15 +73,15 @@ function frames(x) {
 const pct = (arr, q) => { const a = Array.from(arr).sort((p, r) => p - r); return a[Math.min(a.length - 1, Math.floor(q * a.length))]; };
 
 /**
- * Chọn đoạn sạch nhất dài 8–15 s (ưu tiên ~10–12 s): nhiều tiếng nói, ít khoảng lặng dài, không vỡ tiếng,
- * bắt đầu/kết thúc ở chỗ ngắt hơi. 8 s đầu càng dày tiếng nói càng tốt (VieNeu chỉ học 8 s đầu).
- * speech: kết quả VAD (nếu có) — khi đó chỉ khung nằm trong đoạn nói mới tính là tiếng nói (nhạc nền/nhạc chuyển cảnh
- * to cỡ nào cũng không bị chọn). Không có VAD thì dựa vào năng lượng.
- * Trả {startS, endS, speechS, by: 'vad'|'energy'} theo giây trong x.
+ * Picks the cleanest 8–15 s segment (preferring ~10–12 s): lots of speech, few long silences, no clipping,
+ * starting/ending at a breath. The denser the speech in the first 8 s the better (VieNeu only learns from the first 8 s).
+ * speech: VAD result (if any) — then only frames inside a speech region count as speech (background music/scene-change
+ * music no matter how loud is never picked). Without VAD it relies on energy.
+ * Returns {startS, endS, speechS, by: 'vad'|'energy'} in seconds within x.
  */
 export function pickSegment(x, speech = null) {
   const { db, peak, n } = frames(x);
-  if (!n) throw httpErr(422, 'File âm thanh trống');
+  if (!n) throw httpErr(422, 'Empty audio file');
   const floor = pct(db, 0.1), loud = pct(db, 0.95);
   const th = Math.max(floor + Math.max(6, 0.3 * (loud - floor)), -55);
   const voiced = Array.from(db, (d) => d > th);
@@ -89,14 +90,14 @@ export function pickSegment(x, speech = null) {
     for (const [a, b] of speech) for (let i = Math.max(0, Math.floor(a / 0.02)); i < Math.min(n, Math.ceil(b / 0.02)); i++) inSpeech[i] = 1;
     for (let i = 0; i < n; i++) voiced[i] = voiced[i] && inSpeech[i] === 1;
   }
-  // nối khe ngắn < 120 ms (giữa các âm tiết) để không coi là khoảng lặng
+  // bridge short gaps < 120 ms (between syllables) so they are not treated as silence
   for (let i = 0, gap = 0; i < n; i++) {
     if (!voiced[i]) gap++;
     else { if (gap > 0 && gap <= 6 && i - gap - 1 >= 0 && voiced[i - gap - 1]) for (let k = i - gap; k < i; k++) voiced[k] = true; gap = 0; }
   }
   const speechS = voiced.filter(Boolean).length * 0.02;
-  if (speechS < CLONE_LIMITS.refMinS) throw httpErr(422, `File có quá ít tiếng nói (nghe ra ${speechS.toFixed(1)} s, cần ≥ ${CLONE_LIMITS.refMinS} s nói rõ). Thu lại ở chỗ yên tĩnh, nói liền mạch.`);
-  // tổng tiền tố để tính nhanh
+  if (speechS < CLONE_LIMITS.refMinS) throw httpErr(422, `The file has too little speech (heard ${speechS.toFixed(1)} s, need ≥ ${CLONE_LIMITS.refMinS} s of clear speech). Record again somewhere quiet, speaking continuously.`);
+  // prefix sums for fast range queries
   const cv = new Int32Array(n + 1), cc = new Int32Array(n + 1);
   for (let i = 0; i < n; i++) { cv[i + 1] = cv[i] + (voiced[i] ? 1 : 0); cc[i + 1] = cc[i] + (peak[i] > 0.985 ? 1 : 0); }
   const onsets = [], offsets = [];
@@ -105,7 +106,7 @@ export function pickSegment(x, speech = null) {
     if (voiced[i] && (i === n - 1 || !voiced[i + 1])) offsets.push(i + 1);
   }
   const minF = CLONE_LIMITS.refMinS / 0.02, maxF = CLONE_LIMITS.refMaxS / 0.02, head = 8 / 0.02;
-  const longPause = (a, b) => { // tổng giây của các khoảng lặng > 0,6 s trong [a, b)
+  const longPause = (a, b) => { // total seconds of silences > 0.6 s inside [a, b)
     let tot = 0, run0 = 0;
     for (let i = a; i < b; i++) { if (!voiced[i]) run0++; else { if (run0 > 30) tot += run0 * 0.02; run0 = 0; } }
     return tot;
@@ -126,37 +127,37 @@ export function pickSegment(x, speech = null) {
     }
   }
   if (!best) {
-    // nói liền không ngắt hơi đủ chỗ: cửa sổ trượt 11 s (hoặc cả đoạn nếu ngắn hơn)
+    // continuous speech with no room to breathe: sliding 11 s window (or the whole thing if shorter)
     const L = Math.min(n, Math.round(11 / 0.02));
     for (let a = 0; a + L <= n; a += 25) { const s = score(a, a + L); if (!best || s > best.s) best = { a, b: a + L, s }; }
   }
   return { startS: best.a * 0.02, endS: best.b * 0.02, speechS, by: speech?.length ? 'vad' : 'energy' };
 }
 
-// ---------- 1. nhận file ----------
+// ---------- 1. accept the file ----------
 /**
- * Đổi file về mono 48 kHz, kiểm độ dài, chọn đoạn mẫu → ref.wav. Lỗi đầu vào → throw có .code (4xx).
- * src: file đã tải lên (sẽ bị xoá sau khi xử lý). Trả meta (status "processing").
+ * Converts the file to mono 48 kHz, checks the length, picks the sample segment → ref.wav. Bad input → throw with .code (4xx).
+ * src: the uploaded file (deleted after processing). Returns meta (status "processing").
  */
 export async function prepareClone({ src, filename, name, consent, refText, id = newCloneId() }) {
   const nm = cleanName(name);
-  if (!(consent === true || consent === '1' || consent === 'true' || consent === 'on')) throw httpErr(400, 'Cần tick xác nhận: đây là giọng của bạn, hoặc bạn được người đó cho phép dùng');
+  if (!(consent === true || consent === '1' || consent === 'true' || consent === 'on')) throw httpErr(400, 'Please tick the confirmation: this is your voice, or you have that person\'s permission to use it');
   const ext = path.extname(String(filename || src)).toLowerCase();
-  if (!CLONE_EXT.has(ext)) throw httpErr(415, `Định dạng ${ext || '?'} chưa hỗ trợ (wav, mp3, m4a, ogg, webm)`);
+  if (!CLONE_EXT.has(ext)) throw httpErr(415, `Format ${ext || '?'} not supported yet (wav, mp3, m4a, ogg, webm)`);
   const st = fs.statSync(src);
-  if (st.size > CLONE_LIMITS.maxBytes) throw httpErr(413, 'File quá lớn (tối đa 30 MB)');
+  if (st.size > CLONE_LIMITS.maxBytes) throw httpErr(413, 'File too large (max 30 MB)');
   const text = cleanRefText(refText);
   const dir = cloneDir(id);
   fs.mkdirSync(dir, { recursive: true });
   const full = path.join(dir, 'full.wav');
   try {
-    // highpass bỏ ù nền; giới hạn đọc 200 s (file dài hơn 3 phút là bị từ chối)
+    // highpass removes hum; read at most 200 s (files longer than 3 minutes are rejected)
     const r = await run('ffmpeg', ['-y', '-v', 'error', '-i', src, '-t', '200', '-vn', '-ac', '1', '-ar', String(SR), '-af', 'highpass=f=70', '-c:a', 'pcm_s16le', full], { timeoutMs: 120000 });
-    if (r.code !== 0 || !fs.existsSync(full)) throw httpErr(415, 'Không đọc được file âm thanh (file hỏng hoặc không phải âm thanh)');
+    if (r.code !== 0 || !fs.existsSync(full)) throw httpErr(415, 'Could not read the audio file (broken file or not audio)');
     const x = readWav(full).chans[0];
     const durS = x.length / SR;
-    if (durS < CLONE_LIMITS.minS) throw httpErr(422, `File ngắn quá (${durS.toFixed(1)} s). Cần 10 giây – 3 phút.`);
-    if (durS > CLONE_LIMITS.maxS + 0.5) throw httpErr(422, 'File dài quá (hơn 3 phút). Cắt bớt còn 10 giây – 3 phút.');
+    if (durS < CLONE_LIMITS.minS) throw httpErr(422, `File too short (${durS.toFixed(1)} s). Needs 10 seconds – 3 minutes.`);
+    if (durS > CLONE_LIMITS.maxS + 0.5) throw httpErr(422, 'File too long (over 3 minutes). Trim it to 10 seconds – 3 minutes.');
     const seg = pickSegment(x, await detectSpeech(full));
     const pad = Math.round(0.08 * SR);
     const a = Math.max(0, Math.round(seg.startS * SR) - pad), b = Math.min(x.length, Math.round(seg.endS * SR) + pad);
@@ -172,7 +173,7 @@ export async function prepareClone({ src, filename, name, consent, refText, id =
       source: { filename: path.basename(String(filename || '')).slice(0, 120), bytes: st.size, durS: +durS.toFixed(2) },
       ref: { startS: +(a / SR).toFixed(2), durS: +(y.length / SR).toFixed(2), speechS: +seg.speechS.toFixed(1), by: seg.by },
       refText: text, refTextSource: text ? 'user' : null,
-      consent: { at: new Date().toISOString(), text: 'Đây là giọng của tôi, hoặc tôi được người đó cho phép dùng' },
+      consent: { at: new Date().toISOString(), text: 'This is my voice, or I have the permission of the person it belongs to' },
     });
   } catch (e) {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -182,29 +183,29 @@ export async function prepareClone({ src, filename, name, consent, refText, id =
   }
 }
 
-// ---------- 2. lời mẫu + mã hoá + câu nghe thử ----------
+// ---------- 2. sample transcript + encoding + test sentence ----------
 export const activeClones = new Set();
-/** Chạy nền sau prepareClone. Không throw: lỗi ghi vào meta (status "error"). */
+/** Runs in the background after prepareClone. Never throws: errors are written to meta (status "error"). */
 export async function finishClone(id, { log = () => {} } = {}) {
   activeClones.add(id);
   const dir = cloneDir(id);
   try {
     const m = readClone(id);
-    if (!m) throw new Error('không thấy giọng');
+    if (!m) throw new Error('voice not found');
     if (!m.refText) {
       writeClone(id, { step: 'transcribe' });
       const t = await transcribe(path.join(dir, 'ref.wav'), { log });
-      if (t?.text) { fs.writeFileSync(path.join(dir, 'ref.txt'), t.text + '\n'); writeClone(id, { refText: t.text, refTextSource: 'whisper' }); log(`giọng ${id}: lời mẫu (whisper ${t.device}): ${t.text}`); }
+      if (t?.text) { fs.writeFileSync(path.join(dir, 'ref.txt'), t.text + '\n'); writeClone(id, { refText: t.text, refTextSource: 'whisper' }); log(`voice ${id}: sample transcript (whisper ${t.device}): ${t.text}`); }
     }
     writeClone(id, { step: 'encode' });
     const cache = path.join(dir, 'cache');
     const [r] = await synthVoice([{ t: 0, text: CLONE_SAMPLE_TEXT }], cache, { engine: 'vieneu', voice: id, fallback: false, log });
     fs.copyFileSync(r.file, path.join(dir, 'sample.wav'));
     fs.rmSync(cache, { recursive: true, force: true });
-    if (!fs.existsSync(path.join(dir, 'ref.npz'))) log(`giọng ${id}: VieNeu không mã hoá sẵn được tham chiếu, mỗi lần đọc sẽ mã hoá lại (chậm hơn chút)`);
+    if (!fs.existsSync(path.join(dir, 'ref.npz'))) log(`voice ${id}: VieNeu could not pre-encode the reference, it will re-encode on every read (a bit slower)`);
     return writeClone(id, { status: 'ready', step: null, error: null, encoded: fs.existsSync(path.join(dir, 'ref.npz')) });
   } catch (e) {
-    log(`giọng ${id} lỗi: ${e.message}`);
+    log(`voice ${id} failed: ${e.message}`);
     if (fs.existsSync(dir)) return writeClone(id, { status: 'error', step: null, error: String(e.message).slice(0, 400) });
     return null;
   } finally {
@@ -212,7 +213,7 @@ export async function finishClone(id, { log = () => {} } = {}) {
   }
 }
 
-/** Đủ để tạo giọng nhân bản không (VieNeu trên máy). */
+/** Whether cloned voices can be created (VieNeu on this machine). */
 export function cloneSupport() {
   return { vieneu: ttsAvailable().vieneu, whisper: !!whisperPython(), dir: VOICES_DIR };
 }

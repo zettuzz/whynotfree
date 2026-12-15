@@ -1,17 +1,17 @@
-// Kho "Giọng của tôi" (giọng nhân bản): mỗi giọng 1 thư mục ngoài repo, mặc định ~/.lumreels/voices/<id>/
-//   meta.json  tên, trạng thái (processing | ready | error), đoạn mẫu đã chọn, xác nhận quyền dùng giọng
-//   ref.wav    đoạn mẫu sạch 8–15 s, mono 48 kHz (VieNeu v3 Turbo lấy 8 s đầu để học giọng)
-//   ref.npz    tham chiếu đã mã hoá sẵn (speaker embedding + mã âm), tts_vieneu.py tự ghi lần đầu dùng
-//   ref.txt    lời của đoạn mẫu (whisper chép, hoặc người dùng gõ). v3 Turbo không cần, giữ cho bản VieNeu khác
-//   sample.wav câu nghe thử
-// Đổi chỗ lưu: LUMREELS_VOICES_DIR. Module này chỉ đọc/ghi file, không gọi mô hình (xem voice-clone.mjs).
+// "My voices" store (cloned voices): each voice gets one folder outside the repo, by default ~/.lumreels/voices/<id>/
+//   meta.json  name, status (processing | ready | error), chosen sample, confirmation of the rights to use the voice
+//   ref.wav    clean 8–15 s sample, mono 48 kHz (VieNeu v3 Turbo takes the first 8 s to learn the voice)
+//   ref.npz    pre-encoded reference (speaker embedding + audio codes), written by tts_vieneu.py on first use
+//   ref.txt    transcript of the sample (whisper transcription, or typed by the user). v3 Turbo does not need it, kept for other VieNeu builds
+//   sample.wav test sentence
+// Storage location override: LUMREELS_VOICES_DIR. This module only reads/writes files, it never calls a model (see voice-clone.mjs).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
 export const VOICES_DIR = process.env.LUMREELS_VOICES_DIR || path.join(os.homedir(), '.lumreels', 'voices');
-/** Id giọng nhân bản: "vc-" + 8 hex. Chỉ dạng này mới thành đường dẫn (không lọt ../). */
+/** Cloned voice id: "vc-" + 8 hex. Only this form ever becomes a path (no ../ slipping through). */
 export const CLONE_ID_RE = /^vc-[a-f0-9]{8}$/;
 export const isCloneVoice = (v) => CLONE_ID_RE.test(String(v || ''));
 export const NAME_MAX = 40;
@@ -19,7 +19,7 @@ export const NAME_MAX = 40;
 const httpErr = (code, msg) => Object.assign(new Error(msg), { code });
 
 export function cloneDir(id) {
-  if (!isCloneVoice(id)) throw httpErr(400, 'id giọng không hợp lệ');
+  if (!isCloneVoice(id)) throw httpErr(400, 'invalid voice id');
   return path.join(VOICES_DIR, id);
 }
 export function newCloneId() {
@@ -29,17 +29,17 @@ export function newCloneId() {
   }
 }
 
-/** Tên giọng: bỏ khoảng trắng thừa + ký tự điều khiển, 1–40 ký tự. */
+/** Voice name: extra whitespace + control characters removed, 1–40 characters. */
 export function cleanName(name) {
   const s = String(name ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!s) throw httpErr(400, 'Đặt tên cho giọng (1–40 ký tự)');
-  if ([...s].length > NAME_MAX) throw httpErr(400, `Tên giọng tối đa ${NAME_MAX} ký tự`);
+  if (!s) throw httpErr(400, 'Give the voice a name (1–40 characters)');
+  if ([...s].length > NAME_MAX) throw httpErr(400, `Voice name max ${NAME_MAX} characters`);
   return s;
 }
-/** Lời đoạn mẫu người dùng gõ: tối đa 600 ký tự. Trống → null. */
+/** Sample transcript typed by the user: max 600 characters. Empty → null. */
 export function cleanRefText(t) {
   const s = String(t ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (s.length > 600) throw httpErr(400, 'Lời đoạn mẫu tối đa 600 ký tự');
+  if (s.length > 600) throw httpErr(400, 'Sample transcript max 600 characters');
   return s || null;
 }
 
@@ -58,7 +58,7 @@ export function writeClone(id, patch) {
   return next;
 }
 
-/** Danh sách giọng (mới trước). */
+/** Voice list (newest first). */
 export function listClones() {
   let ids = [];
   try { ids = fs.readdirSync(VOICES_DIR).filter((d) => CLONE_ID_RE.test(d)); } catch { return []; }
@@ -66,41 +66,41 @@ export function listClones() {
 }
 export const cloneReady = (id) => readClone(id)?.status === 'ready';
 
-/** Đường dẫn tham chiếu cho TTS. Giọng chưa xong / đã xoá → lỗi rõ ràng. */
+/** Reference paths for TTS. Voice not ready / deleted → clear error. */
 export function cloneRef(id) {
   const m = readClone(id);
-  if (!m) throw new Error(`Giọng nhân bản "${id}" không còn (đã xoá?). Chọn giọng khác.`);
+  if (!m) throw new Error(`Cloned voice "${id}" is gone (deleted?). Pick another voice.`);
   const dir = cloneDir(id);
   const wav = path.join(dir, 'ref.wav');
-  if (!fs.existsSync(wav)) throw new Error(`Giọng "${m.name}" chưa có đoạn mẫu (đang xử lý hoặc lỗi).`);
+  if (!fs.existsSync(wav)) throw new Error(`Voice "${m.name}" has no sample yet (still processing or failed).`);
   const txt = path.join(dir, 'ref.txt');
   return { id, name: m.name, wav, npz: path.join(dir, 'ref.npz'), text: fs.existsSync(txt) ? fs.readFileSync(txt, 'utf8').trim() : '', stamp: m.refHash || m.createdAt };
 }
 
 export function renameClone(id, name) {
-  if (!readClone(id)) throw httpErr(404, 'không thấy giọng');
+  if (!readClone(id)) throw httpErr(404, 'voice not found');
   return writeClone(id, { name: cleanName(name) });
 }
 export function setRefText(id, text) {
-  if (!readClone(id)) throw httpErr(404, 'không thấy giọng');
+  if (!readClone(id)) throw httpErr(404, 'voice not found');
   const t = cleanRefText(text);
   const f = path.join(cloneDir(id), 'ref.txt');
   if (t) fs.writeFileSync(f, t + '\n'); else fs.rmSync(f, { force: true });
   return writeClone(id, { refText: t, refTextSource: t ? 'user' : null });
 }
 export function deleteClone(id) {
-  if (!readClone(id)) throw httpErr(404, 'không thấy giọng');
+  if (!readClone(id)) throw httpErr(404, 'voice not found');
   fs.rmSync(cloneDir(id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
-/** Giọng đang "processing" khi tiến trình đã tắt → lỗi, để người dùng tải lại. */
+/** A voice stuck in "processing" after its process died → mark it failed so the user re-uploads. */
 export function markStaleClones(activeIds = new Set()) {
   for (const c of listClones()) {
-    if (c.status === 'processing' && !activeIds.has(c.id)) writeClone(c.id, { status: 'error', error: 'Bị ngắt giữa chừng (app tắt). Xoá rồi tải lại file.' });
+    if (c.status === 'processing' && !activeIds.has(c.id)) writeClone(c.id, { status: 'error', error: 'Interrupted (app closed). Delete it and upload the file again.' });
   }
 }
 
-/** Dạng gửi cho UI/API (không lộ đường dẫn máy). */
+/** Shape sent to the UI/API (never exposes machine paths). */
 export function cloneView(m) {
   if (!m) return null;
   const has = (f) => fs.existsSync(path.join(VOICES_DIR, m.id, f));

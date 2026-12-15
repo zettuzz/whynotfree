@@ -22,39 +22,39 @@
   }
 }
 ---
-# Thông tin, nhiều đồ hoạ bảng biểu
+# Info graphics heavy
 
-Cho clip review phần cứng, giá cả, so sánh sản phẩm (người nói về card đồ hoạ, giá, hiệu năng, có máy/bàn phím trong khung). Short 30–60 giây kiểu "thông tin": mỗi con số người nói ra hiện thành đồ hoạ (số đếm, biểu đồ cột, bảng so sánh, bảng thông số, tem giá), người xem nghe một mạch và nhìn thấy số.
+For hardware reviews, prices and product comparisons (the speaker talks about a GPU, price, performance, with a PC/keyboard in frame). A 30–60 second "info" short: every number spoken becomes a graphic (counter, bar chart, comparison table, spec table, price tag), so viewers hear it and see the number.
 
-## Cắt
-- Bỏ mọi chỗ nói lại (giữ lần sau cùng), câu nói dở, câu chào/giới thiệu kênh dài, câu nói về buổi quay.
-- Bỏ từ đệm "ờ, ừm, à…" đứng riêng. Không bỏ trợ từ cuối câu ("nhá, ạ, nha").
-- Không bao giờ bỏ chữ mang số liệu, tên sản phẩm, đơn vị, phủ định.
+## Cutting
+- Drop every retake (keep the last one), unfinished sentences, long greetings/channel intros, lines about the recording session.
+- Drop filler words "ờ, ừm, à…" (uh, um) when they stand alone. Do not drop sentence-final particles ("nhá, ạ, nha").
+- Never drop words carrying numbers, product names, units, negation.
 
-## Phụ đề
-- 2–4 chữ một lần ở 1/3 dưới khung, chữ trắng viền đen, chữ số và đơn vị đi kèm ("20 triệu", "16GB") tự tô màu nhấn.
-- Chữ nhấn thêm: tên sản phẩm, từ then chốt ("tăng", "cắt", "hết hàng"). Không nhấn trợ từ.
-- Sửa đúng tên sản phẩm/thuật ngữ máy nghe sai theo danh sách tên riêng (vd "vờ ga" → "VGA", "5060T" → "5060 Ti").
+## Captions
+- 2–4 words at a time in the lower third, white text with black outline, digits and their units ("20 triệu" (20 million), "16GB") coloured with the accent automatically.
+- Extra highlights: product name, important words ("up", "cut", "sold out"). Never highlight particles.
+- Fix product names/terms the ASR got wrong using the proper-names list (e.g. "vờ ga" → "VGA", "5060T" → "5060 Ti").
 
-## Đồ hoạ
-- Khi người nói đọc MỘT con số đáng nhớ (giá, %, FPS, dung lượng): `counter` hoặc `price_tag` đúng lúc nói số đó.
-- Khi người nói so 2–5 sản phẩm theo một số (giá, FPS): `bar_chart`, mỗi cột mọc lên đúng lúc nhắc tới sản phẩm đó.
-- Khi so 2 sản phẩm theo nhiều tiêu chí: `compare` (A vs B), dòng hiện khi nói tới tiêu chí.
-- Khi liệt kê thông số (VRAM, xung, công suất, bus): `spec_table`, dòng nổi lên theo lời.
-- Khi kể giá thay đổi qua các mốc (trước/nay/sắp tới): `line_chart`.
-- Khi liệt kê lý do/lời khuyên: `checklist`, tick dần theo từng ý.
-- Khi chuyển sang ý lớn (lý do 1, lý do 2…): `title_card` ngắn.
-- Nhận định mạnh, ngắn ("NGÁO GIÁ", "HẾT HÀNG"): `sticker`.
-- Số phải đúng như người nói. Người nói "9 rưỡi" thì ghi 9,5 triệu; người nói khoảng "22–23" thì ghi đúng khoảng đó trong ô chữ. Không tự cộng/trừ/quy đổi.
-- Số nào cũng mang đơn vị người nói dùng (triệu, %, GB, FPS…): "sát 30 triệu", không ghi "sát 30". Người nói bỏ lửng đơn vị mà câu trước/sau đang nói cùng loại số thì vẫn ghi đơn vị đó (code tự điền nếu thiếu).
-- Số máy nghe không chắc (xác suất thấp, nghe lại ra khác, sai đơn vị) thì code không in lên đồ hoạ, chỉ ghi vào ghi chú cho người xem lại.
-- Không dồn: ít nhất 1 giây trống giữa 2 đồ hoạ lớn, không phải câu nào cũng có đồ hoạ.
+## Graphics
+- When the speaker says ONE memorable number (price, %, FPS, capacity): `counter` or `price_tag` exactly when that number is said.
+- When the speaker compares 2–5 products on one number (price, FPS): `bar_chart`, each column growing exactly when that product is mentioned.
+- When comparing 2 products across criteria: `compare` (A vs B), rows appearing when a criterion is mentioned.
+- When listing specs (VRAM, clock, power, bus): `spec_table`, rows rising with the narration.
+- When telling how a price changes over marks (before/now/soon): `line_chart`.
+- When listing reasons/advice: `checklist`, ticking along with each point.
+- When moving to a big idea (reason 1, reason 2…): a short `title_card`.
+- A strong, short claim ("NGÁO GIÁ" (OVERPRICED), "HẾT HÀNG" (SOLD OUT)): `sticker`.
+- Numbers must match the speaker. If they say "9 rưỡi" (half past nine / 9.5) write 9.5 million; if they say roughly "22–23" write exactly that range in the text box. Never add/subtract/convert by yourself.
+- Every number carries the unit the speaker used (million, %, GB, FPS…): "sát 30 triệu" (close to 30 million), not "sát 30". If the speaker leaves the unit implied and the neighbouring sentence talks about the same kind of number, still write that unit (the code fills it in if missing).
+- Numbers the ASR is unsure about (low probability, different on re-listen, wrong unit) are not printed on graphics by the code, only recorded in a note for the viewer to re-check.
+- Do not crowd: at least 1 empty second between 2 large graphics, and not every sentence gets a graphic.
 
-## Zoom và tiếng
-- Zoom đẩy nhẹ (1,06×) khi đồ hoạ lớn vào (code tự thêm); ngoài ra rất ít zoom.
-- Đồ hoạ lớn vào kèm "whoosh", số/tem kèm "pop"/"stamp", checklist "tick" mỗi ý (code tự thêm).
-- Nhạc nền nhẹ (lofi) nằm dưới giọng, tự hạ khi nói.
+## Zoom and sound
+- A gentle push zoom (1.06×) when a large graphic enters (the code adds it); otherwise very few zooms.
+- Large graphics enter with "whoosh", numbers/tags with "pop"/"stamp", checklists "tick" per point (the code adds them).
+- Light background music (lofi) sits under the voice, ducked when speaking.
 
-## Tự kiểm
-- Mỗi đồ hoạ có số nào thì người nói đã nói số đó (hoặc ghi "ước tính").
-- Đồ hoạ không đè mặt, không đè phụ đề, chữ không tràn khung.
+## Self-check
+- Every number on a graphic was said by the speaker (or the graphic says "estimate").
+- Graphics do not cover the face or captions, and text does not overflow the frame.

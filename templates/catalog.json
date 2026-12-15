@@ -2676,5 +2676,279 @@
   ],
   "difficulty": 4,
   "narration": false
+ },
+ {
+  "id": "165",
+  "name": "Nhân vật que trong thế giới 3D",
+  "nameEn": "Stick Characters in a 3D World",
+  "blurb": "Bối cảnh 3D có texture thật, nhân vật phẳng đầu trắng viền mực, diễn snap theo lời đọc; cú gag phóng to và khung cuối im.",
+  "blurbEn": "A textured 3D set with a flat white-headed, ink-outlined character snapping through the voiceover; one oversized gag, then a silent last frame.",
+  "category": "faceless",
+  "genre": "hoạt hình 3D giải thích / kể chuyện đời thường có lời đọc",
+  "genreEn": "3D cartoon explainer / everyday story with voiceover",
+  "technique": [
+   "three",
+   "canvas2d",
+   "dom"
+  ],
+  "difficulty": 5,
+  "narration": true
+ },
+ {
+  "id": "166",
+  "name": "Rigged 3D Cartoon Skit",
+  "nameEn": "Rigged 3D Cartoon Skit",
+  "blurb": "Rigged cartoon people act out a short skit in a real 3D set: white ink-outlined heads, noodle limbs, snappy shots, word-by-word captions and a loop cut.",
+  "blurbEn": "Rigged cartoon people act out a short skit in a real 3D set: white ink-outlined heads, noodle limbs, snappy shots, word-by-word captions and a loop cut.",
+  "category": "faceless",
+  "genre": "3D cartoon skit / explainer with voiceover",
+  "genreEn": "3D cartoon skit / explainer with voiceover",
+  "technique": [
+   "three",
+   "canvas2d",
+   "dom"
+  ],
+  "difficulty": 5,
+  "narration": true
+ },
+ {
+  "id": "167",
+  "name": "PS2-Era Night Chase",
+  "nameEn": "PS2-Era Night Chase",
+  "blurb": "A PS2-era night street: soft low-res 3D, a wet mirror road, thick fog, one drift and a fruit-stall crash, with a full game HUD - radar, wanted stars, a button line and a gold title.",
+  "blurbEn": "A PS2-era night street: soft low-res 3D, a wet mirror road, thick fog, one drift and a fruit-stall crash, with a full game HUD - radar, wanted stars, a button line and a gold title.",
+  "category": "faceless",
+  "genre": "PS2-era game scene / night chase with HUD",
+  "genreEn": "PS2-era game scene / night chase with HUD",
+  "technique": [
+   "three",
+   "webgl-shader"
+  ],
+  "difficulty": 5,
+  "narration": false
+ },
+ {
+  "id": "168",
+  "name": "2004 Life-Sim House",
+  "nameEn": "2004 Life-Sim House",
+  "blurb": "A 2004 life-sim game scene: a cut-away house seen from above, striped wallpaper, a stiff game person with painted clothes and a floating crystal, glossy need bars and a pop-up game message - every texture drawn in code.",
+  "blurbEn": "A 2004 life-sim game scene: a cut-away house seen from above, striped wallpaper, a stiff game person with painted clothes and a floating crystal, glossy need bars and a pop-up game message - every texture drawn in code.",
+  "category": "faceless",
+  "genre": "2004 life-sim game scene with HUD",
+  "genreEn": "2004 life-sim game scene with HUD",
+  "technique": [
+   "three",
+   "webgl-shader"
+  ],
+  "difficulty": 5,
+  "narration": false
+ },
+ {
+  "id": "169",
+  "name": "Blocky Game-World Story",
+  "nameEn": "Blocky Game-World Story",
+  "blurb": "A blocky game-world story: soft rounded plastic people with simple drawn faces in a bright clean room, one-word white captions, a hazard spreading across the floor and a classmate who misses the jump and pops into six blocks.",
+  "blurbEn": "A blocky game-world story: soft rounded plastic people with simple drawn faces in a bright clean room, one-word white captions, a hazard spreading across the floor and a classmate who misses the jump and pops into six blocks.",
+  "category": "faceless",
+  "genre": "blocky game-world story with one-word captions",
+  "genreEn": "blocky game-world story with one-word captions",
+  "technique": [
+   "three",
+   "webgl-shader"
+  ],
+  "difficulty": 5,
+  "narration": false
+ },
+ {
+  "id": "170",
+  "name": "Locked Horizon Launch Film",
+  "nameEn": "Locked Horizon Launch Film",
+  "blurb": "A quiet launch film: one curved horizon stays on exactly the same pixels while whole worlds hard-cut around it - savanna, sea, desert, ice, Earth from orbit - a tiny traveller walking at the same speed, then a white serif title settles on the curve.",
+  "blurbEn": "A quiet launch film: one curved horizon stays on exactly the same pixels while whole worlds hard-cut around it - savanna, sea, desert, ice, Earth from orbit - a tiny traveller walking at the same speed, then a white serif title settles on the curve.",
+  "category": "faceless",
+  "genre": "quiet launch film with a horizon match-cut",
+  "genreEn": "quiet launch film with a horizon match-cut",
+  "technique": [
+   "webgl-shader"
+  ],
+  "difficulty": 5,
+  "narration": false
+ },
+ {
+  "id": "171",
+  "name": "Paper-Collage Map Explainer",
+  "nameEn": "Paper-Collage Map Explainer",
+  "blurb": "A paper-collage explainer on a real desk: a folded paper map, halftone black-and-white cut-outs with white scissor edges, flat yellow, red yarn tracing a route, bold label strips and a serif headline that gets a highlighter swipe - all moved in stop motion.",
+  "blurbEn": "A paper-collage explainer on a real desk: a folded paper map, halftone black-and-white cut-outs with white scissor edges, flat yellow, red yarn tracing a route, bold label strips and a serif headline that gets a highlighter swipe - all moved in stop motion.",
+  "category": "faceless",
+  "genre": "paper-collage explainer with a pop-up map",
+  "genreEn": "paper-collage explainer with a pop-up map",
+  "technique": [
+   "three",
+   "webgl-shader"
+  ],
+  "difficulty": 5,
+  "narration": false
+ },
+ {
+  "id": "172",
+  "name": "PS1-Era Low-Poly World",
+  "nameEn": "PS1-Era Low-Poly World",
+  "blurb": "PS1-era 3D: the frame renders at 360x640 and upscales with hard pixel edges, vertex snapping, 31-level colour with Bayer dither, flat-shaded models and code-drawn nearest-filtered textures - one continuous camera move, no cuts.",
+  "blurbEn": "PS1-era 3D: the frame renders at 360x640 and upscales with hard pixel edges, vertex snapping, 31-level colour with Bayer dither, flat-shaded models and code-drawn nearest-filtered textures - one continuous camera move, no cuts.",
+  "category": "faceless",
+  "genre": "PS1-era low-poly 3D scene",
+  "genreEn": "PS1-era low-poly 3D scene",
+  "technique": [
+   "three",
+   "webgl-shader"
+  ],
+  "difficulty": 5,
+  "narration": false
+ },
+ {
+  "id": "173",
+  "name": "Voxel Build Goes Up",
+  "nameEn": "Voxel Build Goes Up",
+  "blurb": "A blocky voxel world builds itself: a cottage assembles foundation, walls, roof and chimney block by block while the camera orbits, then the last block slams in with dust, the windows light up and cube smoke rises.",
+  "blurbEn": "A blocky voxel world builds itself: a cottage assembles foundation, walls, roof and chimney block by block while the camera orbits, then the last block slams in with dust, the windows light up and cube smoke rises.",
+  "category": "faceless",
+  "genre": "voxel world that builds itself block by block",
+  "genreEn": "voxel world that builds itself block by block",
+  "technique": [
+   "three",
+   "canvas2d"
+  ],
+  "difficulty": 5,
+  "narration": false
+ },
+ {
+  "id": "174",
+  "name": "Flat-Vector Space Explainer",
+  "nameEn": "Flat-Vector Space Explainer",
+  "blurb": "Flat-vector space: a deep navy-purple sky with twinkling stars, flat planets lit from one side with a soft halo and rounded pill labels, and one white caption low in the frame - a Kurzgesagt-style science shot.",
+  "blurbEn": "Flat-vector space: a deep navy-purple sky with twinkling stars, flat planets lit from one side with a soft halo and rounded pill labels, and one white caption low in the frame - a Kurzgesagt-style science shot.",
+  "category": "faceless",
+  "genre": "flat-vector space explainer",
+  "genreEn": "flat-vector space explainer",
+  "technique": [
+   "svg",
+   "canvas2d"
+  ],
+  "difficulty": 4,
+  "narration": false
+ },
+ {
+  "id": "175",
+  "name": "Line-Art Tree of Choices",
+  "nameEn": "Line-Art Tree of Choices",
+  "blurb": "Minimal black-and-white line art: one dot grows into a recursive hairline tree that splits at every level, the tips light up, a pulse ring and sparks drift, and one quiet lowercase line hard-cuts to a second - calm, no colour.",
+  "blurbEn": "Minimal black-and-white line art: one dot grows into a recursive hairline tree that splits at every level, the tips light up, a pulse ring and sparks drift, and one quiet lowercase line hard-cuts to a second - calm, no colour.",
+  "category": "faceless",
+  "genre": "minimal black-and-white line-art motion graphic",
+  "genreEn": "minimal black-and-white line-art motion graphic",
+  "technique": [
+   "svg",
+   "canvas2d"
+  ],
+  "difficulty": 3,
+  "narration": false
+ },
+ {
+  "id": "176",
+  "name": "3D Map Route Draws Itself",
+  "nameEn": "3D Map Route Draws Itself",
+  "blurb": "A bright white 3D city: the route draws itself in the accent colour from a start disc to a red destination pin while the camera rides the head and pulls back, an ETA card counts down, and a destination card lands after the pin bounces.",
+  "blurbEn": "A bright white 3D city: the route draws itself in the accent colour from a start disc to a red destination pin while the camera rides the head and pulls back, an ETA card counts down, and a destination card lands after the pin bounces.",
+  "category": "faceless",
+  "genre": "3D city map with a self-drawing route",
+  "genreEn": "3D city map with a self-drawing route",
+  "technique": [
+   "three",
+   "canvas2d"
+  ],
+  "difficulty": 4,
+  "narration": false
+ },
+ {
+  "id": "177",
+  "name": "Exploded View Every Part Labelled",
+  "nameEn": "Exploded View Every Part Labelled",
+  "blurb": "An exploded-view product on a dark studio backdrop: the device opens layer by layer top-first and six numbered labels get thin leader lines drawn dot to elbow to label - a spec-sheet look with real depth.",
+  "blurbEn": "An exploded-view product on a dark studio backdrop: the device opens layer by layer top-first and six numbered labels get thin leader lines drawn dot to elbow to label - a spec-sheet look with real depth.",
+  "category": "faceless",
+  "genre": "exploded-view product breakdown",
+  "genreEn": "exploded-view product breakdown",
+  "technique": [
+   "three",
+   "dom"
+  ],
+  "difficulty": 4,
+  "narration": false
+ },
+ {
+  "id": "178",
+  "name": "One Line One Big Number",
+  "nameEn": "One Line One Big Number",
+  "blurb": "One ink line smooths through the points while a huge tabular number counts up with the tip and lands exactly on the final value - the plainest data story: a label, a line, a number.",
+  "blurbEn": "One ink line smooths through the points while a huge tabular number counts up with the tip and lands exactly on the final value - the plainest data story: a label, a line, a number.",
+  "category": "faceless",
+  "genre": "animated line graph with a counting number",
+  "genreEn": "animated line graph with a counting number",
+  "technique": [
+   "svg",
+   "canvas2d"
+  ],
+  "difficulty": 2,
+  "narration": false
+ },
+ {
+  "id": "179",
+  "name": "Hairline Steps One Dot",
+  "nameEn": "Hairline Steps One Dot",
+  "blurb": "Minimal black-and-white line art: hairline step bars rise one by one, a white dot hops up them, an orbit and flat ring draw at the top, and one quiet line swaps for a second - calm, no colour.",
+  "blurbEn": "Minimal black-and-white line art: hairline step bars rise one by one, a white dot hops up them, an orbit and flat ring draw at the top, and one quiet line swaps for a second - calm, no colour.",
+  "category": "faceless",
+  "genre": "minimal black-and-white line-art motion graphic",
+  "genreEn": "minimal black-and-white line-art motion graphic",
+  "technique": [
+   "svg",
+   "canvas2d"
+  ],
+  "difficulty": 2,
+  "narration": false
+ },
+ {
+  "id": "181",
+  "name": "3D Cartoon What-If Short",
+  "nameEn": "3D Cartoon What-If Short",
+  "blurb": "A 3D cartoon what-if explainer: procedural people and props in a blue studio sky, a question hook, a misconception, a \"But\" twist after a dip to black, then building examples and a payoff - with slow-motion impacts, a red force ripple, whip cuts and 1-3 word captions timed to the voiceover.",
+  "blurbEn": "A 3D cartoon what-if explainer: procedural people and props in a blue studio sky, a question hook, a misconception, a \"But\" twist after a dip to black, then building examples and a payoff - with slow-motion impacts, a red force ripple, whip cuts and 1-3 word captions timed to the voiceover.",
+  "category": "faceless",
+  "genre": "3D cartoon explainer short with voiceover",
+  "genreEn": "3D cartoon explainer short with voiceover",
+  "technique": [
+   "three",
+   "canvas2d",
+   "dom"
+  ],
+  "difficulty": 5,
+  "narration": true
+ },
+ {
+  "id": "180",
+  "name": "Stick-Figure Explainer Reel",
+  "nameEn": "Stick-Figure Explainer Reel",
+  "blurb": "A code-animated stick-figure explainer: bright cartoon world, thick ink outlines, big-headed stick people, constant camera motion, whip transitions, 1-2 word captions and a playful underscore with cartoon sound effects, timed to a voiceover word by word.",
+  "blurbEn": "A code-animated stick-figure explainer: bright cartoon world, thick ink outlines, big-headed stick people, constant camera motion, whip transitions, 1-2 word captions and a playful underscore with cartoon sound effects, timed to a voiceover word by word.",
+  "category": "faceless",
+  "genre": "stick-figure explainer with voiceover and captions",
+  "genreEn": "stick-figure explainer with voiceover and captions",
+  "technique": [
+   "canvas2d",
+   "dom"
+  ],
+  "difficulty": 5,
+  "narration": true
  }
 ]

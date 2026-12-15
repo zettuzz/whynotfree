@@ -1,15 +1,15 @@
-"""LumReels "cắt clip dài": quét 1 clip dài một lần (edit/long-scan.mjs gọi qua lumedit.py).
+"""LumReels "long clip cutting": scan a long clip once (edit/long-scan.mjs calls this via lumedit.py).
 
     lumedit.py scan-words  <audio.pcm> --out-dir <longs/id/words> --lang auto|vi|en [--block 300]
     lumedit.py scan-visual <preview.mp4> --out <longs/id/visual.json> [--fps 5]
 
-scan-words: tiếng 16 kHz mono s16le thô (np.memmap, không nạp cả vào RAM), chia khối ~5 phút, mép khối dời
-tới chỗ năng lượng thấp nhất trong ±10 s. Mỗi khối chép lời bằng words._hear của gói (whisper large-v3 khi
-FX_WHISPER đặt), cộng offset, ghi part-NNN.json. Khối đã có file hợp lệ thì bỏ qua (chạy tiếp được sau khi bị ngắt).
-Ngôn ngữ: --lang auto → nghe 3 mẫu 30 s (1/6, 1/2, 5/6 độ dài) bằng detect_language, lấy đa số; chỉ nhận vi/en.
+scan-words: raw 16 kHz mono s16le audio (np.memmap, never fully loaded into RAM), split into ~5-minute blocks, block edges shifted
+to the lowest-energy point within ±10 s. Each block is transcribed with the package's words._hear (whisper large-v3 when
+FX_WHISPER is set), offset added, written to part-NNN.json. Blocks that already have a valid file are skipped (resumable after interruption).
+Language: --lang auto → listen to 3 samples of 30 s (1/6, 1/2, 5/6 of the length) with detect_language, take the majority; only vi/en are accepted.
 
-scan-visual: đọc bản xem trước ở 5 khung/s (ống ffmpeg), MediaPipe FaceDetector lấy tối đa 4 mặt/khung, chênh lệch
-khung liên tiếp (ảnh xám 64×36) để tìm cảnh cắt, lấy mẫu 1 khung/s để tìm viền đen (khung nội dung).
+scan-visual: read the preview at 5 frames/s (ffmpeg pipe), MediaPipe FaceDetector takes up to 4 faces/frame, difference between
+consecutive frames (64×36 grayscale image) to find cuts, sample 1 frame/s to find black bars (content box).
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def progress(step: str, **kw) -> None:
 def _pcm(path: Path) -> np.memmap:
     n = os.path.getsize(path) // 2
     if n < RATE:
-        raise ValueError("tiếng quá ngắn (dưới 1 giây)")
+        raise ValueError("audio too short (under 1 second)")
     return np.memmap(path, dtype=np.int16, mode="r", shape=(n,))
 
 
@@ -46,12 +46,12 @@ def _floats(mm: np.memmap, a: int, b: int) -> np.ndarray:
 
 
 def block_edges(mm: np.memmap, block: float = 300.0, search: float = 10.0) -> list[float]:
-    """Mép các khối (giây): danh nghĩa mỗi `block` giây, dời tới cửa sổ 100 ms nhỏ tiếng nhất trong ±search giây."""
+    """Block edges (seconds): nominally every `block` seconds, shifted to the quietest 100 ms window within ±search seconds."""
     total = len(mm) / RATE
     edges = [0.0]
     t = block
     win = int(0.1 * RATE)
-    while t < total - block * 0.3:  # không để khối cuối quá ngắn
+    while t < total - block * 0.3:  # don't let the last block be too short
         a = max(edges[-1] + block * 0.5, t - search)
         b = min(total, t + search)
         x = _floats(mm, int(a * RATE), int(b * RATE))
@@ -82,7 +82,7 @@ def detect_lang(engine, mm: np.memmap) -> tuple[str, float, dict]:
         for code, p in allp or []:
             probs[code] = probs.get(code, 0.0) + float(p)
     if not votes:
-        raise ValueError("không đủ tiếng để nhận ngôn ngữ")
+        raise ValueError("not enough audio to detect the language")
     best = max(votes, key=lambda k: (votes[k], probs.get(k, 0.0)))
     n = sum(votes.values())
     return best, round(probs.get(best, 0.0) / n, 3), votes
@@ -100,12 +100,12 @@ def cmd_scan_words(pcm: Path, out_dir: Path, lang: str, block: float) -> dict:
     t_load = time.time() - t0
     lang_prob = None
     if lang == "auto":
-        progress("lang", note="nghe 3 mẫu 30 s")
+        progress("lang", note="listening to 3 samples of 30 s")
         lang, lang_prob, votes = detect_lang(engine, mm)
         progress("lang", lang=lang, prob=lang_prob, votes=votes)
         if lang not in ("vi", "en"):
-            raise ValueError(f"clip nói tiếng '{lang}': mới hỗ trợ tiếng Việt (vi) và tiếng Anh (en); chọn ngôn ngữ bằng tay nếu máy nhận sai")
-    wordsmod.LANG = lang  # prompt, câu bịa, từ đệm theo ngôn ngữ (words.py đọc biến này lúc chạy)
+            raise ValueError(f"clip speaks '{lang}': only Vietnamese (vi) and English (en) are supported; choose the language manually if detection is wrong")
+    wordsmod.LANG = lang  # prompt, hallucinated sentences, filler words per language (words.py reads this variable at runtime)
     model = wordsmod.model_key("small.en")
     bf = out_dir / "blocks.json"
     edges = None
@@ -164,14 +164,14 @@ def _probe(path: Path) -> tuple[int, int, float]:
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration",
                           "-of", "json", str(path)], capture_output=True, text=True)
     if out.returncode != 0:
-        raise ValueError(f"ffprobe không đọc được {path}")
+        raise ValueError(f"ffprobe could not read {path}")
     j = json.loads(out.stdout)
     s = j["streams"][0]
     return int(s["width"]), int(s["height"]), float(j["format"]["duration"])
 
 
 def _cuts(diffs: list[float], fps: float) -> list[float]:
-    """Cảnh cắt: khung đổi hẳn so với khung trước, gấp nhiều lần mức đổi thường quanh nó (±1 s), và ≥ 12/255."""
+    """Scene cuts: frame changes completely versus the previous frame, many times the usual change level around it (±1 s), and ≥ 12/255."""
     d = np.array(diffs, np.float32)
     out: list[float] = []
     r = max(2, int(round(fps)))

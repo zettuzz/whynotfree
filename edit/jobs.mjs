@@ -1,6 +1,6 @@
-// Việc Edit video dùng chung cho REST (server), MCP và CLI: hồ sơ edits/<id>/job.json, tiến độ, hàng chờ, dọn đĩa.
-// Mỗi lúc chỉ 1 edit chạy trên cả máy (khoá file edits/.edit.lock tạo độc quyền "wx", có pid; khoá của tiến trình
-// đã chết được gỡ dưới một khoá phụ cũng "wx" nên hai tiến trình không thể cùng gỡ/cùng giữ).
+// Edit-video work shared by REST (server), MCP and CLI: the edits/<id>/job.json record, progress, queue, disk cleanup.
+// One edit runs at a time machine-wide (the edits/.edit.lock file opened exclusively "wx", holding a pid; a lock of a
+// dead process is removed under a secondary "wx" lock, so two processes can never both remove or both hold it).
 import fs from 'node:fs';
 import path from 'node:path';
 import { EDITS, editDir, newEditId, editVideo, reviseEdit, manualEdit, STEPS, baseSig, cleanSig, CLEAN, manualStartStep } from './pipeline.mjs';
@@ -24,7 +24,7 @@ const readJson = (f, d = null) => { try { return JSON.parse(fs.readFileSync(f, '
 export const pidAlive = (pid) => { if (!Number.isInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const jobFile = (id) => path.join(editDir(id), 'job.json');
 
-/** Tên file MP4 mới nhất (out.mp4 hoặc out-r<n>.mp4 sau mỗi lần sửa), null nếu chưa có. */
+/** Newest MP4 file name (out.mp4 or out-r<n>.mp4 after each revision), null if none yet. */
 export function currentOut(id) {
   const st = readJson(path.join(editDir(id), 'state.json'), {});
   for (const f of [st.out, 'out.mp4']) if (f && /^out(-r\d{1,4})?\.mp4$/.test(f) && fs.existsSync(path.join(editDir(id), f))) return f;
@@ -42,14 +42,14 @@ function writeJob(id, patch) {
 }
 
 /**
- * Job "queued"/"running" mà tiến trình giữ nó đã chết (CLI/MCP bị tắt, máy khởi động lại) → tự chuyển sang
- * error (dựng lần đầu) hoặc done + reviseError (sửa, bản cũ vẫn còn), kèm lý do. Gọi ở mọi lần đọc.
+ * A "queued"/"running" job whose process is dead (CLI/MCP killed, machine rebooted) → automatically becomes
+ * error (first build) or done + reviseError (revision, the old cut survives), with the reason. Called on every read.
  */
 function reapIfDead(job) {
   if (!job || !['queued', 'running'].includes(job.status) || pidAlive(job.pid)) return job;
-  const why = `bị ngắt giữa chừng (tiến trình ${job.pid || '?'} đã tắt lúc "${job.step || 'chờ lượt'}")`;
-  if (['revise', 'manual'].includes(job.action) && currentOut(job.id)) return writeJob(job.id, { status: 'done', reviseError: why + ' — bấm Render lại' });
-  return writeJob(job.id, { status: 'error', error: why + ' — bấm Dựng lại' });
+  const why = `interrupted (process ${job.pid || '?'} died during "${job.step || 'waiting'}")`;
+  if (['revise', 'manual'].includes(job.action) && currentOut(job.id)) return writeJob(job.id, { status: 'done', reviseError: why + ' — press Render again' });
+  return writeJob(job.id, { status: 'error', error: why + ' — press Build again' });
 }
 
 export function readEditJob(id) {
@@ -57,20 +57,20 @@ export function readEditJob(id) {
   return reapIfDead(readJson(jobFile(id)));
 }
 
-/** Ảnh minh hoạ dọc của từng kiểu (khung từ bản demo), server phục vụ ở /edit-styles/thumbs/<id>.webp. */
+/** Vertical thumbnail per style (a frame from the demo), served by the server at /edit-styles/thumbs/<id>.webp. */
 export const STYLE_THUMBS = path.join(STYLES_DIR, 'thumbs');
-/** Clip demo ngắn (5 s, không tiếng) cắt từ bản đã dựng (scripts/make-edit-style-demos.mjs), phục vụ ở /edit-styles/demos/<id>.mp4. */
+/** Short demo clip (5 s, silent) cut from the built version (scripts/make-edit-style-demos.mjs), served at /edit-styles/demos/<id>.mp4. */
 export const STYLE_DEMOS = path.join(STYLES_DIR, 'demos');
 
-/** Đoạn văn đầu của phần hướng dẫn (bỏ tiêu đề #): mô tả "kiểu này cho clip nào" hiện ở thư viện. */
+/** First paragraph of the guidance (minus the # heading): the "what this style is for" text shown in the library. */
 const firstPara = (guide) => String(guide || '').replace(/\r\n/g, '\n').split(/\n\s*\n/).map((x) => x.trim()).find((x) => x && !x.startsWith('#')) || '';
 
-/** Đặc điểm đọc từ preset cho thẻ/chi tiết ở thư viện (UI tự dịch nhãn): nhịp cắt, phụ đề, zoom, đồ hoạ, độ dài gợi ý, nhạc. */
+/** Traits read from the preset for the library card/detail (the UI translates the labels): cut rhythm, subtitles, zoom, graphics, suggested length, music. */
 export function styleTraits(s, about = '') {
   const c = s.captions || {}; const l = { ...lookOf(c.style), ...(s.look || {}) }; const z = s.zoom || {}; const g = s.graphics;
   const pause = Number(s.pause); const pm = (r) => (Array.isArray(r) && r.length === 2 ? r.map(Number) : null);
-  // độ dài gợi ý: "30–45 giây" trong đoạn mô tả, không có thì theo target/maxSec của preset
-  const m = /(\d{1,3})\s*[–-]\s*(\d{1,3})\s*giây/.exec(about);
+  // suggested length: "30–45 seconds" in the description, otherwise the preset's target/maxSec
+  const m = /(\d{1,3})\s*[–-]\s*(\d{1,3})\s*(?:seconds?|secs?|s)\b/i.exec(about);
   const len = m && Number(m[2]) >= 8 ? [Number(m[1]), Number(m[2])] : s.target || s.maxSec ? [Number(s.target || s.maxSec), Number(s.maxSec || s.target)] : null;
   return {
     pace: !Number.isFinite(pause) ? null : pause <= 0.25 ? 'fast' : pause <= 0.5 ? 'tidy' : 'slow',
@@ -83,17 +83,17 @@ export function styleTraits(s, about = '') {
   };
 }
 
-/** Kiểu edit có sẵn (cho UI/MCP): tên + tóm tắt VI/EN, ảnh minh hoạ (nếu có), màu nhấn, độ dài mặc định. */
+/** Available edit styles (for UI/MCP): name + VI/EN summary, thumbnail (if any), accent colour, default length. */
 export function editStyles() {
   return listStyles().map((id) => {
     const s = loadStyle(id);
     const builtin = (s.source || 'builtin') === 'builtin';
-    // ảnh của cách dựng trong gói: packs/http.mjs phục vụ ở /pack-thumbs/<packId>/edit-style-<slug>.webp
+    // pack edit-style thumbnail: served by packs/http.mjs at /pack-thumbs/<packId>/edit-style-<slug>.webp
     const r = builtin ? null : resolveEditStyle(id);
     const thumb = builtin ? (fs.existsSync(path.join(STYLE_THUMBS, `${id}.webp`)) ? `/edit-styles/thumbs/${id}.webp` : null)
       : r?.thumbFile ? `/pack-thumbs/${r.packId}/edit-style-${r.slug}.webp` : null;
     const demo = builtin && fs.existsSync(path.join(STYLE_DEMOS, `${id}.mp4`)) ? `/edit-styles/demos/${id}.mp4` : null;
-    // cách dựng của gói: phần hướng dẫn đã bọc như dữ liệu người lạ → chỉ dùng "about" trong preset (đã qua lint)
+    // pack edit style: the guidance is wrapped as untrusted data → only use "about" from the preset (already linted)
     const about = builtin ? firstPara(s.guide) : String(s.about || '');
     return {
       id, source: s.source || 'builtin', ...(r ? { packId: r.packId, restricted: true } : {}), order: builtin ? (s.order ?? 99) : 200 + (Number(s.order) || 0), name: s.name, nameEn: s.nameEn || s.name,
@@ -104,53 +104,53 @@ export function editStyles() {
   }).sort((a, b) => a.order - b.order);
 }
 
-/** Đã cài đủ chưa (python, gói, model whisper, model mặt/người, font). UI hiện hướng dẫn cài nếu chưa. */
+/** Is everything installed (python, packages, whisper model, face/person models, fonts). The UI shows setup instructions if not. */
 export function editReady() {
   const st = setupStatus();
   return {
     ready: st.ready, missing: st.missing, setup: 'node edit/setup.mjs',
-    note: st.ready ? '' : `Chưa cài đủ phần Edit video (thiếu: ${st.missing.join(', ')}). Cần Python 3.10–3.12, ~6 GB gồm whisper large-v3. Chạy trong thư mục LumReels: node edit/setup.mjs`,
+    note: st.ready ? '' : `Edit video is not fully installed (missing: ${st.missing.join(', ')}). Needs Python 3.10–3.12, ~6 GB including whisper large-v3. Run inside the LumReels folder: node edit/setup.mjs`,
   };
 }
 
-/** ffprobe ngay khi tạo: video phải có hình + độ dài > 0; nhạc phải có tiếng. Lỗi → throw (chưa chạy whisper/LLM). */
+/** ffprobe at creation time: the video must have a picture + length > 0; the music must have audio. Error → throw (before any whisper/LLM runs). */
 export async function checkMedia(video, music) {
   let info;
-  try { info = await probeSource(video); } catch (e) { throw new Error(`không đọc được video (${path.basename(video)}): ${e.message}`); }
-  if (!Number.isFinite(info.duration) || info.duration < 1) throw new Error('video quá ngắn hoặc hỏng (dưới 1 giây)');
-  if (!info.hasAudio) throw new Error('video không có tiếng: cần tiếng nói để cắt và làm phụ đề');
-  if (info.duration > 30 * 60) throw new Error(`video dài ${Math.round(info.duration / 60)} phút; tối đa 30 phút — video dài hơn dùng tab "Cắt clip dài" (cắt thành nhiều reel)`);
+  try { info = await probeSource(video); } catch (e) { throw new Error(`could not read the video (${path.basename(video)}): ${e.message}`); }
+  if (!Number.isFinite(info.duration) || info.duration < 1) throw new Error('video too short or broken (under 1 second)');
+  if (!info.hasAudio) throw new Error('video has no audio: speech is needed to cut and make subtitles');
+  if (info.duration > 30 * 60) throw new Error(`video is ${Math.round(info.duration / 60)} minutes long; max 30 minutes — for longer videos use the "Cut long clips" tab (splits into several reels)`);
   if (music) await checkMusic(music);
   return info;
 }
 
-/** File nhạc phải có luồng tiếng đọc được (ffprobe). Lỗi → throw. */
+/** The music file must have a readable audio stream (ffprobe). Error → throw. */
 export async function checkMusic(music) {
   const { run } = await import('../engine/lib.mjs');
   const r = await run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type:format=duration', '-of', 'json', music]);
-  let j = null; try { j = JSON.parse(r.out); } catch { /* bỏ qua */ }
-  if (!j?.streams?.length) throw new Error(`file nhạc ${path.basename(music)} không có tiếng hoặc hỏng`);
+  let j = null; try { j = JSON.parse(r.out); } catch { /* ignore */ }
+  if (!j?.streams?.length) throw new Error(`music file ${path.basename(music)} has no audio or is broken`);
 }
 
 /**
- * Tạo hồ sơ edit (chưa chạy). input: {id?, video, style, ratio? (9:16 · 16:9 · 4:3 · 3:4), music?, musicName?, content?, names?, draft?, llm?, sourceName?}
- * Kiểm kiểu edit, file và ffprobe trước khi ghi job.json.
+ * Creates an edit record (not run yet). input: {id?, video, style, ratio? (9:16 · 16:9 · 4:3 · 3:4), music?, musicName?, content?, names?, draft?, llm?, sourceName?}
+ * Validates the edit style, files and ffprobe before writing job.json.
  */
 export async function createEdit(input) {
   const id = input.id || newEditId();
-  if (!ID_RE.test(id)) throw new Error('id không hợp lệ');
+  if (!ID_RE.test(id)) throw new Error('invalid id');
   const video = path.resolve(String(input.video || ''));
-  if (!input.video || !fs.existsSync(video) || !fs.statSync(video).isFile()) throw new Error(`không thấy video ${input.video || ''}`);
+  if (!input.video || !fs.existsSync(video) || !fs.statSync(video).isFile()) throw new Error(`video not found: ${input.video || ''}`);
   const style = String(input.style || 'sach-gon');
-  if (!listStyles().includes(style)) throw new Error(`không có kiểu edit "${style}" (có: ${listStyles().join(', ')})`);
+  if (!listStyles().includes(style)) throw new Error(`no such edit style "${style}" (available: ${listStyles().join(', ')})`);
   const music = input.music ? path.resolve(String(input.music)) : null;
-  if (music && (!fs.existsSync(music) || !fs.statSync(music).isFile())) throw new Error(`không thấy file nhạc ${input.music}`);
+  if (music && (!fs.existsSync(music) || !fs.statSync(music).isFile())) throw new Error(`music file not found: ${input.music}`);
   let ratio;
   try { ratio = normRatio(input.ratio); } catch (e) { throw Object.assign(e, { code: 400 }); }
   const info = await checkMedia(video, music);
   const content = String(input.content || '').slice(0, 2000);
   const target = parseTarget(input.target);
-  if (target && target >= info.duration) throw Object.assign(new Error(`--target ${target} s không ngắn hơn video (${Math.round(info.duration)} s)`), { code: 400 });
+  if (target && target >= info.duration) throw Object.assign(new Error(`--target ${target} s is not shorter than the video (${Math.round(info.duration)} s)`), { code: 400 });
   return writeJob(id, {
     status: 'queued', action: 'edit', step: null, stepIndex: -1, stepTotal: STEPS.length, pct: 0, note: '',
     source: video, sourceName: input.sourceName || path.basename(video), sourceSeconds: +info.duration.toFixed(2),
@@ -158,7 +158,7 @@ export async function createEdit(input) {
     content, names: parseNames(input.names), draft: !!input.draft, llm: input.llm === 'off' ? 'off' : 'on', target, noMusic: !music && !!input.noMusic,
     broll: parseBroll(input.broll),
     ...(input.keepAll ? { keepAll: true, reel: input.reel || null, script: String(input.script || '').slice(0, 4000), musicGainDb: Number.isFinite(input.musicGainDb) ? input.musicGainDb : null } : {}),
-    // reel cắt từ clip dài (edit/long.mjs): hồ sơ gốc, đoạn đã chọn trên file nguồn ngắn, cách xử lý, ngôn ngữ
+    // reel cut from a long clip (edit/long.mjs): the original record, the chosen range on the short source file, the treatment, the language
     ...(input.long ? { long: { id: String(input.long.id), cand: String(input.long.cand) } } : {}),
     ...(longRange(input.keepRange, info.duration) ? { keepRange: longRange(input.keepRange, info.duration) } : {}),
     ...(input.treat && typeof input.treat === 'object' ? { treat: input.treat } : {}),
@@ -167,32 +167,32 @@ export async function createEdit(input) {
   });
 }
 
-/** Chế độ b-roll: off (mặc định) · mine (chỉ cảnh của tôi) · free (của tôi + cảnh miễn phí). Sai → throw 400. */
+/** B-roll mode: off (default) · mine (my clips only) · free (mine + free clips). Invalid → throw 400. */
 export function parseBroll(v) {
   if (v === undefined || v === null || v === '') return 'off';
   const s = String(v).trim().toLowerCase();
   const alias = { 'mine+free': 'free', all: 'free', none: 'off', tat: 'off' };
   const m = alias[s] || s;
-  if (!BROLL_MODES.includes(m)) throw Object.assign(new Error('broll phải là off | mine | free'), { code: 400 });
+  if (!BROLL_MODES.includes(m)) throw Object.assign(new Error('broll must be off | mine | free'), { code: 400 });
   return m;
 }
 
-/** keepRange hợp lệ ({start, end} giây, 0 ≤ start < end ≤ độ dài; head/tail tuỳ chọn) hoặc null. */
+/** A valid keepRange ({start, end} seconds, 0 ≤ start < end ≤ duration; head/tail optional) or null. */
 function longRange(r, dur) {
   if (!r || typeof r !== 'object') return null;
   const s = Number(r.start); const e = Number(r.end);
   if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s || e > dur + 0.5) return null;
-  // head/tail: vài chữ đầu/cuối theo lời chép clip dài, để khớp mép theo nội dung (long-treat.mjs alignRange)
+  // head/tail: a few words at the start/end from the long clip's transcript, so edges snap by content (long-treat.mjs alignRange)
   const words = (x) => (Array.isArray(x) ? x.slice(0, 6).map((w) => String(w).slice(0, 40)).filter(Boolean) : []);
   const head = words(r.head); const tail = words(r.tail);
   return { start: +s.toFixed(3), end: +Math.min(e, dur).toFixed(3), ...(head.length ? { head } : {}), ...(tail.length ? { tail } : {}) };
 }
 
-/** --target (giây của short muốn ra): rỗng → null; số nguyên 15–180, sai → throw 400. */
+/** --target (seconds of the short wanted): empty → null; integer 15–180, invalid → throw 400. */
 export function parseTarget(v) {
   if (v === undefined || v === null || v === '' || v === false) return null;
   const n = Number(v);
-  if (!Number.isFinite(n) || n < 15 || n > 180) throw Object.assign(new Error('target phải là số giây 15–180 (vd 45)'), { code: 400 });
+  if (!Number.isFinite(n) || n < 15 || n > 180) throw Object.assign(new Error('target must be a number of seconds 15–180 (e.g. 45)'), { code: 400 });
   return Math.round(n);
 }
 
@@ -200,17 +200,17 @@ export function parseTarget(v) {
 function tryCreate(file, data) {
   try { fs.writeFileSync(file, data, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; }
 }
-/** Gỡ khoá của tiến trình đã chết, dưới khoá phụ "wx" (chỉ 1 tiến trình được gỡ, và chỉ gỡ đúng khoá đã thấy là chết). */
+/** Removes a dead process's lock, under a secondary "wx" lock (only one process removes it, and only the lock it saw dead). */
 function breakStaleLock(seen) {
   if (!tryCreate(BREAKER, JSON.stringify({ pid: process.pid, at: Date.now() }))) {
     const b = readJson(BREAKER);
-    if (!b || (!pidAlive(b.pid) && Date.now() - (b.at || 0) > 5000)) { try { fs.unlinkSync(BREAKER); } catch { /* người khác vừa gỡ */ } }
+    if (!b || (!pidAlive(b.pid) && Date.now() - (b.at || 0) > 5000)) { try { fs.unlinkSync(BREAKER); } catch { /* someone else just removed it */ } }
     return;
   }
   try {
     const again = readJson(LOCK);
     if (again && again.pid === seen.pid && again.at === seen.at && !pidAlive(again.pid)) fs.unlinkSync(LOCK);
-  } catch { /* đã bị gỡ */ } finally { try { fs.unlinkSync(BREAKER); } catch { /* bỏ qua */ } }
+  } catch { /* already removed */ } finally { try { fs.unlinkSync(BREAKER); } catch { /* ignore */ } }
 }
 export async function withLock(id, fn) {
   fs.mkdirSync(EDITS, { recursive: true });
@@ -221,20 +221,20 @@ export async function withLock(id, fn) {
     else await new Promise((r) => setTimeout(r, 2000));
   }
   try { return await fn(); } finally {
-    try { const cur = readJson(LOCK); if (cur?.pid === me.pid && cur?.at === me.at) fs.unlinkSync(LOCK); } catch { /* bỏ qua */ }
+    try { const cur = readJson(LOCK); if (cur?.pid === me.pid && cur?.at === me.at) fs.unlinkSync(LOCK); } catch { /* ignore */ }
   }
 }
-/** Edit đang chiếm khoá (nếu có). */
+/** The edit holding the lock (if any). */
 export function editLockHolder() { const cur = readJson(LOCK); return cur && pidAlive(cur.pid) ? cur : null; }
 
 const onProgress = (id) => (p) => writeJob(id, { step: p.step, stepIndex: p.index, stepTotal: p.total, pct: p.pct, note: p.note || '' });
 
-// ---- dọn đĩa ---------------------------------------------------------------------------------------------------------
+// ---- disk cleanup ---------------------------------------------------------------------------------------------------------
 /**
- * Xong 1 lượt (dù được hay lỗi): xoá file trung gian lớn, chỉ giữ nguồn, edl, out*, phụ đề (index.html), log và
- * các JSON nhỏ (phân tích, chép lời, mặt) để sửa bằng lời không phải phân tích lại. Proxy dựng lại từ nguồn khi cần.
- * Giữ cho chỉnh tay: video nền (base.mp4), lớp chữ trong suốt, bản trộn tiếng (audio/mix.wav) — chỉnh nhạc thì
- * chỉ trộn lại tiếng, chỉnh chữ thì chỉ render lại lớp chữ, không phải cắt lại nền.
+ * After a run (success or failure): delete the big intermediate files, keeping only the source, edl, out*, subtitles (index.html), log and
+ * the small JSONs (analysis, transcript, faces) so a revision needs no re-analysis. The proxy is rebuilt from the source when needed.
+ * Kept for manual tweaks: the background video (base.mp4), the transparent text layer, the audio mix (audio/mix.wav) — a music tweak only
+ * re-mixes audio, a text tweak only re-renders the text layer, no recutting of the background.
  */
 export function cleanupEdit(id) {
   const dir = editDir(id);
@@ -245,12 +245,12 @@ export function cleanupEdit(id) {
       const st = fs.statSync(f);
       freed += st.isDirectory() ? dirBytes(f) : st.size;
       fs.rmSync(f, { recursive: true, force: true });
-    } catch { /* không có */ }
+    } catch { /* none */ }
   };
   for (const f of ['proxy.mov', 'base.words.json', 'base.face.json', path.join('captions', 'lib'), 'gfx-scene', 'qc.jpg', 'proxy.mov.part', 'preview-clean.v.mp4', 'preview-clean.part.mp4']) rm(f);
-  for (const f of ['captions.webm', 'captions.mov', 'captions-png']) if (f !== LAYER.file) rm(f); // lớp chữ định dạng khác
-  try { for (const f of fs.readdirSync(path.join(dir, 'audio'))) if (f !== 'mix.wav') rm(path.join('audio', f)); } catch { /* chưa có */ }
-  try { for (const f of fs.readdirSync(dir)) if (/\.part\.mp4$|\.tmp$/.test(f)) rm(f); } catch { /* bỏ qua */ }
+  for (const f of ['captions.webm', 'captions.mov', 'captions-png']) if (f !== LAYER.file) rm(f); // text layer in another format
+  try { for (const f of fs.readdirSync(path.join(dir, 'audio'))) if (f !== 'mix.wav') rm(path.join('audio', f)); } catch { /* none yet */ }
+  try { for (const f of fs.readdirSync(dir)) if (/\.part\.mp4$|\.tmp$/.test(f)) rm(f); } catch { /* ignore */ }
   return freed;
 }
 function dirBytes(d) {
@@ -262,23 +262,23 @@ function dirBytes(d) {
   return n;
 }
 
-/** Xoá hẳn 1 edit (thư mục edits/<id>). Đang chạy → throw. */
+/** Hard-deletes one edit (the edits/<id> folder). Running → throw. */
 export function deleteEdit(id) {
-  if (!ID_RE.test(String(id))) throw new Error('id không hợp lệ');
+  if (!ID_RE.test(String(id))) throw new Error('invalid id');
   const job = readEditJob(id);
-  if (!job) throw new Error('không thấy edit ' + id);
-  if (['queued', 'running'].includes(job.status)) throw Object.assign(new Error('edit này đang chạy, chờ xong rồi xoá'), { code: 409 });
+  if (!job) throw new Error('no such edit ' + id);
+  if (['queued', 'running'].includes(job.status)) throw Object.assign(new Error('this edit is running, wait for it to finish before deleting'), { code: 409 });
   const dir = editDir(id);
-  if (path.dirname(dir) !== EDITS) throw new Error('đường dẫn lạ');
+  if (path.dirname(dir) !== EDITS) throw new Error('unexpected path');
   fs.rmSync(dir, { recursive: true, force: true });
   return true;
 }
 
-// ---- chạy ------------------------------------------------------------------------------------------------------------
-/** Chạy dựng lần đầu (chờ khoá). log: hàm in dòng (mặc định im lặng). */
+// ---- run ------------------------------------------------------------------------------------------------------------
+/** Runs the first build (waits for the lock). log: line printer (silent by default). */
 export async function runEditJob(id, { log = () => {} } = {}) {
   const job = readEditJob(id);
-  if (!job) throw new Error('không thấy edit ' + id);
+  if (!job) throw new Error('no such edit ' + id);
   writeJob(id, { status: 'queued', action: 'edit', error: null, pid: process.pid });
   return withLock(id, async () => {
     writeJob(id, { status: 'running', startedAt: new Date().toISOString(), pid: process.pid });
@@ -296,17 +296,17 @@ export async function runEditJob(id, { log = () => {} } = {}) {
 }
 
 /**
- * Sửa bằng lời rồi render lại. Kiểm đầu vào NGAY (throw đồng bộ: REST trả 4xx), rồi trả Promise chạy nền.
- * Lỗi lúc chạy thì bản cũ vẫn giữ (status về done, ghi reviseError).
+ * Revises in words then re-renders. Validates input IMMEDIATELY (synchronous throw: REST returns 4xx), then returns a background Promise.
+ * A failure while running keeps the old cut (status back to done, reviseError written).
  */
 export function reviseEditJob(id, instruction, { log = () => {} } = {}) {
   const job = readEditJob(id);
-  if (!job) throw Object.assign(new Error('không thấy edit ' + id), { code: 404 });
-  if (['queued', 'running'].includes(job.status)) throw Object.assign(new Error('edit này đang chạy, chờ xong rồi sửa'), { code: 409 });
-  if (!fs.existsSync(path.join(editDir(id), 'state.json'))) throw Object.assign(new Error('edit này chưa dựng xong lần đầu'), { code: 409 });
+  if (!job) throw Object.assign(new Error('no such edit ' + id), { code: 404 });
+  if (['queued', 'running'].includes(job.status)) throw Object.assign(new Error('this edit is running, wait for it to finish before revising'), { code: 409 });
+  if (!fs.existsSync(path.join(editDir(id), 'state.json'))) throw Object.assign(new Error('this edit has not finished its first build'), { code: 409 });
   const text = String(instruction || '').trim();
-  if (!text) throw Object.assign(new Error('thiếu lời sửa'), { code: 400 });
-  if (text.length > 1000) throw Object.assign(new Error('lời sửa quá dài (tối đa 1000 ký tự)'), { code: 413 });
+  if (!text) throw Object.assign(new Error('missing revision text'), { code: 400 });
+  if (text.length > 1000) throw Object.assign(new Error('revision text too long (max 1000 characters)'), { code: 413 });
   writeJob(id, { status: 'queued', action: 'revise', instruction: text, reviseError: null, pid: process.pid });
   return withLock(id, async () => {
     writeJob(id, { status: 'running', startedAt: new Date().toISOString(), stepIndex: 2, pid: process.pid });
@@ -320,7 +320,7 @@ export function reviseEditJob(id, instruction, { log = () => {} } = {}) {
   });
 }
 
-/** Tên gốc của file nhạc tải lên cho chỉnh tay: edits/<id>/uploads.json {music-up-<n>.<ext>: tên gốc}. */
+/** Original name of a music file uploaded for a manual tweak: edits/<id>/uploads.json {music-up-<n>.<ext>: original name}. */
 export function musicUploads(id) { return readJson(path.join(editDir(id), 'uploads.json'), {}); }
 export function addMusicUpload(id, file, name) {
   const all = musicUploads(id); all[file] = String(name || file).slice(0, 120);
@@ -329,9 +329,9 @@ export function addMusicUpload(id, file, name) {
 }
 
 /**
- * Những gì chỉnh tay được (bảng phụ đề, nhạc, giọng, sfx, zoom, đồ hoạ) của bản hiện tại. null nếu chưa dựng xong.
- * rev (số bản, 0 = bản gốc out.mp4): xem lại bản cũ, chỉ đọc (EDL lấy từ versions/edl-<rev+1>.json).
- * Kèm media cho Studio: video nền không chữ (base.mp4, khi chữ ký nền khớp EDL) để vẽ phụ đề xem trước, file nhạc, các bản.
+ * Everything adjustable by hand (subtitle table, music, voice, sfx, zoom, graphics) in the current cut. null if the first build is not finished.
+ * rev (version number, 0 = the original out.mp4): view an old cut, read-only (the EDL comes from versions/edl-<rev+1>.json).
+ * Plus media for Studio: the text-free background video (base.mp4, when the background signature matches the EDL) for drawing preview subtitles, the music file, the versions.
  */
 export function manualState(id, rev = null) {
   if (!ID_RE.test(String(id))) return null;
@@ -344,14 +344,14 @@ export function manualState(id, rev = null) {
   let n = latest;
   if (rev !== null && rev !== undefined && rev !== '') {
     n = Number(rev);
-    if (!Number.isInteger(n) || n < 0 || n > latest) throw Object.assign(new Error(`không có bản r${rev} (có r0–r${latest})`), { code: 404 });
+    if (!Number.isInteger(n) || n < 0 || n > latest) throw Object.assign(new Error(`no version r${rev} (available r0–r${latest})`), { code: 404 });
     if (n < latest) {
       edl = readJson(path.join(dir, 'versions', `edl-${n + 1}.json`));
-      if (!edl) throw Object.assign(new Error(`bản r${n} không còn EDL`), { code: 404 });
+      if (!edl) throw Object.assign(new Error(`version r${n} has no EDL left`), { code: 404 });
     }
   }
   const lookNames = Object.fromEntries(editStyles().map((s) => [s.id, { name: s.name, nameEn: s.nameEn }]));
-  const v = withFrame(edl, () => manualView(edl, state, { lookNames, uploads: musicUploads(id) })); // khung của bản đang xem
+  const v = withFrame(edl, () => manualView(edl, state, { lookNames, uploads: musicUploads(id) })); // frame of the version being viewed
   const has = (f) => fs.existsSync(path.join(dir, f));
   const stamp = (f) => { try { return Math.round(fs.statSync(path.join(dir, f)).mtimeMs); } catch { return 0; } };
   const url = (f) => `/edits/${id}/${f}?v=${stamp(f)}`;
@@ -368,7 +368,7 @@ export function manualState(id, rev = null) {
     out: outOf(n) && has(outOf(n)) ? url(outOf(n)) : null, outName: outOf(n) || null,
     base: baseOk ? url('base.mp4') : null, clean: cleanOk ? url(CLEAN) : null, music: mf && has(mf) ? url(mf) : null, musicFile: mf && has(mf) ? mf : null,
   };
-  // khung mặt bản ra (lumedit faces, mỗi 0,25 s): tâm zoom xem trước bằng CSS (như lumedit Zooms: tâm đầu lúc zoom bắt đầu)
+  // output face boxes (lumedit faces, every 0.25 s): CSS preview zoom centre (like lumedit Zooms: the centre at the moment the zoom starts)
   const fo = readJson(path.join(dir, 'faces-out.json'));
   v.faces = fo && Array.isArray(fo.boxes) ? { step: fo.step || 0.25, boxes: fo.boxes.map(([tt, b]) => [+Number(tt).toFixed(2), Array.isArray(b) ? b.map((x) => Math.round(x)) : null]) } : null;
   v.versions = [{ n: 0, out: has('out.mp4') ? 'out.mp4' : null }, ...revs.map((r) => ({ n: r.n, out: r.out && has(r.out) ? r.out : null, manual: !!r.manual, instruction: r.instruction || '', at: r.at || null }))];
@@ -376,19 +376,19 @@ export function manualState(id, rev = null) {
 }
 
 /**
- * Chỉnh tay rồi dựng lại phần cần thiết. Kiểm đầu vào NGAY (schema chặt; throw đồng bộ → REST 4xx), rồi chạy nền.
- * Lỗi lúc chạy thì bản cũ vẫn giữ (status về done, ghi reviseError).
+ * Manual tweak then rebuild only what is needed. Validates input IMMEDIATELY (strict schema; synchronous throw → REST 4xx), then runs in the background.
+ * A failure while running keeps the old cut (status back to done, reviseError written).
  */
 export function manualEditJob(id, body, { log = () => {} } = {}) {
   const job = readEditJob(id);
-  if (!job) throw Object.assign(new Error('không thấy edit ' + id), { code: 404 });
-  if (['queued', 'running'].includes(job.status)) throw Object.assign(new Error('edit này đang chạy, chờ xong rồi chỉnh'), { code: 409 });
-  if (!fs.existsSync(path.join(editDir(id), 'state.json')) || !currentOut(id)) throw Object.assign(new Error('edit này chưa dựng xong lần đầu'), { code: 409 });
+  if (!job) throw Object.assign(new Error('no such edit ' + id), { code: 404 });
+  if (['queued', 'running'].includes(job.status)) throw Object.assign(new Error('this edit is running, wait for it to finish before tweaking'), { code: 409 });
+  if (!fs.existsSync(path.join(editDir(id), 'state.json')) || !currentOut(id)) throw Object.assign(new Error('this edit has not finished its first build'), { code: 409 });
   const patch = parseManual(body);
-  // thử áp lên EDL hiện tại ngay (zoom/đồ hoạ không có, dòng đè nhau, bản nháp, không đổi gì…) → 4xx đồng bộ, không xếp hàng
+  // try applying to the current EDL right away (missing zoom/graphic, overlapping lines, draft, nothing changed…) → synchronous 4xx, never queued
   const dir = editDir(id);
   const st = readJson(path.join(dir, 'state.json'), {});
-  let style = null; try { style = loadStyle(st.style); } catch { /* kiểu đã xoá */ }
+  let style = null; try { style = loadStyle(st.style); } catch { /* style deleted */ }
   const cur = readJson(path.join(dir, 'edl.json'));
   const ap = withFrame(patch.ratio || cur, () => applyPatch(cur, st, patch, { dir, style, uploads: musicUploads(id) }));
   const from = manualStartStep(dir, ap.edl, st.draft);
@@ -405,7 +405,7 @@ export function manualEditJob(id, body, { log = () => {} } = {}) {
   });
 }
 
-/** Hồ sơ đầy đủ cho UI/MCP: trạng thái, tiến độ, link file, chữ LLM đã sửa, các lần sửa, log cuối. */
+/** Full record for UI/MCP: status, progress, file links, LLM-fixed text, revisions, tail of the log. */
 export function editView(id, { withLog = true, urlBase = `/edits/${id}` } = {}) {
   const job = readEditJob(id);
   if (!job) return null;
@@ -448,5 +448,5 @@ export function listEdits(limit = 50) {
     .sort().reverse().slice(0, limit).map((id) => editView(id, { withLog: false })).filter(Boolean);
 }
 
-/** Server khởi động: quét mọi edit để job của tiến trình đã chết được chuyển trạng thái (readEditJob tự làm). */
+/** Server startup: scan every edit so jobs of dead processes get their status fixed (readEditJob does it). */
 export function markStaleEdits() { listEdits(500); }

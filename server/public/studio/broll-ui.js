@@ -1,18 +1,18 @@
-// B-roll: hộp "Kho cảnh của tôi" (thêm/kéo thả, nhãn, tìm, xoá vào thùng rác, xem trước), hộp chọn cảnh (của tôi + miễn phí),
-// hộp "Tìm b-roll" (chỗ nên chèn theo lời nói + 3–4 cảnh mỗi chỗ), lấy cảnh từ YouTube (tìm trong app / dán link, trình phát
-// youtube-nocookie qua postMessage) và hướng dẫn lấy khoá Pexels/Pixabay miễn phí.
-// API: edit/broll-http.mjs. Chữ từ server (tên file, nhãn, tác giả, lời nói) chỉ vào DOM qua textContent / value.
+// B-roll: the "My clip library" dialog (add/drag-drop, tags, search, move to trash, preview), the clip picker dialog (mine + free),
+// the "Find b-roll" dialog (spots suggested from the speech + 3–4 clips per spot), grabbing clips from YouTube (search in the app / paste a link, the
+// youtube-nocookie player via postMessage) and a guide for getting free Pexels/Pixabay keys.
+// API: edit/broll-http.mjs. Server text (file names, tags, author, speech) only enters the DOM via textContent / value.
 import { el, tx, icon, t, I, getJSON, postJSON, safeUrl, fmtDur, fmtT } from './util.js';
 
 const PEXELS_URL = 'https://www.pexels.com/api/';
 const PIXABAY_URL = 'https://pixabay.com/api/docs/';
-/** Link ra ngoài chỉ nhận https của Pexels/Pixabay (server đã lọc, lọc thêm ở đây). */
+/** Outbound link only accepts https from Pexels/Pixabay (the server already filters; filtered again here). */
 const extUrl = (u) => (typeof u === 'string' && /^https:\/\/([a-z0-9-]+\.)*(pexels|pixabay)\.com\//i.test(u) ? u : null);
 const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
 const errText = (e) => I.srv(e?.message || String(e));
-/** Link nguồn YouTube (server dựng lại từ id): chỉ nhận đúng dạng watch?v=<id>[&t=Ns]. */
+/** YouTube source link (rebuilt by the server from the id): only accepts the exact watch?v=<id>[&t=Ns] form. */
 const ytUrl = (u) => (typeof u === 'string' && /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}(&t=\d+s)?$/.test(u) ? u : null);
-/** "1:05" / "1:02:03" / "75" → giây; sai → NaN (cùng luật với edit/broll-yt.mjs parseClock). */
+/** "1:05" / "1:02:03" / "75" → seconds; invalid → NaN (same rules as edit/broll-yt.mjs parseClock). */
 export function parseClock(s) {
   const x = String(s ?? '').trim();
   const m = /^(?:(\d{1,2}):)?(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)$/.exec(x) || /^(\d{1,5}(?:\.\d{1,3})?)$/.exec(x);
@@ -24,14 +24,14 @@ export function parseClock(s) {
 const clock = (x) => { const s = Math.max(0, Math.round(x)); const h = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`; };
 const YT_MAX = 60;
 
-// ---- hộp thoại dùng chung (1 <dialog>, đổi nội dung) ----
+// ---- shared dialog (one <dialog>, content swapped) ----
 let D = null; let backTo = null; let onClose = null;
 function dialog(titleKey, { wide = false, vars } = {}) {
   if (!D) {
     D = el('dialog', 'br-dlg', null, { 'aria-labelledby': 'brDlgT' });
     D.addEventListener('close', () => {
       for (const v of D.querySelectorAll('video')) { v.pause(); v.removeAttribute('src'); v.load(); }
-      for (const f of D.querySelectorAll('iframe.br-ytplayer')) f.remove(); // trình phát YouTube: dừng tiếng khi đóng hộp
+      for (const f of D.querySelectorAll('iframe.br-ytplayer')) f.remove(); // YouTube player: stop the sound when the dialog closes
       const cb = onClose; onClose = null; cb?.();
       if (backTo?.isConnected) backTo.focus(); backTo = null;
     });
@@ -52,12 +52,12 @@ function dialog(titleKey, { wide = false, vars } = {}) {
 }
 export const closeBroll = () => { if (D?.open) D.close(); };
 
-// ---- kho ----
+// ---- library ----
 let LIB = null;
 export async function loadLib() { LIB = await getJSON('/api/broll/lib'); return LIB; }
 export const libCache = () => LIB;
 
-/** Thẻ 1 cảnh (của tôi hoặc miễn phí): ảnh nhỏ, rê chuột phát thử (video của tôi), nhãn nguồn. */
+/** One clip card (mine or free): thumbnail, hover-preview (my videos), source tag. */
 function mediaThumb(it, { label } = {}) {
   const box = el('div', 'br-th');
   const th = safeUrl(it.thumb);
@@ -76,7 +76,7 @@ function mediaThumb(it, { label } = {}) {
   return box;
 }
 
-/** Thẻ cảnh trong kho: tên, độ dài, nhãn sửa được, Xem / Xoá / (Dùng). */
+/** Library clip card: name, length, editable tags, View / Delete / (Use). */
 function libCard(it, { pick, refresh }) {
   const c = el('article', 'br-card', null, { 'data-name': it.name });
   const yt = it.source?.type === 'youtube' ? it.source : null;
@@ -84,7 +84,7 @@ function libCard(it, { pick, refresh }) {
   const meta = el('div', 'br-meta');
   meta.append(el('b', 'nm', it.orig || it.name, { title: it.name }));
   if (yt) {
-    // nguồn: kênh · mốc giờ + link về đúng chỗ trên YouTube
+    // source: channel · timestamps + link to the exact spot on YouTube
     const src = el('p', 'br-ytsrc');
     src.append(el('span', null, t('br.ytSrcLine', { ch: yt.channel || 'YouTube', a: clock(yt.from || 0), b: clock(yt.to || 0) })));
     const href = ytUrl(yt.url);
@@ -92,7 +92,7 @@ function libCard(it, { pick, refresh }) {
     meta.append(src);
   }
   const tags = el('div', 'br-tags', null, { 'aria-label': t('br.tagsAria', { name: it.orig || it.name }) });
-  // undo: nhãn vừa bỏ (hiện nút Hoàn tác vài giây); focus: sau khi vẽ lại, đưa con trỏ về nút × kế bên hoặc ô nhập
+  // undo: the tag just removed (shows an Undo button for a few seconds); focus: after redrawing, put the cursor back on the neighbouring × button or the input
   let undo = null; let undoTimer = 0;
   const save = async (list, focus) => {
     try { const r = await fetch(`/api/broll/lib/${encodeURIComponent(it.name)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tags: list }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); it.tags = j.tags; paintTags(focus); return true; }
@@ -157,7 +157,7 @@ function libCard(it, { pick, refresh }) {
 let statusEl = null;
 function status(msg, kind) { if (!statusEl) return; statusEl.textContent = msg || ''; statusEl.dataset.kind = kind || ''; }
 
-/** Tải lên lần lượt từng file (mỗi file 1 yêu cầu). */
+/** Uploads files one by one (one request per file). */
 async function uploadFiles(files, { onEach } = {}) {
   const list = [...files]; let ok = 0; const errs = [];
   for (let k = 0; k < list.length; k++) {
@@ -175,7 +175,7 @@ async function uploadFiles(files, { onEach } = {}) {
   return ok;
 }
 
-/** Phần kho (dùng trong hộp Kho và tab "Cảnh của tôi" của hộp chọn cảnh). */
+/** Library part (used in the Library dialog and the "My clips" tab of the picker). */
 function libPanel(box, { pick = null, query = '', onChange = null } = {}) {
   const bar = el('div', 'br-bar');
   const sid = 'brSearch' + Math.random().toString(36).slice(2, 7);
@@ -185,7 +185,7 @@ function libPanel(box, { pick = null, query = '', onChange = null } = {}) {
   const file = el('input', null, null, { type: 'file', multiple: true, accept: 'video/*,image/jpeg,image/png,image/webp,.mov,.mkv', hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
   const add = el('button', 'btn pri sm', null, { type: 'button' }); add.append(icon('upload'), el('span', null, t('br.addFiles')));
   add.addEventListener('click', () => file.click());
-  // Từ YouTube: tìm ngay trong app (yt-dlp, không khoá API) hoặc dán link
+  // From YouTube: search right in the app (yt-dlp, no API key) or paste a link
   const ytId = 'brYt' + Math.random().toString(36).slice(2, 7);
   const ytb = el('button', 'btn ghost sm', null, { type: 'button', 'aria-expanded': 'false', 'aria-controls': ytId }); ytb.append(icon('link'), el('span', null, t('br.ytBtn')));
   bar.append(sl, s, add, ytb, file);
@@ -227,8 +227,8 @@ function libPanel(box, { pick = null, query = '', onChange = null } = {}) {
   return { refresh, focus: () => s.focus() };
 }
 
-// ---- lấy cảnh từ link YouTube (tải đúng đoạn chọn, ≤ 60 s mỗi đoạn) ----
-/** Lỗi 1 đoạn (khoá i18n + biến) hoặc null. */
+// ---- grab clips from a YouTube link (download exactly the chosen section, ≤ 60 s each) ----
+/** Error for one section (i18n key + vars) or null. */
 export function segError(from, to, duration = null) {
   const a = parseClock(from); const b = parseClock(to);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return ['br.ytBadTime', {}];
@@ -238,8 +238,8 @@ export function segError(from, to, duration = null) {
   return null;
 }
 /**
- * Tải lần lượt các đoạn của 1 video vào kho: POST /api/broll/yt/fetch rồi theo dõi việc (thanh tiến độ + Huỷ).
- * Dùng chung cho "Dán link" và "Tìm trên YouTube" — chỉ 1 đường tải.
+ * Downloads the sections of one video into the library one by one: POST /api/broll/yt/fetch then follows the job (progress bar + Cancel).
+ * Shared by "Paste link" and "Search YouTube" — only one download path.
  */
 function ytFetcher({ status, onAdded, paintDl, alive, onBusy = () => {} }) {
   const prog = el('div', 'br-ytprog', null, { hidden: true });
@@ -250,7 +250,7 @@ function ytFetcher({ status, onAdded, paintDl, alive, onBusy = () => {} }) {
   let job = null; let stop = false; let busy = false;
   cancel.addEventListener('click', async () => {
     stop = true; cancel.disabled = true;
-    if (job) { try { await postJSON(`/api/broll/yt/jobs/${job}/cancel`, {}); } catch { /* đã xong */ } }
+    if (job) { try { await postJSON(`/api/broll/yt/jobs/${job}/cancel`, {}); } catch { /* already finished */ } }
   });
   const run = async (url, list) => {
     stop = false; busy = true; onBusy(true); prog.hidden = false; cancel.disabled = false;
@@ -280,11 +280,11 @@ function ytFetcher({ status, onAdded, paintDl, alive, onBusy = () => {} }) {
   return { el: prog, run, busy: () => busy };
 }
 
-// ---- trình phát youtube-nocookie trong hộp (IFrame API qua postMessage, không nạp script ngoài) ----
+// ---- youtube-nocookie player in the dialog (IFrame API via postMessage, no external script loaded) ----
 const YT_EMBED = 'https://www.youtube-nocookie.com';
-/** URL nhúng (id đã qua regex): enablejsapi để đọc giờ đang phát; origin = trang này. */
+/** Embed URL (id already regex-checked): enablejsapi to read the current time; origin = this page. */
 export const ytEmbedSrc = (id) => (/^[A-Za-z0-9_-]{11}$/.test(id) ? `${YT_EMBED}/embed/${id}?enablejsapi=1&playsinline=1&rel=0&origin=${encodeURIComponent(location.origin)}` : null);
-/** Trình phát: {el, time() (giây, null nếu chưa biết), seek(s), destroy()}. */
+/** Player: {el, time() (seconds, null if unknown), seek(s), destroy()}. */
 function ytPlayer(id, title) {
   const src = ytEmbedSrc(id);
   const f = el('iframe', 'br-ytplayer', null, {
@@ -292,7 +292,7 @@ function ytPlayer(id, title) {
     referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox',
   });
   let cur = null; let playing = false; let stamp = 0; let heard = false; let tries = 0; let timer = 0;
-  const post = (o) => { try { f.contentWindow?.postMessage(JSON.stringify(o), YT_EMBED); } catch { /* chưa tải */ } };
+  const post = (o) => { try { f.contentWindow?.postMessage(JSON.stringify(o), YT_EMBED); } catch { /* not loaded yet */ } };
   const listen = () => { if (heard || tries++ > 60 || !f.isConnected) return; post({ event: 'listening', id: 1, channel: 'widget' }); timer = setTimeout(listen, 250); };
   const onMsg = (e) => {
     if (e.origin !== YT_EMBED || e.source !== f.contentWindow) return;
@@ -319,7 +319,7 @@ function ytPlayer(id, title) {
 function ytPanel(id, onAdded) {
   const box = el('section', 'br-yt', null, { id, hidden: true, 'aria-labelledby': id + 'H' });
   box.append(el('h3', null, t('br.ytTitle'), { id: id + 'H' }), el('p', 'br-lead', t('br.ytLead')), el('p', 'br-rights', t('lg.rights')));
-  // yt-dlp: chưa cài → nút cài 1 chạm (cùng API tab Cắt clip dài); tìm lỗi → nút cập nhật
+  // yt-dlp: not installed → one-tap install button (same API as the long-clip tab); search error → update button
   const dl = el('p', 'br-ytdl'); const dlt = el('span'); const dlb = el('button', 'btn ghost sm', null, { type: 'button', hidden: true });
   dl.append(dlt, dlb);
   let dlTimer = 0;
@@ -331,10 +331,10 @@ function ytPanel(id, onAdded) {
     if (inst.code != null && inst.ok && dl.dataset.upd) { delete dl.dataset.upd; dlt.textContent = t('br.ytsUpdated'); dlb.hidden = true; return; }
     if (!st.installed) { dlt.textContent = inst.code != null && !inst.ok ? t('lg.yt.fail', { e: (inst.log || []).slice(-1)[0] || '' }) : t('lg.yt.none'); dlb.hidden = false; dlb.textContent = t('lg.yt.install'); return; }
     if (!st.ok || st.old) { dlt.textContent = t('lg.yt.old', { v: st.version || '?' }); dlb.hidden = false; dlb.textContent = t('lg.yt.update'); return; }
-    if (dl.dataset.upd) return; // đang gợi ý cập nhật sau lỗi tìm: giữ nút
+    if (dl.dataset.upd) return; // update hint after a search error is showing: keep the button
     dlt.textContent = ''; dlb.hidden = true; dl.hidden = true;
   };
-  /** Tìm lỗi: gợi ý cập nhật yt-dlp (YouTube đổi trang thường làm bản cũ hỏng). */
+  /** Search error: suggest updating yt-dlp (YouTube changing its page often breaks old versions). */
   const offerUpdate = () => { dl.dataset.upd = '1'; dl.hidden = false; dlt.textContent = t('br.ytsUpdateHint'); dlb.hidden = false; dlb.textContent = t('lg.yt.update'); };
   dlb.addEventListener('click', async () => {
     dlb.disabled = true;
@@ -343,7 +343,7 @@ function ytPanel(id, onAdded) {
     dlb.disabled = false; dl.hidden = false; paintDl();
   });
 
-  // 2 cách: tìm ngay trong app (mặc định) | dán link
+  // 2 ways: search right in the app (default) | paste a link
   const tabs = el('div', 'st-seg br-tabs br-yttabs', null, { role: 'tablist', 'aria-label': t('br.ytTitle') });
   const paneS = el('div', 'br-ytpane', null, { role: 'tabpanel', id: id + 'PS', 'aria-labelledby': id + 'TS' });
   const paneL = el('div', 'br-ytpane', null, { role: 'tabpanel', id: id + 'PL', 'aria-labelledby': id + 'TL', hidden: true });
@@ -363,7 +363,7 @@ function ytPanel(id, onAdded) {
   }
   box.append(dl, tabs, st, paneS, paneL);
 
-  // ---- Tìm trên YouTube ----
+  // ---- Search on YouTube ----
   const sform = el('form', 'br-bar br-ytform', null, { role: 'search' });
   const qid = id + 'Q';
   const q = el('input', 'br-search', null, { id: qid, type: 'search', placeholder: t('br.ytsPh'), autocomplete: 'off', maxlength: '100', enterkeyhint: 'search' });
@@ -404,7 +404,7 @@ function ytPanel(id, onAdded) {
     meta.append(el('b', 'nm', r.title, { id: id + 'PT' }), el('span', 'br-credit', t('br.ytChannel', { ch: r.channel || '?' })));
     meta.append(el('span', 'br-credit', r.license ? t('br.ytsLicCC') : t('br.ytNoLicense')));
     const open = ytUrl(r.url); if (open) meta.append(el('a', 'br-ytopen', t('br.ytOpen'), { href: open, target: '_blank', rel: 'noopener noreferrer' }));
-    // điểm đầu / cuối: lấy giờ đang phát, vẫn sửa tay được (phút:giây)
+    // start / end marks: take the current playback time, still editable by hand (minutes:seconds)
     const marks = el('div', 'br-ytmarks');
     const eid = id + 'E';
     const mk = (key, val) => {
@@ -424,7 +424,7 @@ function ytPanel(id, onAdded) {
     const go = el('button', 'btn pri', null, { type: 'button' }); go.append(icon('upload'), el('span', null, t('br.ytsFetch')));
     const check = () => {
       const e = segError(A.inp.value, B.inp.value, r.duration);
-      err.textContent = e ? t(e[0] === 'br.ytOrder' ? 'br.ytsOrder' : e[0], e[1]) : ''; // ở đây gọi là điểm đầu/cuối
+      err.textContent = e ? t(e[0] === 'br.ytOrder' ? 'br.ytsOrder' : e[0], e[1]) : ''; // here they are called start/end marks
       for (const x of [A.inp, B.inp]) x.setAttribute('aria-invalid', String(!!e));
       const a = parseClock(A.inp.value); const b = parseClock(B.inp.value);
       len.textContent = Number.isFinite(a) && Number.isFinite(b) && b > a ? t('br.ytLen', { s: Math.round(b - a) }) : '';
@@ -439,7 +439,7 @@ function ytPanel(id, onAdded) {
       if (which === 'A') {
         A.inp.value = clock(x);
         const b = parseClock(B.inp.value);
-        if (!Number.isFinite(b) || b <= x) B.inp.value = clock(Math.min(x + 10, r.duration || x + 10)); // điểm cuối cũ đứng trước: dời theo
+        if (!Number.isFinite(b) || b <= x) B.inp.value = clock(Math.min(x + 10, r.duration || x + 10)); // old end mark is before it: move it along
       } else B.inp.value = clock(Math.ceil(s));
       status(''); check();
     };
@@ -486,7 +486,7 @@ function ytPanel(id, onAdded) {
   sform.addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
   cc.addEventListener('change', () => { warn.hidden = cc.checked; if (lastQ && q.value.trim()) runSearch(); });
 
-  // ---- Dán link ----
+  // ---- Paste link ----
   const form = el('form', 'br-bar br-ytform');
   const uid = id + 'U';
   const url = el('input', 'br-search', null, { id: uid, type: 'url', inputmode: 'url', placeholder: 'https://www.youtube.com/watch?v=…', autocomplete: 'off', spellcheck: 'false', maxlength: '500', 'aria-describedby': id + 'S' });
@@ -570,7 +570,7 @@ function ytPanel(id, onAdded) {
   return { el: box, open: () => { dl.hidden = false; paintDl(); (paneS.hidden ? url : q).focus(); }, close };
 }
 
-/** Hộp "Kho cảnh của tôi". onChange(lib) sau mỗi lần thêm/xoá (vd cập nhật số đếm ở form tạo mới). */
+/** The "My clip library" dialog. onChange(lib) after every add/delete (e.g. to update counts on the create form). */
 export function openLibrary({ onChange = null } = {}) {
   const { body } = dialog('br.libTitle', { wide: true });
   body.classList.add('br-libbox');
@@ -579,8 +579,8 @@ export function openLibrary({ onChange = null } = {}) {
   p.focus();
 }
 
-// ---- khoá cảnh miễn phí ----
-/** Hướng dẫn từng bước + ô dán khoá. onSaved(keysInfo) sau khi lưu/xoá. */
+// ---- free-clip keys ----
+/** Step-by-step guide + key paste fields. onSaved(keysInfo) after saving/removing. */
 export function keyGuide(box, { onSaved = null, info = null, autofocus = false } = {}) {
   const wrap = el('div', 'br-keys');
   wrap.append(el('p', 'br-lead', t('br.keyLead')));
@@ -620,7 +620,7 @@ export function keyGuide(box, { onSaved = null, info = null, autofocus = false }
       }
       return row;
     }));
-    // mở hộp khoá: con trỏ vào ô dán khoá đầu tiên còn trống (không thì nút đầu tiên)
+    // opening the keys dialog: put the cursor in the first empty key field (or the first button)
     if (autofocus) { autofocus = false; (rows.querySelector('input') || rows.querySelector('button'))?.focus(); }
   };
   wrap.append(rows, el('p', 'br-note', t('br.keyPrivacy')), st);
@@ -632,8 +632,8 @@ export function openKeys({ onSaved = null } = {}) {
   keyGuide(body, { onSaved, autofocus: true });
 }
 
-// ---- cảnh miễn phí ----
-/** Thẻ kết quả miễn phí: ảnh xem trước (từ máy), nguồn + tác giả, link trang gốc, nút Dùng. */
+// ---- free clips ----
+/** Free result card: thumbnail (served locally), source + author, original page link, Use button. */
 function stockCard(r, onUse) {
   const c = el('article', 'br-card stock');
   c.append(mediaThumb({ thumb: r.thumb, duration: r.duration, kind: 'video' }, { label: r.providerName }));
@@ -649,7 +649,7 @@ function stockCard(r, onUse) {
   c.append(meta);
   return c;
 }
-/** Tìm cảnh miễn phí (giả lập trả clip mẫu). Trả [] khi chưa có khoá. */
+/** Searches free clips (the simulation returns sample clips). Returns [] when no key is set. */
 async function searchFree(q, ratio, { lang = '', signal } = {}) {
   const r = await fetch(`/api/broll/search?q=${encodeURIComponent(q)}&ratio=${encodeURIComponent(ratio || '9:16')}${lang ? `&lang=${lang}` : ''}`, { cache: 'no-store', signal });
   const j = await r.json().catch(() => ({}));
@@ -657,7 +657,7 @@ async function searchFree(q, ratio, { lang = '', signal } = {}) {
   if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
   return { results: j.results || [] };
 }
-/** Tải 1 kết quả về bản edit → mục b-roll cho Studio. */
+/** Downloads one result into the edit → a b-roll item for Studio. */
 async function fetchFree(editId, r, query) {
   const j = await postJSON(`/api/edits/${encodeURIComponent(editId)}/broll/fetch`, { provider: r.provider, id: r.id, query });
   return { source: j.source, file: j.file, url: j.url, thumb: j.thumb, credit: j.credit, kind: 'video' };
@@ -694,8 +694,8 @@ function freePanel(box, { editId, ratio, query = '', onPick, info }) {
 }
 
 /**
- * Hộp chọn cảnh cho 1 chỗ (Studio: + Thêm b-roll ở đây / Đổi cảnh / Dùng cảnh của tôi).
- * tab: 'mine' | 'free'. onPick({source, file, url, thumb, credit, kind}) → đóng hộp.
+ * Clip picker for one spot (Studio: + Add b-roll here / Change clip / Use my clip).
+ * tab: 'mine' | 'free'. onPick({source, file, url, thumb, credit, kind}) → closes the dialog.
  */
 export async function openPicker({ editId, ratio, word = '', query = '', tab = 'mine', titleKey = 'br.pickTitle', onPick }) {
   const { d, body } = dialog(titleKey, { wide: true, vars: { word } });
@@ -720,32 +720,32 @@ export async function openPicker({ editId, ratio, word = '', query = '', tab = '
     seg.append(b);
   }
   body.append(seg, pane);
-  try { info = await loadLib(); } catch { /* vẫn mở */ }
+  try { info = await loadLib(); } catch { /* still open */ }
   show(tab);
   seg.querySelector('[aria-selected="true"]')?.focus();
 }
-/** Cảnh trong kho có nhãn khớp chữ/truy vấn (gợi ý ở đầu tab "Cảnh của tôi"). */
+/** Library clips whose tags match the word/query (suggestions at the top of the "My clips" tab). */
 function suggestMine(word, query) {
   const ws = fold(`${word} ${query}`).split(/\s+/).filter((x) => x.length > 1);
   if (!ws.length) return [];
   return (LIB?.items || []).filter((it) => it.tags.some((tg) => fold(tg).split(/\s+/).every((p) => ws.includes(p))));
 }
 
-// ---- Tìm b-roll: chỗ nên chèn + cảnh cho từng chỗ ----
+// ---- Find b-roll: spots to insert + a clip for each spot ----
 /**
- * Hộp "Tìm b-roll" cho 1 bản edit: server gợi ý chỗ (giây bản ra) theo lời nói; mỗi chỗ 3–4 cảnh (của tôi trước, rồi miễn
- * phí nếu có khoá). onUse(spot, item) chèn vào Studio (trả false nếu không chèn được → giữ nút).
+ * The "Find b-roll" dialog for one edit: the server suggests spots (output seconds) from the speech; 3–4 clips per spot (mine first, then free
+ * if a key is set). onUse(spot, item) inserts into Studio (returns false if it could not → keeps the button).
  */
 let finderAC = null;
 export async function openFinder({ editId, ratio, onUse, current = null }) {
-  finderAC?.abort(); // mở lại (vd sau khi lưu khoá): dừng vòng tìm cũ
+  finderAC?.abort(); // reopened (e.g. after saving a key): stop the old search loop
   const ac = new AbortController(); finderAC = ac;
   const { body } = dialog('br.findTitle', { wide: true });
-  onClose = () => ac.abort(); // đóng hộp: dừng vòng tìm từng chỗ + yêu cầu đang chạy
+  onClose = () => ac.abort(); // dialog closed: stop the per-spot search loop + the running request
   const st = el('p', 'br-status', t('br.finding'), { role: 'status', 'aria-live': 'polite' }); statusEl = st;
   body.append(st);
   let r;
-  // gửi kèm b-roll đang có trong Studio (chưa xuất bản) để server né đúng chỗ đã chèn
+  // send the b-roll already in Studio (not yet published) so the server avoids exactly those spots
   const cur = typeof current === 'function' ? current() : current;
   try {
     const res = await fetch(`/api/edits/${encodeURIComponent(editId)}/broll/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Array.isArray(cur) ? { broll: cur } : {}), signal: ac.signal });
@@ -753,7 +753,7 @@ export async function openFinder({ editId, ratio, onUse, current = null }) {
     if (!res.ok) throw new Error(r.error || 'HTTP ' + res.status);
   } catch (e) { if (ac.signal.aborted) return; st.textContent = t('br.findErr', { e: errText(e) }); return; }
   if (ac.signal.aborted) return;
-  try { await loadLib(); } catch { /* bỏ qua */ }
+  try { await loadLib(); } catch { /* ignore */ }
   const free = (r.providers || []).length > 0;
   st.textContent = r.spots.length ? t('br.spots', { n: r.spots.length }) : '';
   body.append(el('p', 'br-lead', t(free ? 'br.findLead' : 'br.findLeadMine')));
@@ -799,7 +799,7 @@ export async function openFinder({ editId, ratio, onUse, current = null }) {
       if (free && kids.length < 4 && qi.value.trim() && !ac.signal.aborted && D?.open) {
         const wait = el('p', 'br-none', t('br.searching')); grid.append(wait);
         try {
-          // từ khoá gợi ý giữ ngôn ngữ của nó (vi khi LLM tắt, en khi LLM dịch); người dùng sửa từ khoá thì server tự đoán
+          // the suggested keyword keeps its own language (vi with the LLM off, en when the LLM translates); if the user edits the keyword the server guesses
           const q = qi.value.trim();
           const res = await searchFree(q, ratio || r.ratio, { lang: q === sp.query ? sp.lang || '' : '', signal: ac.signal });
           wait.remove();
@@ -815,8 +815,8 @@ export async function openFinder({ editId, ratio, onUse, current = null }) {
     fills.push(fill);
   }
   body.append(list, el('p', 'br-note', t('br.license')));
-  // lần lượt từng chỗ (giữ lượt gọi API trong giới hạn Pexels/Pixabay; chỗ đầu hiện trước)
-  // hộp đóng (D.open = false ngay khi close(); sự kiện close có thể tới trễ): dừng luôn, huỷ yêu cầu đang chạy
+  // one spot at a time (keeps API calls within Pexels/Pixabay limits; the first spot appears first)
+  // dialog closed (D.open = false right at close(); the close event may arrive late): stop at once, abort the running request
   const gone = () => ac.signal.aborted || !body.isConnected || !D?.open || D.querySelector('.br-body') !== body;
   for (const f of fills) { if (gone()) { ac.abort(); break; } await f(); }
 }

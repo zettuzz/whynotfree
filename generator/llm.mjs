@@ -1,59 +1,60 @@
-// Nhà cung cấp AI cho chế độ "api" (dựng cảnh, soát, viết lại kịch bản, lời đọc, viết guidance nháp).
-// 3 loại:
-//   anthropic             — mặc định, như trước: @anthropic-ai/sdk + ANTHROPIC_API_KEY (khoá trong app > env > .env, xem config.mjs).
-//   anthropic-compatible  — @anthropic-ai/sdk với baseURL tuỳ chỉnh (SDK gửi khoá ở Authorization: Bearer).
-//   openai-compatible     — POST <baseURL>/chat/completions bằng node:http(s) (không thêm thư viện, không stream,
-//                            không dính headersTimeout 300 s của fetch). Đổi tin nhắn text+ảnh sang dạng OpenAI và
-//                            trả lại đúng hình code đang đọc: { content:[{type:'text',text}], usage:{input_tokens,output_tokens}, stop_reason }.
-// Cài đặt: màn "Kiểm tra máy" (~/.lumreels/credentials.json, xem user-key.mjs) thắng biến môi trường LLM_* (.env.example).
-// An toàn:
-//   - base URL chỉ http(s), http chỉ cho localhost/127.0.0.1/[::1]; không theo chuyển hướng 3xx (khoá không đi sang host khác);
-//   - mỗi nhà cung cấp 1 khoá, gắn với origin lúc lưu (khoá trong app) hoặc origin của LLM_BASE_URL/preset (khoá .env):
-//     base URL lệch origin đó thì KHÔNG gửi khoá;
-//   - khoá không bao giờ vào log / response / câu lỗi; ANTHROPIC_CUSTOM_HEADERS / ANTHROPIC_AUTH_TOKEN không đi tới host tuỳ chỉnh.
+// AI providers for "api" mode (scene build, review, script rewrite, narration, draft guidance writing).
+// 3 kinds:
+//   anthropic             — default, as before: @anthropic-ai/sdk + ANTHROPIC_API_KEY (app key > env > .env, see config.mjs).
+//   anthropic-compatible  — @anthropic-ai/sdk with a custom baseURL (the SDK sends the key as Authorization: Bearer).
+//   openai-compatible     — POST <baseURL>/chat/completions via node:http(s) (no extra library, no stream,
+//                            no fetch's 300 s headersTimeout). Converts text+image messages to the OpenAI form and
+//                            returns the exact shape the calling code reads: { content:[{type:'text',text}], usage:{input_tokens,output_tokens}, stop_reason }.
+// Settings: the "Machine check" screen (~/.lumreels/credentials.json, see user-key.mjs) beats the LLM_* environment variables (.env.example).
+// Safety:
+//   - base URL only http(s), http only for localhost/127.0.0.1/[::1]; 3xx redirects are never followed (the key never goes to another host);
+//   - one key per provider, bound to the origin when saved (app key) or the origin of LLM_BASE_URL/preset (.env key):
+//     if the base URL differs from that origin the key is NOT sent;
+//   - the key never appears in a log / response / error message; ANTHROPIC_CUSTOM_HEADERS / ANTHROPIC_AUTH_TOKEN never go to a custom host.
 import http from 'node:http';
 import https from 'node:https';
 import crypto from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
-import { config, costOf } from './config.mjs';
+import { config, costOf, applyKeyPriority } from './config.mjs';
 import {
   readLlmSettings, saveLlmSettings, readProviderKey, providerKeyHints, saveProviderKey, removeProviderKey,
-  providerKeyShapeOk, keyHint, markKeyRejected, cachedCheck, anthropicBaseURL, credCorruption,
+  providerKeyShapeOk, keyHint, markKeyRejected, cachedCheck, anthropicBaseURL, credCorruption, saveUserKey, removeUserKey,
 } from './user-key.mjs';
 
-// Khoá của LLM_API_KEY (env/.env): giữ trong bộ nhớ rồi xoá khỏi process.env để không lọt sang tiến trình con (Claude Code, python…).
+// LLM_API_KEY (env/.env) key: kept in memory then removed from process.env so it does not leak into child processes (Claude Code, python…).
 const ENV_KEY = String(process.env.LLM_API_KEY || '').trim();
 delete process.env.LLM_API_KEY;
 
 export const KINDS = ['anthropic', 'anthropic-compatible', 'openai-compatible'];
 
-// Preset điền sẵn (người dùng sửa được base URL, model, giá). URL lấy từ tài liệu chính thức (xem lúc 2026-12).
-// maxTokens = trần token ra mặc định mỗi lượt (dựng cảnh xin 64000; nhiều máy chủ OpenAI-compatible từ chối số đó).
-// Máy chủ vẫn báo vượt trần thì llm.mjs tự hạ và thử lại (xem openaiMessage), nên số này chỉ là điểm xuất phát an toàn.
+// Pre-filled presets (the user can edit the base URL, model, price). URLs from the official docs (checked 2026-12).
+// maxTokens = default output token cap per call (scene build asks for 64000; many OpenAI-compatible servers reject that).
+// If the server still reports the cap, llm.mjs lowers it and retries (see openaiMessage), so this number is only a safe starting point.
 export const PRESETS = {
-  // FreeLLMAPI: router miễn phí chạy trên máy này (OpenAI-compatible), cần khoá riêng.
-  // Mặc định http://127.0.0.1:31415/v1; model "auto" / "free-router" / tên model bất kỳ trong danh mục của nó.
-  freellmapi: { label: 'FreeLLMAPI', kind: 'openai-compatible', baseURL: 'http://127.0.0.1:31415/v1', vision: true, maxTokens: 8192, modelHint: 'auto', defaultModel: 'auto', keyRequired: true, docs: 'https://freellmapi.co' },
+  // Official Claude: Anthropic key (key entered in the app > env > .env, see config.mjs)
+  anthropic: { label: 'Claude', kind: 'anthropic', docs: 'https://console.anthropic.com/settings/keys' },
   // https://openrouter.ai/docs/quickstart + /docs/api/reference/overview: baseURL https://openrouter.ai/api/v1, POST /api/v1/chat/completions
   openrouter: { label: 'OpenRouter', kind: 'openai-compatible', baseURL: 'https://openrouter.ai/api/v1', vision: true, maxTokens: 32000, docs: 'https://openrouter.ai/keys' },
-  // https://api-docs.deepseek.com/: base_url https://api.deepseek.com (OpenAI). Model hiện tại: deepseek-v4-pro, deepseek-flash (không nhận ảnh).
+  // https://api-docs.deepseek.com/: base_url https://api.deepseek.com (OpenAI). Current models: deepseek-v4-pro, deepseek-flash (no images).
   deepseek: { label: 'DeepSeek', kind: 'openai-compatible', baseURL: 'https://api.deepseek.com', vision: false, maxTokens: 8192, modelHint: 'deepseek-v4-pro', docs: 'https://platform.deepseek.com/api_keys' },
   // https://ai.google.dev/gemini-api/docs/openai (→ aistudio.google.com/docs/openai): base_url https://generativelanguage.googleapis.com/v1beta/openai/
   gemini: { label: 'Gemini', kind: 'openai-compatible', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai', vision: true, maxTokens: 32000, modelHint: 'gemini-3.8-flash', docs: 'https://aistudio.google.com/apikey' },
-  // https://docs.ollama.com/api/openai-compatibility: base_url http://localhost:11434/v1/ (máy local bỏ qua khoá)
+  // https://docs.ollama.com/api/openai-compatibility: base_url http://localhost:11434/v1/ (local machine, key ignored)
   ollama: { label: 'Ollama', kind: 'openai-compatible', baseURL: 'http://localhost:11434/v1', vision: false, maxTokens: 16384, local: true, docs: 'https://docs.ollama.com/api/openai-compatibility' },
   // https://lmstudio.ai/docs/developer/openai-compat: base_url http://localhost:1234/v1
   lmstudio: { label: 'LM Studio', kind: 'openai-compatible', baseURL: 'http://localhost:1234/v1', vision: false, maxTokens: 16384, local: true, docs: 'https://lmstudio.ai/docs/developer/openai-compat' },
   custom: { label: 'Custom', kind: 'openai-compatible', baseURL: '', vision: true, maxTokens: 32000 },
+  // Kept so old settings still read, but no longer shown in the UI: use OpenCode (it connects to FreeLLMAPI itself).
+  freellmapi: { label: 'FreeLLMAPI', kind: 'openai-compatible', baseURL: 'http://127.0.0.1:31415/v1', vision: true, maxTokens: 8192, modelHint: 'auto', defaultModel: 'auto', keyRequired: true, docs: 'https://freellmapi.co', hidden: true },
 };
 export const PROVIDER_IDS = Object.keys(PRESETS);
-/** Id nhà cung cấp hợp lệ (chỉ khoá RIÊNG của PRESETS: 'constructor', '__proto__'… không lọt). */
+/** A valid provider id (only PRESETS' OWN keys: 'constructor', '__proto__'… never slip through). */
 export const isProvider = (id) => typeof id === 'string' && Object.hasOwn(PRESETS, id);
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 const MODEL_RE = /^[\w.:/@~+-]{1,200}$/;
-const MAX_BODY = 32 * 1024 * 1024; // trần kích thước phản hồi (cả nhánh SDK stream)
-const OTHER_TIMEOUT_MS = 20 * 60 * 1000; // nhà cung cấp khác: 20 phút (dựng cảnh không stream); Anthropic giữ mặc định SDK (600 s)
+const MAX_BODY = 32 * 1024 * 1024; // response size cap (both SDK stream and raw)
+const OTHER_TIMEOUT_MS = 20 * 60 * 1000; // other providers: 20 minutes (non-streaming scene build); Anthropic keeps the SDK default (600 s)
 const fp = (k) => crypto.createHash('sha256').update(String(k)).digest('hex').slice(0, 16);
 const int0 = (n) => Math.max(0, Math.trunc(Number(n) || 0));
 
@@ -64,25 +65,25 @@ export class LLMError extends Error {
     this.status = status;
     this.code = code;
     this.provider = provider;
-    this.detail = detail; // câu máy chủ trả (đã lọc khoá)
+    this.detail = detail; // server message (key already scrubbed)
   }
 }
 
-/** Kiểm + chuẩn hoá base URL. Trả { url, origin, local } hoặc ném LLMError code 'bad_url' (câu tiếng Việt). */
+/** Validates + normalizes the base URL. Returns { url, origin, local } or throws LLMError code 'bad_url'. */
 export function validateBaseURL(raw) {
   const s = String(raw || '').trim();
   let u;
-  try { u = new URL(s); } catch { throw new LLMError('Base URL không hợp lệ: cần dạng https://ten-mien/duong-dan.', { code: 'bad_url' }); }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new LLMError('Base URL chỉ nhận http:// hoặc https://.', { code: 'bad_url' });
+  try { u = new URL(s); } catch { throw new LLMError('Invalid Base URL: expected the https://domain/path form.', { code: 'bad_url' }); }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new LLMError('Base URL accepts only http:// or https://.', { code: 'bad_url' });
   const local = LOCAL_HOSTS.has(u.hostname);
-  if (u.protocol === 'http:' && !local) throw new LLMError('http:// chỉ dùng cho máy này (localhost / 127.0.0.1). Máy chủ ngoài phải dùng https://.', { code: 'bad_url' });
-  if (u.username || u.password) throw new LLMError('Base URL không được chứa tên đăng nhập/mật khẩu. Dán khoá vào ô Khoá API.', { code: 'bad_url' });
-  if (u.search || u.hash) throw new LLMError('Base URL không được có ?… hoặc #… (khoá dán vào ô Khoá API, không để trong URL).', { code: 'bad_url' });
+  if (u.protocol === 'http:' && !local) throw new LLMError('http:// is only for this machine (localhost / 127.0.0.1). Remote servers must use https://.', { code: 'bad_url' });
+  if (u.username || u.password) throw new LLMError('Base URL must not contain a username/password. Paste the key into the API key field.', { code: 'bad_url' });
+  if (u.search || u.hash) throw new LLMError('Base URL must not have ?… or #… (paste the key into the API key field, never in the URL).', { code: 'bad_url' });
   const url = (u.origin + u.pathname).replace(/\/+$/, '');
   return { url, origin: u.origin, local, host: u.host };
 }
 const originOf = (url) => { try { return validateBaseURL(url).origin; } catch { return null; } };
-/** Địa chỉ IP mạng nội bộ / link-local (chỉ IP viết thẳng trong URL). */
+/** Private-network / link-local IP address (only literal IPs in the URL). */
 export function isPrivateHost(hostname) {
   const h = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
   const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
@@ -93,7 +94,7 @@ export function isPrivateHost(hostname) {
   return /^(fc|fd)[0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h);
 }
 
-// ---------- đọc cài đặt ----------
+// ---------- reading settings ----------
 function envProviderId() {
   const e = String(process.env.LLM_PROVIDER || '').trim().toLowerCase();
   if (isProvider(e)) return e;
@@ -108,14 +109,14 @@ function numOrNull(v, max = 1e6) {
 }
 const given = (v) => v !== undefined && v !== null && String(v).trim() !== '';
 
-/** Id nhà cung cấp đang dùng: cài trong app > LLM_PROVIDER > freellmapi. Id lạ trong file → freellmapi. */
+/** Provider id in use: app setting > LLM_PROVIDER > anthropic. Unknown id in the file → anthropic. */
 export function activeProviderId() {
   const s = readLlmSettings();
   if (isProvider(s.active)) return s.active;
-  return envProviderId() || 'freellmapi';
+  return envProviderId() || 'anthropic';
 }
 
-/** Nhãn hiện cho người dùng: Custom → host; preset bị đổi base URL sang host khác → host (không mạo danh tên preset). */
+/** Label shown to the user: Custom → host; a preset whose base URL was changed to another host → host (never impersonates the preset name). */
 function labelFor(id, base) {
   const p = PRESETS[id];
   if (id === 'custom') return base?.host || 'Custom';
@@ -124,14 +125,14 @@ function labelFor(id, base) {
 }
 
 /**
- * Cấu hình đầy đủ của 1 nhà cung cấp (có khoá: CHỈ dùng nội bộ, không trả ra ngoài).
+ * Full config of one provider (with key: INTERNAL use only, never returned outside).
  * { id, label, kind, baseURL, origin, local, models:{gen,review,rewrite}, price:{in,out}|null, vision, maxTokens, key, keySource, keyOtherHost }
  */
 export function providerConfig(id = activeProviderId()) {
-  if (!isProvider(id)) id = 'freellmapi';
+  if (!isProvider(id)) id = 'anthropic';
   const p = PRESETS[id];
   if (p.kind === 'anthropic') {
-    const base = anthropicBaseURL(); // ANTHROPIC_BASE_URL qua cùng luật; sai luật → null (không gửi khoá)
+    const base = anthropicBaseURL(); // ANTHROPIC_BASE_URL through the same rules; invalid → null (key not sent)
     return {
       id: 'anthropic', label: p.label, kind: 'anthropic', baseURL: base || '', origin: null, local: false, badBaseURL: !base,
       models: { gen: config.genModel(), review: config.reviewModel(), rewrite: process.env.REWRITE_MODEL || 'claude-haiku-5-5' },
@@ -155,8 +156,8 @@ export function providerConfig(id = activeProviderId()) {
   const price = pIn !== null && pOut !== null ? { in: pIn, out: pOut } : null;
   const vision = typeof s.vision === 'boolean' ? s.vision : E('LLM_VISION') ? !/^(0|false|no|off)$/i.test(E('LLM_VISION')) : p.vision !== false;
   const userMax = s.maxTokens ? int0(s.maxTokens) || null : int0(E('LLM_MAX_TOKENS')) || null;
-  // khoá: trong app (chỉ khi origin lúc lưu = origin hiện tại) > LLM_API_KEY (chỉ cho nhà của LLM_PROVIDER, và chỉ khi
-  // origin hiện tại = origin của LLM_BASE_URL hoặc base của preset). Lệch origin → không gửi, keyOtherHost = true.
+  // key: app key (only when the origin at save time = current origin) > LLM_API_KEY (only for the LLM_PROVIDER provider, and only when
+  // the current origin = origin of LLM_BASE_URL or the preset base). Different origin → not sent, keyOtherHost = true.
   let key = ''; let keySource = null; let keyOtherHost = false;
   const saved = readProviderKey(id);
   if (saved && base && saved.origin === base.origin) { key = saved.key; keySource = 'app'; }
@@ -172,34 +173,34 @@ export function providerConfig(id = activeProviderId()) {
     badBaseURL: !!baseRaw && !base };
 }
 
-/** Thiếu gì để gọi được: [] = sẵn sàng. Mã: base_url | model | key. */
+/** What is missing to make a call: [] = ready. Codes: base_url | model | key. */
 export function missingFor(cfg) {
   if (cfg.kind === 'anthropic') return [...(cfg.baseURL ? [] : ['base_url']), ...(cfg.key ? [] : ['key'])];
   const miss = [];
   if (!cfg.baseURL) miss.push('base_url');
   if (!cfg.models.gen) miss.push('model');
-  // máy local thường không cần khoá (Ollama, LM Studio), trừ khi preset ghi keyRequired (FreeLLMAPI)
+  // local machines usually need no key (Ollama, LM Studio), unless the preset says keyRequired
   if (!cfg.key && (!cfg.local || PRESETS[cfg.id]?.keyRequired)) miss.push('key');
   return miss;
 }
-/** Chế độ api dùng được không (thay cho config.hasApiKey ở chỗ chọn engine). */
+/** Whether api mode is usable (replaces config.hasApiKey where the engine is chosen). */
 export function llmReady() { return missingFor(providerConfig()).length === 0; }
 
-// ---------- kết quả thử / khoá bị từ chối (bộ nhớ) ----------
+// ---------- test results / rejected keys (in memory) ----------
 const lastTest = new Map(); // id → { ok, code, status, at, fp }
 function noteResult(cfg, r) { lastTest.set(cfg.id, { ok: r.ok, code: r.code, status: r.status ?? null, at: new Date().toISOString(), fp: fp(`${cfg.baseURL}|${cfg.key}`) }); }
 function lastFor(cfg) { const t = lastTest.get(cfg.id); return t && t.fp === fp(`${cfg.baseURL}|${cfg.key}`) ? t : null; }
-/** Khoá đang dùng đã biết là bị từ chối (401/403) chưa — để chế độ Tự động đi thẳng Claude Code. */
+/** Is the key in use known to be rejected (401/403) — so Auto mode can go straight to Claude Code. */
 export function llmKnownRejected() {
   const cfg = providerConfig();
   if (cfg.kind === 'anthropic') return cachedCheck(cfg.key)?.valid === false;
   const t = lastFor(cfg);
   return !!t && (t.code === 'invalid' || t.code === 'forbidden');
 }
-// trần token ra / tên tham số đã học được từ lỗi máy chủ (theo nhà + base + model), dùng lại cho lượt sau
+// output token cap / parameter name learned from server errors (per provider + base + model), reused on the next call
 const learned = new Map();
 
-// ---------- câu lỗi (không bao giờ chứa khoá) ----------
+// ---------- error messages (never contain the key) ----------
 function scrub(text, key) {
   let s = String(text ?? '');
   if (key) s = s.split(key).join('***');
@@ -207,7 +208,7 @@ function scrub(text, key) {
     .replace(/(bearer\s+)[^\s"']+/gi, '$1***').replace(/((?:api[_-]?key|token|authorization)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, '$1***');
   return s.replace(/\s+/g, ' ').trim().slice(0, 240);
 }
-/** Câu máy chủ báo: CHỈ lấy khi body là JSON có trường error (không đưa HTML/chữ lạ ra UI). */
+/** Message the server reported: ONLY take it when the body is JSON with an error field (never show HTML/odd text in the UI). */
 function errDetail(j, key) {
   if (!j || typeof j !== 'object' || !j.error) return '';
   const e = j.error;
@@ -221,47 +222,47 @@ function classify(status, detail) {
   if (status === 429) return 'rate_limited';
   if (status >= 500) return 'server';
   if (status === 404 || status === 400 || status === 422 || status === 413) {
-    if (MAXTOK_RE.test(detail || '')) return 'max_tokens'; // tách khỏi lỗi model ("This model's maximum context length…")
+    if (MAXTOK_RE.test(detail || '')) return 'max_tokens'; // kept apart from model errors ("This model's maximum context length…")
     return /model/i.test(detail || '') ? 'model' : status === 404 ? 'not_found' : 'bad_request';
   }
   return 'unknown';
 }
-/** Số giới hạn trong câu lỗi max_tokens (vd "must be <= 8192", "[1, 8192]"): số lớn nhất nhỏ hơn số đang xin, ≥ 256. */
+/** The limit number in a max_tokens error message (e.g. "must be <= 8192", "[1, 8192]"): the largest number below the requested one, ≥ 256. */
 function limitFrom(detail, current) {
   const nums = (String(detail).match(/\d{3,7}/g) || []).map(Number).filter((n) => n >= 256 && n < current);
   return nums.length ? Math.max(...nums) : null;
 }
-/** Câu tiếng Việt dễ hiểu cho 1 mã lỗi. */
-export function friendly(code, { label = 'Nhà cung cấp AI', status, model, host, detail, timeoutS } = {}) {
-  const d = detail ? ` Máy chủ báo: "${detail}".` : '';
+/** Plain-language sentence for one error code. */
+export function friendly(code, { label = 'AI provider', status, model, host, detail, timeoutS } = {}) {
+  const d = detail ? ` The server said: "${detail}".` : '';
   switch (code) {
-    case 'invalid': return `${label}: khoá không hợp lệ hoặc đã bị thu hồi (lỗi 401). Mở "Kiểm tra máy" để dán khoá đúng.`;
-    case 'forbidden': return `${label}: khoá không có quyền dùng model này (lỗi 403).${d}`;
-    case 'not_found': return `${label}: không thấy đường dẫn API (lỗi 404). Kiểm tra Base URL (thường kết thúc bằng /v1).${d}`;
-    case 'model': return `${label}: model "${model || '?'}" không có hoặc sai tên (lỗi ${status ?? '?'}). Kiểm tra lại tên model.${d}`;
-    case 'max_tokens': return `${label}: model "${model || '?'}" không nhận số token ra đang xin (lỗi ${status ?? '?'}). Đặt "Giới hạn token ra mỗi lượt" nhỏ hơn.${d}`;
-    case 'bad_request': return `${label}: máy chủ từ chối yêu cầu (lỗi ${status ?? '?'}).${d}`;
-    case 'rate_limited': return `${label}: đang bị giới hạn lượt gọi hoặc hết hạn mức (lỗi 429). Thử lại sau.${d}`;
-    case 'server': return `${label}: máy chủ đang lỗi (lỗi ${status ?? '?'}). Thử lại sau.`;
-    case 'redirect': return `${label}: máy chủ chuyển hướng sang địa chỉ khác (lỗi ${status ?? '3xx'}). LumReels không theo chuyển hướng để khoá không bị gửi đi nơi khác: điền đúng Base URL cuối cùng.`;
-    case 'timeout': return `${label}: quá ${timeoutS ?? '?'} giây không trả lời. Máy chủ chậm hoặc model quá nặng.`;
-    case 'network': return `${label}: không kết nối được ${host || 'máy chủ'}. Kiểm tra mạng, Base URL, hoặc phần mềm local (Ollama/LM Studio) đã bật chưa.`;
-    case 'bad_response': return `${label}: trả về dữ liệu không đúng dạng API (Base URL có trỏ đúng API không?).${d}`;
-    case 'missing_key': return `${label}: chưa có khoá API. Dán khoá trong "Kiểm tra máy".`;
-    case 'missing_model': return `${label}: chưa điền tên model dựng cảnh.`;
-    case 'bad_url': return `${label}: Base URL không hợp lệ.`;
-    case 'private_host': return `${label}: không thử kết nối https tới địa chỉ mạng nội bộ (10.x, 172.16–31.x, 192.168.x, 169.254.x).`;
-    case 'refusal': return `${label}: model từ chối trả lời.`;
-    default: return `${label}: lỗi không rõ${status ? ` (mã ${status})` : ''}.${d}`;
+    case 'invalid': return `${label}: the key is invalid or has been revoked (401). Open "Machine check" to paste a correct key.`;
+    case 'forbidden': return `${label}: the key is not allowed to use this model (403).${d}`;
+    case 'not_found': return `${label}: API path not found (404). Check the Base URL (usually ends with /v1).${d}`;
+    case 'model': return `${label}: model "${model || '?'}" does not exist or the name is wrong (${status ?? '?'}). Check the model name.${d}`;
+    case 'max_tokens': return `${label}: model "${model || '?'}" does not accept the requested output tokens (${status ?? '?'}). Set "Output token limit per call" lower.${d}`;
+    case 'bad_request': return `${label}: the server rejected the request (${status ?? '?'}).${d}`;
+    case 'rate_limited': return `${label}: rate limited or out of quota (429). Try again later.${d}`;
+    case 'server': return `${label}: the server is failing (${status ?? '?'}). Try again later.`;
+    case 'redirect': return `${label}: the server redirected to another address (${status ?? '3xx'}). LumReels does not follow redirects so the key is never sent elsewhere: enter the final Base URL.`;
+    case 'timeout': return `${label}: no answer for ${timeoutS ?? '?'} seconds. The server is slow or the model too heavy.`;
+    case 'network': return `${label}: could not connect to ${host || 'the server'}. Check the network, the Base URL, or whether the local app (Ollama/LM Studio) is running.`;
+    case 'bad_response': return `${label}: returned data that is not in the API shape (is the Base URL pointing at the right API?).${d}`;
+    case 'missing_key': return `${label}: no API key yet. Paste a key in "Machine check".`;
+    case 'missing_model': return `${label}: the scene-build model name is empty.`;
+    case 'bad_url': return `${label}: invalid Base URL.`;
+    case 'private_host': return `${label}: https test connections to private network addresses (10.x, 172.16–31.x, 192.168.x, 169.254.x) are not allowed.`;
+    case 'refusal': return `${label}: the model refused to answer.`;
+    default: return `${label}: unknown error${status ? ` (code ${status})` : ''}.${d}`;
   }
 }
-/** Lỗi gọi model có phải khoá bị từ chối (401/403) không. */
+/** Whether a model error is a rejected key (401/403). */
 export function isAuthError(e) {
   return (e instanceof Anthropic.APIError || e instanceof LLMError) && (e.status === 401 || e.status === 403);
 }
 /**
- * Lỗi tạm thời của nhà cung cấp: máy chủ 5xx, quá tải/giới hạn lượt, mạng, timeout, trả sai dạng.
- * Engine auto dùng cờ này để chuyển sang OpenCode khi provider đang sập (không chỉ khi khoá sai).
+ * Transient provider error: 5xx server, overloaded/rate limited, network, timeout, malformed reply.
+ * The auto engine uses this flag to switch to OpenCode when the provider is down (not only on a bad key).
  */
 export function isTransientError(e) {
   const code = e instanceof LLMError ? e.code : null;
@@ -269,7 +270,7 @@ export function isTransientError(e) {
   const status = Number(e?.status);
   return Number.isFinite(status) && (status === 429 || status >= 500);
 }
-/** Câu lỗi ngắn để ghi job/log (khoá đã được lọc). */
+/** Short error text for the job/log (key already filtered). */
 export function errText(e) {
   if (e instanceof LLMError) return e.message;
   if (e instanceof Anthropic.APIError) return `API ${e.status ?? ''} ${e.name}: ${scrub(e.message, process.env.ANTHROPIC_API_KEY).slice(0, 300)}`;
@@ -282,7 +283,7 @@ function postJSON(url, body, headers, timeoutMs) {
     const u = new URL(url);
     const data = Buffer.from(JSON.stringify(body));
     const lib = u.protocol === 'https:' ? https : http;
-    // node:http(s) không tự theo chuyển hướng: 3xx trả nguyên trạng → classify 'redirect'
+    // node:http(s) never follows redirects by itself: a 3xx comes back as is → classify 'redirect'
     const req = lib.request(u, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', 'content-length': data.length, ...headers } }, (res) => {
       const chunks = []; let size = 0;
       res.on('data', (c) => { size += c.length; if (size > MAX_BODY) { req.destroy(Object.assign(new Error('response too large'), { llmCode: 'bad_response' })); return; } chunks.push(c); });
@@ -295,12 +296,12 @@ function postJSON(url, body, headers, timeoutMs) {
   });
 }
 
-/** fetch cho SDK: không theo chuyển hướng (3xx → lỗi 400 có dấu riêng, không thử lại) + trần kích thước phản hồi (cả stream). */
+/** fetch for the SDK: no redirects (3xx → a 400 error with a marker, no retry) + response size cap (stream included). */
 const REDIRECT_MARK = 'LUMREELS_REDIRECT_BLOCKED';
 async function guardedFetch(url, init) {
   const r = await fetch(url, { ...init, redirect: 'manual' });
   if (r.status >= 300 && r.status < 400) {
-    try { await r.body?.cancel(); } catch { /* bỏ qua */ }
+    try { await r.body?.cancel(); } catch { /* ignore */ }
     return new Response(JSON.stringify({ type: 'error', error: { type: 'redirect_blocked', message: `${REDIRECT_MARK} ${r.status}` } }), { status: 400, headers: { 'content-type': 'application/json' } });
   }
   if (!r.body || [101, 204, 205, 304].includes(r.status)) return r;
@@ -308,14 +309,14 @@ async function guardedFetch(url, init) {
   const cap = new TransformStream({ transform(chunk, ctl) { size += chunk.byteLength; if (size > MAX_BODY) ctl.error(new Error('response too large')); else ctl.enqueue(chunk); } });
   return new Response(r.body.pipeThrough(cap), { status: r.status, statusText: r.statusText, headers: r.headers });
 }
-/** Tạo client SDK khi đã tạm giấu biến môi trường SDK tự đọc (ANTHROPIC_CUSTOM_HEADERS, ANTHROPIC_AUTH_TOKEN…) để chúng không đi tới host tuỳ chỉnh. */
+/** Creates the SDK client after temporarily hiding the env vars the SDK reads by itself (ANTHROPIC_CUSTOM_HEADERS, ANTHROPIC_AUTH_TOKEN…) so they never go to a custom host. */
 function withEnvHidden(names, fn) {
   const saved = {};
   for (const n of names) if (n in process.env) { saved[n] = process.env[n]; delete process.env[n]; }
   try { return fn(); } finally { Object.assign(process.env, saved); }
 }
 
-/** Tin nhắn kiểu Anthropic (chuỗi hoặc mảng khối text/image) → content kiểu OpenAI. */
+/** Anthropic-style message (string or array of text/image blocks) → OpenAI-style content. */
 export function toOpenAIContent(content, vision = true) {
   if (typeof content === 'string') return content;
   const parts = []; let dropped = 0;
@@ -326,8 +327,8 @@ export function toOpenAIContent(content, vision = true) {
       else dropped++;
     }
   }
-  if (dropped) parts.unshift({ type: 'text', text: `(Có ${dropped} ảnh tham khảo nhưng model này không nhận ảnh: bỏ qua phần nói về ảnh, làm theo chữ.)` });
-  // chỉ có chữ → 1 chuỗi (nhiều máy chủ OpenAI-compatible không nhận mảng)
+  if (dropped) parts.unshift({ type: 'text', text: `(There are ${dropped} reference images but this model does not accept images: skip anything about the images and follow the text.)` });
+  // text only → one string (many OpenAI-compatible servers reject arrays)
   return parts.every((p) => p.type === 'text') ? parts.map((p) => p.text).join('\n\n') : parts;
 }
 function textOfOpenAI(msg) {
@@ -341,11 +342,11 @@ const normUsage = (u = {}) => ({ ...u, input_tokens: int0(u.input_tokens), outpu
 
 // ---------- client ----------
 /**
- * Tạo client theo nhà cung cấp đang dùng (hoặc cfg truyền vào).
+ * Creates a client for the active provider (or the cfg passed in).
  * .message({ model, maxTokens, content, stream }) → { content:[{type:'text',text}], usage, stop_reason, stop_details, model }
- * .cost(model, usage) → USD hoặc null (không rõ giá: KHÔNG đoán bằng giá Opus khi không phải Anthropic chính thức).
- * Lỗi: anthropic → Anthropic.APIError như cũ; nhà khác → LLMError (status, code, câu đã lọc khoá).
- * timeoutMs: bỏ trống → Anthropic dùng mặc định SDK (600 s, như cũ), nhà khác 20 phút.
+ * .cost(model, usage) → USD or null (unknown price: NEVER guessed from Opus pricing when not the official Anthropic).
+ * Errors: anthropic → Anthropic.APIError as before; other providers → LLMError (status, code, key-scrubbed message).
+ * timeoutMs: omitted → Anthropic uses the SDK default (600 s, as before), other providers 20 minutes.
  */
 export function createLLM({ timeoutMs, maxRetries = 2, cfg = providerConfig(), track = true } = {}) {
   const official = cfg.kind === 'anthropic';
@@ -363,7 +364,7 @@ export function createLLM({ timeoutMs, maxRetries = 2, cfg = providerConfig(), t
   if (official) {
     if (cfg.baseURL) sdk = new Anthropic({ apiKey: cfg.key, baseURL: cfg.baseURL, maxRetries, fetch: guardedFetch, ...(tmo ? { timeout: tmo } : {}) });
   } else if (cfg.kind === 'anthropic-compatible') {
-    // SDK gửi khoá ở Authorization: Bearer (bản 1.x), không thêm x-api-key thừa. Biến môi trường ANTHROPIC_* bị giấu lúc tạo client.
+    // The SDK sends the key as Authorization: Bearer (1.x), no redundant x-api-key. ANTHROPIC_* env vars are hidden while the client is created.
     sdk = withEnvHidden(['ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'], () =>
       new Anthropic({ apiKey: cfg.key || 'not-needed', baseURL: cfg.baseURL, maxRetries, timeout: tmo, fetch: guardedFetch }));
   }
@@ -382,7 +383,7 @@ export function createLLM({ timeoutMs, maxRetries = 2, cfg = providerConfig(), t
         if (!(e instanceof Anthropic.APIError)) throw e;
         const detail = scrub(e.error?.error?.message || e.error?.message || e.message, cfg.key);
         if (detail.includes(REDIRECT_MARK)) throw fail('redirect', { status: Number(detail.split(' ').pop()) || null });
-        // nhà tương thích: vượt trần token ra → hạ rồi thử lại (tối đa 3 lần)
+        // compatible providers: output token cap exceeded → lower it and retry (max 3 times)
         if (!official && [400, 413, 422].includes(e.status) && MAXTOK_RE.test(detail) && fix < 3 && mt > 1024) {
           mt = limitFrom(detail, mt) || Math.max(1024, Math.floor(mt / 2));
           learned.set(learnKey(model), { max: mt });
@@ -396,7 +397,7 @@ export function createLLM({ timeoutMs, maxRetries = 2, cfg = providerConfig(), t
     }
   }
 
-  // gửi 1 body, thử lại khi mạng rớt / 429 / 5xx / 200 kèm {error:{code:429|5xx}}
+  // sends one body, retries on network drop / 429 / 5xx / 200 with {error:{code:429|5xx}}
   async function send(body) {
     const headers = cfg.key ? { authorization: `Bearer ${cfg.key}` } : {};
     for (let attempt = 0; ; attempt++) {
@@ -424,9 +425,9 @@ export function createLLM({ timeoutMs, maxRetries = 2, cfg = providerConfig(), t
       if (res.status >= 200 && res.status < 300) break;
       const detail = errDetail(j, cfg.key);
       if ([400, 413, 422].includes(res.status) && fix < 4) {
-        // máy chủ đòi max_completion_tokens (model OpenAI mới) → đổi tên tham số
+        // the server asks for max_completion_tokens (new OpenAI models) → rename the parameter
         if (param === 'max_tokens' && /max_completion_tokens/i.test(detail)) { param = 'max_completion_tokens'; learned.set(lk, { max: mt, param }); continue; }
-        // vượt trần token ra → hạ (theo số trong câu lỗi, không có thì chia đôi) rồi thử lại
+        // output token cap exceeded → lower it (from the number in the error, or halve it) then retry
         if (MAXTOK_RE.test(detail) && mt > 1024) { mt = limitFrom(detail, mt) || Math.max(1024, Math.floor(mt / 2)); learned.set(lk, { max: mt, param }); continue; }
       }
       break;
@@ -436,7 +437,7 @@ export function createLLM({ timeoutMs, maxRetries = 2, cfg = providerConfig(), t
       const detail = errDetail(j, cfg.key);
       throw fail(classify(res.status, detail), { status: res.status, model, detail });
     }
-    // một số máy chủ trả 200 kèm { error }
+    // some servers return 200 with { error }
     if (j?.error && !j?.choices) {
       const detail = errDetail(j, cfg.key);
       const st = Number(j.error.code) || null;
@@ -471,47 +472,53 @@ export function createLLM({ timeoutMs, maxRetries = 2, cfg = providerConfig(), t
     },
   };
 }
-/** Text của 1 message (dạng Anthropic). */
+/** Text of one message (Anthropic shape). */
 export const textOf = (msg) => (msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
 
-// ---------- cài đặt từ màn "Kiểm tra máy" ----------
+// ---------- settings from the "Machine check" screen ----------
 function cleanModel(v, field) {
   const s = String(v ?? '').trim();
   if (!s) return '';
-  if (!MODEL_RE.test(s)) throw new LLMError(`Tên model (${field}) chỉ gồm chữ, số và . : / @ ~ + - _ (tối đa 200 ký tự).`, { code: 'bad_model' });
+  if (!MODEL_RE.test(s)) throw new LLMError(`Model name (${field}) may only contain letters, digits and . : / @ ~ + - _ (max 200 characters).`, { code: 'bad_model' });
   return s;
 }
 /**
- * Lưu cài đặt 1 nhà cung cấp (+ khoá nếu có) và (mặc định) chọn dùng nó.
+ * Saves one provider's settings (+ key if given) and (by default) selects it.
  * input: { provider, kind?, baseURL?, models?:{gen,review,rewrite}, price?:{in,out}, vision?, maxTokens?, key?, activate? }
- * Đổi base URL sang origin khác mà không dán khoá mới → xoá khoá cũ của nhà đó (không gửi khoá sang host lạ).
- * Trả { provider, keyCleared, keySaved, restricted }.
+ * Changing the base URL to another origin without pasting a new key → deletes that provider's old key (never sends a key to an unknown host).
+ * Returns { provider, keyCleared, keySaved, restricted }.
  */
 export function saveProvider(input = {}) {
   const id = String(input.provider || '').trim();
-  if (!isProvider(id)) throw new LLMError('Nhà cung cấp không hợp lệ.', { code: 'bad_provider' });
+  if (!isProvider(id)) throw new LLMError('Invalid provider.', { code: 'bad_provider' });
   const all = readLlmSettings();
   if (id === 'anthropic') {
+    let keySaved = false; let restricted;
+    if (given(input.key)) {
+      const saved = saveUserKey(String(input.key).trim());
+      applyKeyPriority();
+      keySaved = true; restricted = saved.restricted;
+    }
     const r = saveLlmSettings({ ...all, active: 'anthropic' });
-    return { provider: id, keyCleared: false, keySaved: false, restricted: r.restricted };
+    return { provider: id, keyCleared: false, keySaved, restricted: restricted ?? r.restricted };
   }
   const p = PRESETS[id];
   const kind = id === 'custom' ? normKind(input.kind) || 'openai-compatible' : p.kind;
   const baseRaw = String(input.baseURL ?? '').trim() || p.baseURL;
-  if (!baseRaw) throw new LLMError('Điền Base URL của API.', { code: 'bad_url' });
+  if (!baseRaw) throw new LLMError('Enter the API Base URL.', { code: 'bad_url' });
   const base = validateBaseURL(baseRaw);
-  const models = { gen: cleanModel(input.models?.gen, 'dựng cảnh'), review: cleanModel(input.models?.review, 'soát'), rewrite: cleanModel(input.models?.rewrite, 'viết lại') };
+  const models = { gen: cleanModel(input.models?.gen, 'scene build'), review: cleanModel(input.models?.review, 'review'), rewrite: cleanModel(input.models?.rewrite, 'rewrite') };
   const hasIn = given(input.price?.in); const hasOut = given(input.price?.out);
-  if (hasIn !== hasOut) throw new LLMError('Nhập đủ cả giá vào và giá ra (hoặc để trống cả hai).', { code: 'bad_price' });
+  if (hasIn !== hasOut) throw new LLMError('Enter both input and output price (or leave both empty).', { code: 'bad_price' });
   const pin = numOrNull(input.price?.in, 10000); const pout = numOrNull(input.price?.out, 10000);
-  if ((hasIn && pin === null) || (hasOut && pout === null)) throw new LLMError('Giá phải là số ≥ 0 (USD / 1 triệu token).', { code: 'bad_price' });
+  if ((hasIn && pin === null) || (hasOut && pout === null)) throw new LLMError('Price must be a number ≥ 0 (USD / 1 million tokens).', { code: 'bad_price' });
   let maxTokens = null;
   if (given(input.maxTokens)) {
     maxTokens = Math.trunc(Number(input.maxTokens));
-    if (!Number.isFinite(maxTokens) || maxTokens < 256 || maxTokens > 1_000_000) throw new LLMError('Giới hạn token ra phải từ 256 đến 1.000.000.', { code: 'bad_max' });
+    if (!Number.isFinite(maxTokens) || maxTokens < 256 || maxTokens > 1_000_000) throw new LLMError('Output token limit must be between 256 and 1,000,000.', { code: 'bad_max' });
   }
   const key = typeof input.key === 'string' ? input.key.trim() : '';
-  if (key && !providerKeyShapeOk(key)) throw new LLMError('Khoá không đúng dạng (8–500 ký tự, không có dấu cách).', { code: 'shape' });
+  if (key && !providerKeyShapeOk(key)) throw new LLMError('Key has the wrong shape (8–500 characters, no spaces).', { code: 'shape' });
 
   const providers = { ...all.providers, [id]: {
     kind, baseURL: base.url, models,
@@ -526,12 +533,21 @@ export function saveProvider(input = {}) {
   return { provider: id, keyCleared, keySaved, restricted };
 }
 export { removeProviderKey };
+/** Deletes one provider's key: Claude uses the Anthropic key file, the others use llmKeys. */
+export function removeProviderKeyFor(id) {
+  if (id === 'anthropic') {
+    const removed = removeUserKey();
+    applyKeyPriority();
+    return removed;
+  }
+  return removeProviderKey(id);
+}
 
-/** Cài đặt cho giao diện: KHÔNG có khoá, chỉ hasKey + 4 ký tự cuối. */
+/** Settings for the UI: NO key, only hasKey + the last 4 characters. */
 export function publicLlm() {
   const active = activeProviderId();
   const hints = providerKeyHints();
-  const providers = PROVIDER_IDS.map((id) => {
+  const providers = PROVIDER_IDS.filter((id) => !PRESETS[id].hidden || id === active).map((id) => {
     const p = PRESETS[id];
     const c = providerConfig(id);
     const t = lastFor(c);
@@ -539,7 +555,7 @@ export function publicLlm() {
       id, label: c.label, kind: c.kind, presetBaseURL: p.baseURL, baseURL: c.baseURL, local: c.local, docs: p.docs || null, modelHint: p.modelHint || '',
       models: c.rawModels || c.models, price: c.price, vision: c.vision, maxTokens: c.userMaxTokens ?? null, defaultMaxTokens: p.maxTokens || null,
       hasKey: !!c.key, keySource: c.keySource, hint: c.key ? keyHint(c.key) : null,
-      keyOtherHost: !!c.keyOtherHost, // khoá (app hoặc .env) thuộc host khác → không dùng
+      keyOtherHost: !!c.keyOtherHost, // key (app or .env) belongs to another host → not used
       appKey: !!hints[id] && c.keySource === 'app',
       missing: missingFor(c), badBaseURL: !!c.badBaseURL,
       lastTest: t ? { ok: t.ok, code: t.code, status: t.status, at: t.at } : null,
@@ -550,10 +566,10 @@ export function publicLlm() {
 }
 
 /**
- * "Thử kết nối": mỗi model khác nhau (dựng cảnh / soát / viết lại) 1 yêu cầu rất ngắn (max_tokens 16).
- * override = giá trị đang gõ trên form (chưa lưu): { provider, kind?, baseURL?, model?, models?:{review,rewrite}, key? }.
- * Không có key mới → chỉ dùng khoá đã lưu nếu cùng origin. https tới IP mạng nội bộ bị chặn.
- * Trả { ok, code, status, ms, model, models, detail, message } — không ném lỗi, không chứa khoá.
+ * "Test connection": one very short request (max_tokens 16) for each distinct model (scene build / review / rewrite).
+ * override = values currently in the form (not saved yet): { provider, kind?, baseURL?, model?, models?:{review,rewrite}, key? }.
+ * With no new key → the saved key is used only if it is the same origin. https to a private-network IP is blocked.
+ * Returns { ok, code, status, ms, model, models, detail, message } — never throws, never contains the key.
  */
 export async function testConnection(override = {}, { timeoutMs = 25_000 } = {}) {
   const id = isProvider(override.provider) ? override.provider : activeProviderId();
@@ -566,24 +582,24 @@ export async function testConnection(override = {}, { timeoutMs = 25_000 } = {})
     if (given(override.baseURL)) {
       let b;
       try { b = validateBaseURL(override.baseURL); } catch (e) { return out('bad_url', { message: e.message }); }
-      if (b.origin !== cfg.origin) { cfg.key = ''; cfg.keySource = null; } // khoá đã lưu KHÔNG đi sang host khác
+      if (b.origin !== cfg.origin) { cfg.key = ''; cfg.keySource = null; } // the saved key does NOT go to another host
       Object.assign(cfg, { baseURL: b.url, origin: b.origin, host: b.host, local: b.local, label: labelFor(id, b) });
     }
-    if (!cfg.baseURL) return out('bad_url', { message: cfg.badBaseURL ? 'Base URL đang lưu không hợp lệ.' : 'Chưa có Base URL.' });
-  } else if (!cfg.baseURL) return out('bad_url', { message: 'ANTHROPIC_BASE_URL không hợp lệ (cần https://, hoặc http:// cho localhost).' });
+    if (!cfg.baseURL) return out('bad_url', { message: cfg.badBaseURL ? 'The saved Base URL is invalid.' : 'No Base URL yet.' });
+  } else if (!cfg.baseURL) return out('bad_url', { message: 'Invalid ANTHROPIC_BASE_URL (needs https://, or http:// for localhost).' });
   try { const u = new URL(cfg.baseURL); if (u.protocol === 'https:' && isPrivateHost(u.hostname)) return out('private_host'); } catch { return out('bad_url'); }
   if (given(override.key)) {
-    if (!providerKeyShapeOk(String(override.key).trim())) return out('shape', { message: 'Khoá không đúng dạng (8–500 ký tự, không có dấu cách).' });
+    if (!providerKeyShapeOk(String(override.key).trim())) return out('shape', { message: 'Key has the wrong shape (8–500 characters, no spaces).' });
     cfg.key = String(override.key).trim();
   }
   const gen = String(override.model || '').trim() || cfg.models.gen;
   if (!gen) return out('missing_model');
   const pick = (k) => (override.models && given(override.models[k]) ? String(override.models[k]).trim() : override.models && k in override.models ? gen : cfg.models[k] === cfg.models.gen ? gen : cfg.models[k]);
   const models = [...new Set([gen, pick('review'), pick('rewrite')].filter(Boolean))];
-  for (const m of models) if (!MODEL_RE.test(m)) return out('model', { model: m, message: `Tên model "${m.slice(0, 60)}" có ký tự lạ.` });
+  for (const m of models) if (!MODEL_RE.test(m)) return out('model', { model: m, message: `Model name "${m.slice(0, 60)}" has unexpected characters.` });
   if (!cfg.key && !cfg.local) return out('missing_key');
   const llm = createLLM({ cfg, timeoutMs, maxRetries: 0, track: false });
-  // chỉ ghi "lần thử gần nhất" (trạng thái mục Kiểm tra máy) khi thử đúng cấu hình đã lưu
+  // only record the "last test" (Machine check item state) when testing the saved config
   const savedModels = [...new Set([saved.models.gen, saved.models.review, saved.models.rewrite].filter(Boolean))];
   const same = cfg.kind === saved.kind && cfg.baseURL === saved.baseURL && cfg.key === saved.key && models.join('|') === savedModels.join('|');
   const note = (r) => {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Kiểm nhanh phần engine của 11 cách dựng mới (không cần GPU/LLM):
-//   pauseKeep (khoảng ngừng dài còn lại ≈ pauseKeep), hook (câu móc kéo lên đầu, có/không lặp lại, dời mốc bản ra,
-//   phụ đề + tiếng của câu móc), maxSec (lời yêu cầu bỏ thêm), checkProposal (hook/quote/hookText, đọc HOOK: trong notes),
-//   lọc loại đồ hoạ, ghim tiêu đề, thanh bước, và cảnh phụ đề của 14 look (script chạy được, đúng phần tử từng kiểu).
+// Quick check of the engine part of the 11 new build styles (no GPU/LLM needed):
+//   pauseKeep (long pauses left ≈ pauseKeep), hook (hook line pulled to the front, with/without repeat, output marks shifted,
+//   captions + audio of the hook line), maxSec (asks the proposal to drop more), checkProposal (hook/quote/hookText, reading HOOK: in notes),
+//   graphic type filtering, pinned title, step bar, and the caption scene of all 14 looks (script runs, right elements per type).
 //   node edit/test/styles-check.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,7 +17,7 @@ let fail = 0;
 const ok = (cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${msg}`); if (!cond) fail++; };
 const near = (a, b, tol = 0.02) => Math.abs(a - b) <= tol;
 
-// lời giả: 3 câu, mỗi chữ 0,3 s + hở 0,1 s; lặng 3 s sau câu 1, lặng 1 s sau câu 2
+// fake speech: 3 sentences, 0.3 s per word + 0.1 s gap; 3 s silence after sentence 1, 1 s after sentence 2
 const S1 = 'Hôm nay tao kể chuyện.'.split(' '); const S2 = 'Tiết kiệm là vô dụng.'.split(' '); const S3 = 'Vì lạm phát ăn hết.'.split(' ');
 const words = []; let t = 0.5;
 for (const [k, sent] of [S1, S2, S3].entries()) {
@@ -42,108 +42,108 @@ const silenceBetween = (edl, a, b) => { const tl = timelineOf(edl); return toOut
 const plain = mk(baseStyle({ pause: 1.5 }));
 const kept = mk(baseStyle({ pause: 1.5, pauseKeep: 0.8 }));
 const g0 = silenceBetween(plain, 4, 5); const g1 = silenceBetween(kept, 4, 5);
-ok(g0 < 0.5, `không pauseKeep: lặng 3 s rút còn ${g0.toFixed(2)} s`);
-ok(near(g1, 0.8, 0.05), `pauseKeep 0,8: lặng 3 s còn ${g1.toFixed(2)} s (≈ 0,8)`);
-ok(near(silenceBetween(kept, 9, 10), silenceBetween(plain, 9, 10), 1e-6), 'pauseKeep không đụng khoảng lặng ngắn hơn pause (1 s < 1,5 s)');
-ok(v(kept).ok, 'EDL có pauseKeep hợp lệ');
+ok(g0 < 0.5, `no pauseKeep: 3 s silence shrinks to ${g0.toFixed(2)} s`);
+ok(near(g1, 0.8, 0.05), `pauseKeep 0.8: 3 s silence leaves ${g1.toFixed(2)} s (≈ 0.8)`);
+ok(near(silenceBetween(kept, 9, 10), silenceBetween(plain, 9, 10), 1e-6), 'pauseKeep leaves silences shorter than pause alone (1 s < 1.5 s)');
+ok(v(kept).ok, 'EDL with pauseKeep is valid');
 
-// ---- hook: lặp lại (quan-diem-gat) ----------------------------------------------------------------------------------
+// ---- hook: repeated (quan-diem-gat) ----------------------------------------------------------------------------------
 const hookStyle = (repeat) => baseStyle({ hook: { pullToFront: true, maxSec: 4, repeatInPlace: repeat, sfx: 'boom', flash: true } });
 const pr = { ...empty, hook: { from: 5, to: 9 }, zooms: [7] };
 const hr = mk(hookStyle(true), pr);
 const hd = hr.hook.end - hr.hook.start;
-ok(hr.hook && hr.hook.repeat && hr.hook.start <= w(5).s && hr.hook.end >= w(9).e && hd < 2.5, `câu móc ${hr.hook.start}–${hr.hook.end} s (${hd.toFixed(2)} s) bọc trọn "Tiết … dụng."`);
+ok(hr.hook && hr.hook.repeat && hr.hook.start <= w(5).s && hr.hook.end >= w(9).e && hd < 2.5, `hook line ${hr.hook.start}–${hr.hook.end} s (${hd.toFixed(2)} s) wraps "Tiết … dụng." fully`);
 const tlr = timelineOf(hr);
-ok(near(outputDuration(tlr), hd + outputDuration(hr.keep), 1e-9), 'độ dài bản ra = móc + keep');
-ok(near(toOutput(tlr, w(0).s), hd + (w(0).s - hr.keep[0].start), 1e-6), 'chữ đầu clip dời thêm đúng độ dài móc');
-ok(near(toOutput(tlr, w(5).s), hd + toOutput(hr.keep, w(5).s), 1e-6), 'repeat: chữ của câu móc ở chỗ cũ vẫn map vào keep (sau móc)');
+ok(near(outputDuration(tlr), hd + outputDuration(hr.keep), 1e-9), 'output length = hook + keep');
+ok(near(toOutput(tlr, w(0).s), hd + (w(0).s - hr.keep[0].start), 1e-6), 'first words of the clip shifted by exactly the hook length');
+ok(near(toOutput(tlr, w(5).s), hd + toOutput(hr.keep, w(5).s), 1e-6), 'repeat: hook words at their old spot still map into keep (after the hook)');
 const cr = captionCards(hr);
-ok(near(cr[0].start, w(5).s - hr.hook.start, 1e-6) && cr[0].words[0].w === 'Tiết', 'phụ đề: thẻ đầu tiên là câu móc, ngay đầu clip');
-ok(cr.filter((c) => c.words.some((x) => x.w === 'Tiết')).length === 2, 'repeat: chữ câu móc hiện 2 lần (đầu clip + chỗ cũ)');
-ok(cr.filter((c) => c.start < hd).every((c) => c.end <= hd + 1e-6), 'phụ đề câu móc không tràn qua chỗ nối');
+ok(near(cr[0].start, w(5).s - hr.hook.start, 1e-6) && cr[0].words[0].w === 'Tiết', 'captions: the first card is the hook line, right at the clip start');
+ok(cr.filter((c) => c.words.some((x) => x.w === 'Tiết')).length === 2, 'repeat: hook words show twice (clip start + old spot)');
+ok(cr.filter((c) => c.start < hd).every((c) => c.end <= hd + 1e-6), 'hook captions never spill past the join');
 const sx = outputSfx({ ...hr, sfx: [{ at: w(7).s, name: 'pop', gainDb: -10 }] });
-ok(sx.some((s) => s.name === 'boom' && near(s.t, w(9).s - hr.hook.start, 1e-6)), 'tiếng "boom" ở chữ cuối câu móc, đầu clip');
-ok(sx.filter((s) => s.name === 'pop').length === 2, 'repeat: tiếng trong câu móc phát cả ở đầu clip lẫn chỗ cũ');
-ok(sx.filter((s) => s.name === 'boom').length === 1, '"boom" chỉ phát 1 lần (không ở chỗ cũ)');
-ok(v(hr).ok, 'EDL có hook (repeat) hợp lệ: ' + (v(hr).errors || []).map((e) => e.msg).join('; '));
+ok(sx.some((s) => s.name === 'boom' && near(s.t, w(9).s - hr.hook.start, 1e-6)), '"boom" sound at the last hook word, clip start');
+ok(sx.filter((s) => s.name === 'pop').length === 2, 'repeat: sounds inside the hook play at the clip start and at the old spot');
+ok(sx.filter((s) => s.name === 'boom').length === 1, '"boom" plays only once (not at the old spot)');
+ok(v(hr).ok, 'EDL with a hook (repeat) is valid: ' + (v(hr).errors || []).map((e) => e.msg).join('; '));
 
-// ---- hook: không lặp lại (meo-15s) ----------------------------------------------------------------------------------
+// ---- hook: no repeat (meo-15s) ---------------------------------------------------------------------------------------
 const hn = mk(hookStyle(false), pr);
 const tln = timelineOf(hn);
-ok(!hn.keep.some((k) => k.start < hn.hook.end - 1e-3 && k.end > hn.hook.start + 1e-3), 'repeat: false → khoảng móc bị trừ khỏi keep');
-ok(near(outputDuration(tln), outputDuration(timelineOf(mk(baseStyle(), empty))), 0.05), 'repeat: false → tổng độ dài như không có móc (chỉ dời chỗ)');
-ok(near(toOutput(tln, w(5).s), w(5).s - hn.hook.start, 1e-6), 'repeat: false → chữ câu móc map về đầu bản ra');
+ok(!hn.keep.some((k) => k.start < hn.hook.end - 1e-3 && k.end > hn.hook.start + 1e-3), 'repeat: false → the hook span is subtracted from keep');
+ok(near(outputDuration(tln), outputDuration(timelineOf(mk(baseStyle(), empty))), 0.05), 'repeat: false → same total length as without a hook (only moved)');
+ok(near(toOutput(tln, w(5).s), w(5).s - hn.hook.start, 1e-6), 'repeat: false → hook words map to the start of the output');
 const cn = captionCards(hn);
-ok(cn[0].words[0].w === 'Tiết' && cn.filter((c) => c.words.some((x) => x.w === 'Tiết')).length === 1, 'repeat: false → chữ câu móc hiện 1 lần, ở đầu');
-ok(v(hn).ok, 'EDL có hook (không lặp) hợp lệ: ' + (v(hn).errors || []).map((e) => e.msg).join('; '));
+ok(cn[0].words[0].w === 'Tiết' && cn.filter((c) => c.words.some((x) => x.w === 'Tiết')).length === 1, 'repeat: false → hook words show once, at the start');
+ok(v(hn).ok, 'EDL with a hook (no repeat) is valid: ' + (v(hn).errors || []).map((e) => e.msg).join('; '));
 const badHook = JSON.parse(JSON.stringify(hr, (k, x) => (k === '_warnings' ? undefined : x))); badHook.hook.end = badHook.hook.start + 7;
-ok(validateEdl(badHook, { checkFiles: false }).errors.some((e) => e.code === 'hook-len'), 'schema: câu móc > 6 s bị bắt');
+ok(validateEdl(badHook, { checkFiles: false }).errors.some((e) => e.code === 'hook-len'), 'schema: hook longer than 6 s is caught');
 const h0 = mk(hookStyle(true), { ...empty, hook: { from: 0, to: 4 } });
-ok(h0.hook === null && h0.sfx.some((s) => s.name === 'boom' && near(s.at, w(4).s, 1e-6)), 'câu móc đã ở đầu clip: không kéo (không nghe 2 lần liền), "boom" vẫn ở chữ cuối câu');
+ok(h0.hook === null && h0.sfx.some((s) => s.name === 'boom' && near(s.at, w(4).s, 1e-6)), 'hook already at the clip start: not pulled (not heard twice in a row), "boom" stays on the last word');
 
 // ---- checkProposal: hook / quote / hookText ---------------------------------------------------------------------------
 const hs = hookStyle(true);
 let cp = checkProposal({ ...empty, hook: { from: 5, to: 9 } }, words, hs);
-ok(!cp.errors.length && cp.clean.hook.from === 5, 'hook hợp lệ');
+ok(!cp.errors.length && cp.clean.hook.from === 5, 'valid hook');
 cp = checkProposal({ ...empty, hook: { from: 0, to: 14 } }, words, hs);
-ok(cp.errors.some((e) => e.includes('quá 4 s')), 'hook dài quá maxSec bị bắt');
+ok(cp.errors.some((e) => e.includes('over 4 s')), 'hook longer than maxSec is caught');
 cp = checkProposal({ ...empty, drop: [{ from: 6, to: 6, reason: 'retake' }], hook: { from: 5, to: 9 } }, words, hs);
-ok(cp.errors.some((e) => e.includes('đoạn bị bỏ')), 'hook chứa chữ bị bỏ bị bắt');
+ok(cp.errors.some((e) => e.includes('dropped span')), 'hook containing dropped words is caught');
 cp = checkProposal({ ...empty, notes: 'Bỏ câu chào. HOOK: [5]–[9]' }, words, hs);
-ok(!cp.errors.length && cp.clean.hook?.to === 9, 'đọc được "HOOK: [5]–[9]" trong notes');
+ok(!cp.errors.length && cp.clean.hook?.to === 9, 'reads "HOOK: [5]–[9]" from notes');
 cp = checkProposal(empty, words, hs);
-ok(cp.errors.some((e) => e.includes('thiếu "hook"')), 'kiểu có hook mà thiếu → báo LLM sửa');
+ok(cp.errors.some((e) => e.includes('missing "hook"')), 'style needs a hook but none given → tells the LLM to fix it');
 const qst = baseStyle({ look: { quote: { dimTo: 0.35, blurPx: 8, dimIn: 0.8, wordStagger: 0.12 } } });
 cp = checkProposal({ ...empty, notes: 'QUOTE: [10]-[14]' }, words, qst);
-ok(!cp.errors.length && cp.clean.quote.from === 10, 'đọc được "QUOTE: [10]-[14]" trong notes');
+ok(!cp.errors.length && cp.clean.quote.from === 10, 'reads "QUOTE: [10]-[14]" from notes');
 const mst = baseStyle({ hook: { pullToFront: true, maxSec: 2, repeatInPlace: false, text: { maxChars: 24, until: 2 } } });
 cp = checkProposal({ ...empty, hook: { from: 5, to: 7 }, hookText: '*3 GIÂY* LÀ XONG' }, words, mst);
-ok(!cp.errors.length && cp.clean.hookText === '*3 GIÂY* LÀ XONG', 'hookText ≤ 24 ký tự (không tính dấu *) hợp lệ');
+ok(!cp.errors.length && cp.clean.hookText === '*3 GIÂY* LÀ XONG', 'hookText ≤ 24 characters (not counting *) is valid');
 cp = checkProposal({ ...empty, hook: { from: 5, to: 7 }, hookText: 'MẸO NÀY GIÚP MÀY TIẾT KIỆM CẢ ĐỐNG TIỀN' }, words, mst);
-ok(cp.errors.some((e) => e.includes('hookText')), 'hookText dài quá bị bắt');
-ok(JSON.stringify(hookTextParts('*3 GIÂY* LÀ XONG')) === JSON.stringify([{ t: '3 GIÂY', hi: true }, { t: ' LÀ XONG', hi: false }]), 'tách chữ nhấn của hookText');
+ok(cp.errors.some((e) => e.includes('hookText')), 'hookText too long is caught');
+ok(JSON.stringify(hookTextParts('*3 GIÂY* LÀ XONG')) === JSON.stringify([{ t: '3 GIÂY', hi: true }, { t: ' LÀ XONG', hi: false }]), 'splits highlighted hookText words');
 const pt = buildPrompt({ words, style: { ...mst, guide: 'g', zoom: mst.zoom }, duration: dur });
-ok(pt.includes('"hook": {"from"') && pt.includes('"hookText"'), 'prompt cắt có trường hook + hookText khi kiểu cần');
-ok(!buildPrompt({ words, style: { ...baseStyle(), guide: 'g' }, duration: dur }).includes('"hook"'), 'kiểu thường: prompt không có trường hook');
+ok(pt.includes('"hook": {"from"') && pt.includes('"hookText"'), 'cut prompt has hook + hookText fields when the style needs them');
+ok(!buildPrompt({ words, style: { ...baseStyle(), guide: 'g' }, duration: dur }).includes('"hook"'), 'normal style: prompt has no hook field');
 
 // quote → EDL
 const qe = mk({ ...qst, look: { quote: { dimTo: 0.35, blurPx: 8, dimIn: 0.8, wordStagger: 0.12 } } }, { ...empty, quote: { from: 10, to: 14 } });
-ok(qe.quote && near(qe.quote.start, w(10).s, 1e-6) && qe.quote.dimTo === 0.35 && v(qe).ok, 'quote vào EDL (giây nguồn + dimTo/blurPx/dimIn), hợp lệ');
+ok(qe.quote && near(qe.quote.start, w(10).s, 1e-6) && qe.quote.dimTo === 0.35 && v(qe).ok, 'quote into the EDL (source seconds + dimTo/blurPx/dimIn), valid');
 
 // ---- maxSec ---------------------------------------------------------------------------------------------------------
-ok(maxSecRequest({ maxSec: 20 }, 18.4) === null, 'maxSec 20: bản ra 18,4 s → đạt, không hỏi lại');
+ok(maxSecRequest({ maxSec: 20 }, 18.4) === null, 'maxSec 20: output 18.4 s → fits, no re-ask');
 const msr = maxSecRequest({ maxSec: 20 }, 24.0);
-ok(!!msr && msr.includes('24,0') && msr.includes('≥ 4,0'), 'maxSec 20: bản ra 24,0 s → yêu cầu "bỏ ≥ 4,0 giây"');
-ok(maxSecRequest({}, 99) === null, 'kiểu không có maxSec: không bao giờ hỏi lại');
+ok(!!msr && msr.includes('24,0') && msr.includes('at least 4,0'), 'maxSec 20: output 24.0 s → asks to "drop at least 4.0 seconds"');
+ok(maxSecRequest({}, 99) === null, 'style without maxSec: never asks again');
 ok(loadStyle('meo-15s').maxSec === 20 && loadStyle('meo-15s').target === 15, 'meo-15s: target 15, maxSec 20');
 
-// ---- đồ hoạ: lọc loại, ghim, thanh bước -------------------------------------------------------------------------------
+// ---- graphics: type filtering, pinning, step bar ----------------------------------------------------------------------
 const gw = 'giá RTX 5060 khoảng 9 rưỡi triệu bước một mở app bước hai vào cài đặt bước ba tắt gia hạn xong'.split(' ').map((x, i) => ({ i, w: x, s: i * 0.5, e: i * 0.5 + 0.4 }));
 const all = () => true;
 let gc = checkGraphics({ graphics: [{ type: 'bar_chart', at: 0, until: 5, items: [{ label: 'a', value: 9.5, word: 4 }, { label: 'b', value: 5060, word: 2 }] }] }, gw, all, [9.5, 5060], ['sticker']);
-ok(gc.errors.some((e) => e.includes('không dùng bar_chart')) && !gc.clean.length, 'types ["sticker"]: bar_chart bị bắt');
-ok(!buildGraphicsPrompt({ words: gw, exclude: new Set(), style: { name: 'q', guide: 'g', graphics: { perMinute: [1, 3], types: ['sticker'] } } }).includes('bar_chart: 2'), 'prompt đồ hoạ chỉ liệt kê loại của kiểu');
-ok(!buildGraphicsPrompt({ words: gw, exclude: new Set(), style: { name: 'q', guide: 'g', graphics: { perMinute: [1, 3] } } }).includes('review phần cứng'), 'prompt đồ hoạ không còn cụm "review phần cứng"');
+ok(gc.errors.some((e) => e.includes('does not use bar_chart')) && !gc.clean.length, 'types ["sticker"]: bar_chart is caught');
+ok(!buildGraphicsPrompt({ words: gw, exclude: new Set(), style: { name: 'q', guide: 'g', graphics: { perMinute: [1, 3], types: ['sticker'] } } }).includes('bar_chart: 2'), 'graphics prompt lists only the style\'s types');
+ok(!buildGraphicsPrompt({ words: gw, exclude: new Set(), style: { name: 'q', guide: 'g', graphics: { perMinute: [1, 3] } } }).includes('review phần cứng'), 'graphics prompt has no Vietnamese "review phần cứng" leftover');
 const gk = [{ start: 0, end: 12 }];
 const gst = { graphics: { pinFirst: true, zoom: null, sfxBig: 'whoosh', sfxGainDb: -16 } };
 const pinned = compileGraphics({ plan: [{ type: 'title_card', at: 0, until: 3, estimate: false, data: { title: 'Ý chính' } }, { type: 'title_card', at: 8, until: 10, estimate: false, data: { title: 'Khác' } }], words: gw, keep: gk, style: gst });
-ok(pinned.graphics.length === 1 && pinned.graphics[0].data.pin && near(pinned.graphics[0].end, 12, 1e-6), 'pinFirst: thẻ đầu hiện tới hết clip (bỏ trần 14 s), thẻ lớn khác bị bỏ');
+ok(pinned.graphics.length === 1 && pinned.graphics[0].data.pin && near(pinned.graphics[0].end, 12, 1e-6), 'pinFirst: the first card shows for the whole clip (14 s cap removed), other big cards dropped');
 const pw = layoutGraphics(pinned.graphics, gk, { step: 0.25, boxes: [] }, 1300);
-ok(!pw.length && pinned.graphics[0].box.y === 192 && !graphicsErrors({ keep: gk, graphics: pinned.graphics }).length, 'thẻ ghim nằm ở mép trên vùng an toàn (y 192), hợp lệ');
-const steps = compileGraphics({ plan: [7, 11, 15].map((a, k) => ({ type: 'title_card', at: a, until: a + 2, estimate: false, data: { kicker: `BƯỚC ${k + 1}`, title: 'x' } })), words: gw, keep: gk, style: { graphics: { zoom: null, sfxBig: null } } });
-ok(JSON.stringify(stepTimes({ keep: gk, graphics: steps.graphics })) === JSON.stringify(steps.graphics.map((g) => +g.start.toFixed(3))), `thanh bước: ${steps.graphics.length} chấm theo thẻ "BƯỚC n"`);
+ok(!pw.length && pinned.graphics[0].box.y === 192 && !graphicsErrors({ keep: gk, graphics: pinned.graphics }).length, 'pinned card sits at the top edge of the safe area (y 192), valid');
+const steps = compileGraphics({ plan: [7, 11, 15].map((a, k) => ({ type: 'title_card', at: a, until: a + 2, estimate: false, data: { kicker: `STEP ${k + 1}`, title: 'x' } })), words: gw, keep: gk, style: { graphics: { zoom: null, sfxBig: null } } });
+ok(JSON.stringify(stepTimes({ keep: gk, graphics: steps.graphics })) === JSON.stringify(steps.graphics.map((g) => +g.start.toFixed(3))), `step bar: ${steps.graphics.length} dots for "STEP n" cards`);
 
-// mép đoạn giữ muộn hơn mốc whisper của chữ đầu đoạn (cắt theo khoảng lặng): mốc đồ hoạ/zoom/sfx vẫn phải nằm trong keep
-const lateKeep = [{ start: 0, end: 2 }, { start: 3.53, end: 8 }]; // chữ 7 ("bước") bắt đầu 3,5 s, đoạn giữ từ 3,53 s
-const lg = compileGraphics({ plan: [{ type: 'title_card', at: 7, until: 9, estimate: false, data: { kicker: 'BƯỚC 1', title: 'x' } }], words: gw, keep: lateKeep, style: { graphics: { zoom: 1.05, sfxBig: 'click', sfxGainDb: -11 } } });
-ok(lg.graphics.length === 1 && lg.graphics[0].data.at >= 3.53 && lg.zooms[0].at >= 3.53 && lg.sfx[0].at >= 3.53, `mốc đồ hoạ/zoom/sfx kẹp vào đoạn giữ (${lg.graphics[0]?.data.at} s ≥ 3,53 s), không rơi ra ngoài`);
+// kept-span edge later than the whisper mark of the first word (cut on silence): graphic/zoom/sfx marks must still fall inside keep
+const lateKeep = [{ start: 0, end: 2 }, { start: 3.53, end: 8 }]; // word 7 ("bước") starts at 3.5 s, kept span from 3.53 s
+const lg = compileGraphics({ plan: [{ type: 'title_card', at: 7, until: 9, estimate: false, data: { kicker: 'STEP 1', title: 'x' } }], words: gw, keep: lateKeep, style: { graphics: { zoom: 1.05, sfxBig: 'click', sfxGainDb: -11 } } });
+ok(lg.graphics.length === 1 && lg.graphics[0].data.at >= 3.53 && lg.zooms[0].at >= 3.53 && lg.sfx[0].at >= 3.53, `graphic/zoom/sfx marks clamped into the kept span (${lg.graphics[0]?.data.at} s ≥ 3.53 s), never outside`);
 
-// ---- cảnh phụ đề của 14 look: script chạy được, đúng phần tử ---------------------------------------------------------
-ok(listStyles().length === 14 && listStyles().every((id) => LOOKS[id]), '14 thẻ kiểu, kiểu nào cũng có look');
+// ---- caption scene of the 14 looks: script runs, right elements -------------------------------------------------------
+ok(listStyles().length === 14 && listStyles().every((id) => LOOKS[id]), '14 style cards, every one has a look');
 for (const id of listStyles()) {
   const st = loadStyle(id);
   const lk = JSON.stringify(st.look || null); const mine = JSON.stringify(LOOKS[id]);
-  if (st.look) ok(lk === mine, `${id}: LOOKS khớp khối "look" của thẻ kiểu`);
+  if (st.look) ok(lk === mine, `${id}: LOOKS matches the "look" block of the style card`);
 }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumreels-styles-'));
 const runScene = (html) => {
@@ -166,16 +166,16 @@ for (const id of listStyles()) {
   const e = sceneEdl(id, extra);
   const dir = path.join(tmp, id);
   let r; let html = '';
-  try { r = writeCaptionScene(e, dir, { style: st }); html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8'); } catch (err) { ok(false, `${id}: dựng cảnh lỗi ${err.message}`); continue; }
+  try { r = writeCaptionScene(e, dir, { style: st }); html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8'); } catch (err) { ok(false, `${id}: scene build failed ${err.message}`); continue; }
   let calls;
-  try { calls = runScene(html); } catch (err) { ok(false, `${id}: script cảnh lỗi ${err.message}`); continue; }
+  try { calls = runScene(html); } catch (err) { ok(false, `${id}: scene script failed ${err.message}`); continue; }
   const want = { 'ban-tin-nhanh': ['id="tbar"', 'TIN NÓNG'], 'huong-dan-buoc': ['class="ch"'], 'cau-noi-hay': ['id="quote"', '“'], 'meo-15s': ['id="hooktext"', 'class="hi">3 GIÂY'], 'vlog-nhe': ['-webkit-text-stroke: 3px', '0 3px 10px rgba(0,0,0,.45)'], 'podcast-trich-doan': ["'Montserrat'"] }[id] || [];
-  ok(r.cards > 0 && calls.set > 0 && want.every((x) => html.includes(x)), `${id}: cảnh phụ đề ${r.cards} thẻ, ${calls.set + calls.fromTo + calls.to} lệnh timeline${want.length ? ', có ' + want.join(' + ') : ''}`);
+  ok(r.cards > 0 && calls.set > 0 && want.every((x) => html.includes(x)), `${id}: caption scene ${r.cards} cards, ${calls.set + calls.fromTo + calls.to} timeline calls${want.length ? ', has ' + want.join(' + ') : ''}`);
 }
-// trích dẫn: phụ đề thường tắt trong lúc câu chốt hiện
+// quote: regular captions off while the closing line shows
 const qEdl = sceneEdl('cau-noi-hay', { quote: { start: w(10).s, end: w(14).e, dimTo: 0.35, blurPx: 8, dimIn: 0.8 } });
 const qr = writeCaptionScene(qEdl, path.join(tmp, 'q2'), { style: loadStyle('cau-noi-hay') });
-ok(qr.quote && qr.cards < captionCards(qEdl).length, `trích dẫn: tắt ${captionCards(qEdl).length - qr.cards} thẻ phụ đề thường trong lúc câu chốt hiện`);
+ok(qr.quote && qr.cards < captionCards(qEdl).length, `quote: ${captionCards(qEdl).length - qr.cards} regular caption cards off while the closing line shows`);
 fs.rmSync(tmp, { recursive: true, force: true });
 
 console.log(fail ? `${fail} FAIL` : 'ALL PASS');

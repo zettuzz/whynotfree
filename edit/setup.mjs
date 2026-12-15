@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Cài môi trường cho LumReels Edit (chạy được nhiều lần, chỉ làm phần còn thiếu):
-//   1. tìm Python 3.10–3.12 (KHÔNG cài gì vào Python hệ thống) → tạo edit/.venv
-//   2. pip install edit/askeditor/requirements.txt (+ brotli để đọc font woff2)
-//   3. có GPU NVIDIA (Windows/Linux) → thêm cuBLAS + cuDNN (wheel nvidia-*) để whisper chạy GPU; --cpu để bỏ qua
-//   4. model MediaPipe (mặt, người) — tải từ kho chính thức, kiểm SHA-256
-//   5. font Be Vietnam Pro TTF (ghép từ engine/fonts) cho phụ đề bản nháp
-//   6. whisper large-v3 (~2,9 GB, vào ~/.cache/huggingface) — tải lần đầu
-// Dòng cuối: READY | NEED_PYTHON | NEED_FFMPEG | NEED_NETWORK | NEED_NPM
-//   7. (tuỳ chọn, --ytdlp) yt-dlp vào venv để tab "Cắt clip dài" tải link YouTube — app cũng tự cài khi bấm "Cài yt-dlp"
+// Sets up the LumReels Edit environment (safe to re-run, only does what is missing):
+//   1. find Python 3.10–3.12 (installs NOTHING into the system Python) → create edit/.venv
+//   2. pip install edit/askeditor/requirements.txt (+ brotli to read woff2 fonts)
+//   3. NVIDIA GPU (Windows/Linux) → add cuBLAS + cuDNN (nvidia-* wheels) so whisper uses the GPU; --cpu skips it
+//   4. MediaPipe models (face, person) — downloaded from the official repo, SHA-256 checked
+//   5. Be Vietnam Pro TTF (assembled from engine/fonts) for draft subtitles
+//   6. whisper large-v3 (~2.9 GB, into ~/.cache/huggingface) — downloaded on first run
+// Last line: READY | NEED_PYTHON | NEED_FFMPEG | NEED_NETWORK | NEED_NPM
+//   7. (optional, --ytdlp) yt-dlp into the venv so the "Cut long clips" tab can download YouTube links — the app also installs it from the "Install yt-dlp" button
 //   node edit/setup.mjs [--cpu] [--skip-model] [--ytdlp]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +25,7 @@ const fail = (word, msg) => { say(msg); say(word); process.exit(word === 'NEED_N
 
 // ---- 0. ffmpeg -------------------------------------------------------------------------------------
 if (!has('ffmpeg') || !has('ffprobe')) {
-  fail('NEED_FFMPEG', 'Thiếu ffmpeg/ffprobe. Windows: winget install Gyan.FFmpeg · macOS: brew install ffmpeg · Ubuntu: sudo apt install ffmpeg');
+  fail('NEED_FFMPEG', 'ffmpeg/ffprobe missing. Windows: winget install Gyan.FFmpeg · macOS: brew install ffmpeg · Ubuntu: sudo apt install ffmpeg');
 }
 
 // ---- 1. Python 3.10–3.12 → venv ----------------------------------------------------------------------
@@ -49,28 +49,28 @@ let PY = venvPython();
 if (!fs.existsSync(PY) || !okVersion(PY)) {
   const base = findPython();
   if (!base) {
-    fail('NEED_PYTHON', 'Cần Python 3.10, 3.11 hoặc 3.12 (thư viện mặt/người/giọng chưa có bản cho 3.13+).\n'
+    fail('NEED_PYTHON', 'Needs Python 3.10, 3.11 or 3.12 (the face/person/voice libraries have no 3.13+ builds).\n'
       + '  Windows: winget install Python.Python.3.12 · macOS: brew install python@3.12 · Ubuntu: sudo apt install python3.12-venv\n'
-      + '  Hoặc đặt LUMEDIT_PYTHON=<đường dẫn python>.');
+      + '  Or set LUMEDIT_PYTHON=<python path>.');
   }
-  say(`Tạo môi trường Python riêng: ${path.relative(ROOT, VENV)} (bằng ${[base.cmd, ...base.pre].join(' ')})…`);
+  say(`Creating a private Python environment: ${path.relative(ROOT, VENV)} (with ${[base.cmd, ...base.pre].join(' ')})…`);
   const r = sh(base.cmd, [...base.pre, '-m', 'venv', '--clear', VENV], { stdio: 'inherit' });
-  if (r.status !== 0) fail('NEED_PYTHON', 'Không tạo được venv.');
+  if (r.status !== 0) fail('NEED_PYTHON', 'Could not create the venv.');
   PY = venvPython();
 }
 const pip = (a, what) => {
   say(what);
   const r = sh(PY, ['-m', 'pip', 'install', '--disable-pip-version-check', '--quiet', ...a], { stdio: 'inherit' });
-  if (r.status !== 0) fail('NEED_NETWORK', 'pip install lỗi. Kiểm tra mạng rồi chạy lại: node edit/setup.mjs');
+  if (r.status !== 0) fail('NEED_NETWORK', 'pip install failed. Check your connection and run again: node edit/setup.mjs');
 };
 
-// ---- 2. gói Python (chỉ cài lại khi requirements đổi) -------------------------------------------------
+// ---- 2. Python packages (re-installed only when requirements change) -------------------------------------------------
 const reqFile = path.join(PACK, 'requirements.txt');
 const stamp = path.join(VENV, '.lumedit-requirements.sha256');
 const want = crypto.createHash('sha256').update(fs.readFileSync(reqFile)).update('brotli').digest('hex');
 const importsOk = () => sh(PY, ['-c', 'import mediapipe, faster_whisper, cv2, PIL, numpy, brotli, fontTools']).status === 0;
 if ((fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : '') !== want || !importsOk()) {
-  pip(['-r', reqFile, 'brotli'], 'Cài gói Python (lần đầu vài trăm MB)…');
+  pip(['-r', reqFile, 'brotli'], 'Installing Python packages (a few hundred MB the first time)…');
   fs.writeFileSync(stamp, want + '\n');
 }
 
@@ -78,29 +78,29 @@ if ((fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : '') !== want
 const gpu = !args.has('--cpu') && process.platform !== 'darwin' && sh('nvidia-smi', ['-L']).status === 0;
 if (gpu) {
   const cudaOk = sh(PY, ['-c', 'import importlib.util as u, sys; sys.exit(0 if u.find_spec("nvidia.cublas") and u.find_spec("nvidia.cudnn") else 1)']).status === 0;
-  if (!cudaOk) pip(['nvidia-cublas-cu12==12.9.*', 'nvidia-cudnn-cu12==9.*'], 'Có GPU NVIDIA: cài cuBLAS + cuDNN vào venv (~2 GB) để chép lời bằng GPU…');
+  if (!cudaOk) pip(['nvidia-cublas-cu12==12.9.*', 'nvidia-cudnn-cu12==9.*'], 'NVIDIA GPU found: installing cuBLAS + cuDNN into the venv (~2 GB) so transcription can use the GPU…');
 } else {
-  say(args.has('--cpu') ? 'Bỏ qua GPU (--cpu).' : 'Không thấy GPU NVIDIA: whisper chạy CPU (chậm hơn nhiều).');
+  say(args.has('--cpu') ? 'Skipping GPU (--cpu).' : 'No NVIDIA GPU found: whisper runs on the CPU (much slower).');
 }
 
-// ---- 3b. yt-dlp (tuỳ chọn) ------------------------------------------------------------------------------
-if (args.has('--ytdlp')) pip(['--upgrade', `yt-dlp[default]>=${YTDLP_MIN}`], `Cài yt-dlp ≥ ${YTDLP_MIN} (tải video YouTube cho tab Cắt clip dài)…`);
+// ---- 3b. yt-dlp (optional) ------------------------------------------------------------------------------
+if (args.has('--ytdlp')) pip(['--upgrade', `yt-dlp[default]>=${YTDLP_MIN}`], `Installing yt-dlp ≥ ${YTDLP_MIN} (downloads YouTube videos for the Cut long clips tab)…`);
 
 // ---- 4. model MediaPipe ------------------------------------------------------------------------------
 {
   const r = sh(PY, ['-X', 'utf8', '-m', 'fx.core.models', 'fetch-vision'], { cwd: PACK, env: pyEnv(), stdio: 'inherit' });
-  if (r.status !== 0) fail('NEED_NETWORK', 'Không tải được model mặt/người.');
+  if (r.status !== 0) fail('NEED_NETWORK', 'Could not download the face/person models.');
 }
 
 // ---- 5. font Be Vietnam Pro TTF -------------------------------------------------------------------------
 {
   const fontsSrc = path.join(ROOT, 'engine', 'fonts');
   if (!fs.existsSync(path.join(fontsSrc, 'be-vietnam-pro-vietnamese-700-normal.woff2'))) {
-    fail('NEED_NPM', 'Thiếu engine/fonts (chưa chạy npm install ở thư mục gốc LumReels).');
+    fail('NEED_NPM', 'engine/fonts is missing (npm install has not been run in the LumReels root).');
   }
   const dest = path.join(PACK, 'fonts', 'BeVietnamPro');
   const r = sh(PY, ['-X', 'utf8', path.join(EDIT, 'py', 'fonts.py'), fontsSrc, dest], { env: pyEnv(), stdio: 'inherit' });
-  if (r.status !== 0) fail('NEED_PYTHON', 'Không dựng được font Be Vietnam Pro.');
+  if (r.status !== 0) fail('NEED_PYTHON', 'Could not build the Be Vietnam Pro font.');
   const lic = path.join(ROOT, 'node_modules', '@fontsource', 'be-vietnam-pro', 'LICENSE');
   if (fs.existsSync(lic)) fs.copyFileSync(lic, path.join(dest, 'OFL.txt'));
 }
@@ -108,42 +108,42 @@ if (args.has('--ytdlp')) pip(['--upgrade', `yt-dlp[default]>=${YTDLP_MIN}`], `C�
 // ---- 6. whisper -------------------------------------------------------------------------------------
 let modelDir = '';
 if (!args.has('--skip-model')) {
-  say(`Model chép lời: ${WHISPER_MODEL} (lần đầu tải ~2,9 GB vào bộ nhớ đệm Hugging Face)…`);
+  say(`Transcription model: ${WHISPER_MODEL} (first run downloads ~2.9 GB into the Hugging Face cache)…`);
   const r = sh(PY, ['-X', 'utf8', '-c', `from faster_whisper import download_model; print(download_model(${JSON.stringify(WHISPER_MODEL)}))`],
     { env: pyEnv(), stdio: ['ignore', 'pipe', 'inherit'] });
-  if (r.status !== 0) fail('NEED_NETWORK', 'Không tải được model whisper.');
+  if (r.status !== 0) fail('NEED_NETWORK', 'Could not download the whisper model.');
   modelDir = r.stdout.trim().split(/\r?\n/).pop();
 }
 
-// ---- dung lượng ------------------------------------------------------------------------------------------
+// ---- disk usage ------------------------------------------------------------------------------------------
 const venvB = dirSize(VENV);
 const modelsB = dirSize(path.join(PACK, 'models'));
 const fontsB = dirSize(path.join(PACK, 'fonts', 'BeVietnamPro'));
 let whisperB = 0;
 if (modelDir) {
-  // snapshot trên Linux/macOS là symlink tới blobs: đo cả thư mục model trong cache
+  // snapshots on Linux/macOS are symlinks to blobs: measure the whole model folder in the cache
   const repoDir = modelDir.split(/[\\/]snapshots[\\/]/)[0];
   whisperB = dirSize(repoDir);
 }
 say('');
-say('Dung lượng:');
-say(`  ${path.relative(ROOT, VENV)}: ${fmtBytes(venvB)}${gpu ? ' (gồm cuBLAS + cuDNN)' : ''}`);
-say(`  model mặt/người (${path.relative(ROOT, path.join(PACK, 'models'))}): ${fmtBytes(modelsB)}`);
+say('Disk usage:');
+say(`  ${path.relative(ROOT, VENV)}: ${fmtBytes(venvB)}${gpu ? ' (including cuBLAS + cuDNN)' : ''}`);
+say(`  face/person models (${path.relative(ROOT, path.join(PACK, 'models'))}): ${fmtBytes(modelsB)}`);
 say(`  font Be Vietnam Pro: ${fmtBytes(fontsB)}`);
 if (modelDir) say(`  whisper ${WHISPER_MODEL}: ${fmtBytes(whisperB)} (${modelDir.replace(os.homedir(), '~')})`);
-say(`  tổng: ${fmtBytes(venvB + modelsB + fontsB + whisperB)}`);
-// ---- kiểm lần cuối + dấu READY (venvReady() đọc dấu này) ---------------------------------------------------------
+say(`  total: ${fmtBytes(venvB + modelsB + fontsB + whisperB)}`);
+// ---- final check + READY marker (venvReady() reads it) ---------------------------------------------------------
 {
   const r = sh(PY, ['-X', 'utf8', '-c', 'import mediapipe, faster_whisper, cv2, PIL, numpy, fontTools, ctranslate2; print("ok")'], { env: pyEnv() });
-  if (r.status !== 0) fail('NEED_PYTHON', 'Gói Python chưa đủ: ' + (r.stderr || '').trim().split(/\r?\n/).pop());
+  if (r.status !== 0) fail('NEED_PYTHON', 'Python packages are incomplete: ' + (r.stderr || '').trim().split(/\r?\n/).pop());
   const files = [
     ...['blaze_face_short_range.tflite', 'selfie_segmenter.tflite', 'face_landmarker.task'].map((f) => path.join(PACK, 'models', f)),
     ...[600, 700, 800].map((w) => path.join(PACK, 'fonts', 'BeVietnamPro', `BeVietnamPro-${w}.ttf`)),
     ...(modelDir ? [path.join(modelDir, 'model.bin')] : []),
   ];
   const lost = files.filter((f) => !fs.existsSync(f));
-  if (lost.length) fail('NEED_NETWORK', 'Thiếu file sau khi cài: ' + lost.join(', '));
-  if (!modelDir) say('(--skip-model: chưa ghi dấu READY vì chưa có model whisper)');
+  if (lost.length) fail('NEED_NETWORK', 'Files missing after install: ' + lost.join(', '));
+  if (!modelDir) say('(--skip-model: READY not written because the whisper model is missing)');
   else fs.writeFileSync(READY_MARK, JSON.stringify({ at: new Date().toISOString(), whisper: WHISPER_MODEL, gpu, files }, null, 1));
 }
 say(`PYTHON ${PY}`);

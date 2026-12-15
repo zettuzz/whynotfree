@@ -1,0 +1,285 @@
+[
+  {
+    "family": "Barlow Condensed",
+    "kind": "condensed",
+    "role": "heavy condensed sans: all-caps headlines",
+    "weights": [
+      500,
+      600,
+      700,
+      800
+    ],
+    "italic": []
+  },
+  {
+    "family": "Oswald",
+    "kind": "condensed",
+    "role": "narrow sans, Oswald/Bebas style",
+    "weights": [
+      400,
+      500,
+      600,
+      700
+    ],
+    "italic": []
+  },
+  {
+    "family": "Anton",
+    "kind": "condensed",
+    "role": "very heavy narrow poster",
+    "weights": [
+      400
+    ],
+    "italic": []
+  },
+  {
+    "family": "Be Vietnam Pro",
+    "kind": "sans",
+    "role": "regular sans: body text, subtitles",
+    "weights": [
+      400,
+      500,
+      600,
+      700,
+      800
+    ],
+    "italic": []
+  },
+  {
+    "family": "Montserrat",
+    "kind": "sans",
+    "role": "bold geometric sans",
+    "weights": [
+      400,
+      500,
+      600,
+      700,
+      800,
+      900
+    ],
+    "italic": []
+  },
+  {
+    "family": "Manrope",
+    "kind": "sans",
+    "role": "modern UI sans (Inter/DM Sans/Outfit)",
+    "weights": [
+      400,
+      500,
+      600,
+      700,
+      800
+    ],
+    "italic": []
+  },
+  {
+    "family": "Space Grotesk",
+    "kind": "sans",
+    "role": "technical grotesk",
+    "weights": [
+      400,
+      500,
+      700
+    ],
+    "italic": []
+  },
+  {
+    "family": "Nunito",
+    "kind": "rounded",
+    "role": "rounded sans",
+    "weights": [
+      400,
+      600,
+      700,
+      800,
+      900
+    ],
+    "italic": []
+  },
+  {
+    "family": "Baloo 2",
+    "kind": "rounded",
+    "role": "chunky rounded: cartoon, playful",
+    "weights": [
+      500,
+      600,
+      700,
+      800
+    ],
+    "italic": []
+  },
+  {
+    "family": "Playfair Display",
+    "kind": "serif",
+    "role": "high-contrast serif",
+    "weights": [
+      400,
+      600,
+      700,
+      900
+    ],
+    "italic": [
+      400,
+      700
+    ]
+  },
+  {
+    "family": "Lora",
+    "kind": "serif",
+    "role": "serif for long reads",
+    "weights": [
+      400,
+      600,
+      700
+    ],
+    "italic": [
+      400,
+      700
+    ]
+  },
+  {
+    "family": "Cormorant Garamond",
+    "kind": "serif",
+    "role": "elegant, classic serif",
+    "weights": [
+      400,
+      500,
+      600,
+      700
+    ],
+    "italic": [
+      400,
+      600
+    ]
+  },
+  {
+    "family": "Alfa Slab One",
+    "kind": "slab",
+    "role": "slab/poster",
+    "weights": [
+      400
+    ],
+    "italic": []
+  },
+  {
+    "family": "Bungee",
+    "kind": "display",
+    "role": "chunky display, signage, retro",
+    "weights": [
+      400
+    ],
+    "italic": []
+  },
+  {
+    "family": "Bangers",
+    "kind": "comic",
+    "role": "comic book",
+    "weights": [
+      400
+    ],
+    "italic": []
+  },
+  {
+    "family": "Patrick Hand",
+    "kind": "hand",
+    "role": "readable handwriting",
+    "weights": [
+      400
+    ],
+    "italic": []
+  },
+  {
+    "family": "Mali",
+    "kind": "hand",
+    "role": "rounded handwriting, notes",
+    "weights": [
+      400,
+      500,
+      600,
+      700
+    ],
+    "italic": []
+  },
+  {
+    "family": "Dancing Script",
+    "kind": "script",
+    "role": "signature, script",
+    "weights": [
+      400,
+      700
+    ],
+    "italic": []
+  },
+  {
+    "family": "Lobster",
+    "kind": "script",
+    "role": "bold script, logo",
+    "weights": [
+      400
+    ],
+    "italic": []
+  },
+  {
+    "family": "Pacifico",
+    "kind": "script",
+    "role": "rounded, playful script",
+    "weights": [
+      400
+    ],
+    "italic": []
+  },
+  {
+    "family": "JetBrains Mono",
+    "kind": "mono",
+    "role": "mono: numbers, terminal",
+    "weights": [
+      400,
+      500,
+      700
+    ],
+    "italic": []
+  },
+  {
+    "family": "IBM Plex Mono",
+    "kind": "mono",
+    "role": "technical/records mono",
+    "weights": [
+      400,
+      500,
+      600
+    ],
+    "italic": []
+  },
+  {
+    "family": "Space Mono",
+    "kind": "mono",
+    "role": "retro mono, typewriter",
+    "weights": [
+      400,
+      700
+    ],
+    "italic": []
+  },
+  {
+    "family": "VT323",
+    "kind": "pixel",
+    "role": "pixel/retro CRT",
+    "weights": [
+      400
+    ],
+    "italic": []
+  },
+  {
+    "family": "Grenze Gotisch",
+    "kind": "gothic",
+    "role": "gothic/blackletter, medieval",
+    "weights": [
+      400,
+      500,
+      600,
+      700,
+      800
+    ],
+    "italic": []
+  }
+]

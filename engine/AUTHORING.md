@@ -1,20 +1,20 @@
-# AUTHORING — luật viết 1 cảnh video
+# AUTHORING — rules for writing one video scene
 
-Đọc hết trước khi viết. Cảnh = 1 thư mục có `index.html` tự chứa. Engine (HyperFrames + Chromium) mở trang, seek tới từng thời điểm t, chụp khung, ghép MP4 H.264 1080×1920 30fps.
+Read all of it before writing. A scene = one folder with a self-contained `index.html`. The engine (HyperFrames + Chromium) opens the page, seeks to each time t, captures the frame, and muxes an H.264 MP4 1080×1920 30fps.
 
-## 1. Cấu trúc thư mục
+## 1. Folder structure
 ```
 <job>/scene/
-  index.html        ← mày viết (1 file, CSS + JS nội tuyến)
-  lib/              ← engine tự chép vào mỗi lần preview/render, KHÔNG sửa, KHÔNG tự tạo
+  index.html        ← what you write (one file, inline CSS + JS)
+  lib/              ← copied in by the engine on every preview/render, DO NOT edit, DO NOT create yourself
     runtime/scene.js     (VideoScene: define, rng, ease, prog, lerp, clamp, fmtNum)
-    vendor/gsap.min.js   (bắt buộc nạp: cầu nối seek của HyperFrames)
-    vendor/three.module.js (+ three.core.js) — Three.js, nạp bằng ES module
-    fonts/fonts.css      (5 họ font có đủ dấu tiếng Việt)
+    vendor/gsap.min.js   (must be loaded: HyperFrames' seek bridge)
+    vendor/three.module.js (+ three.core.js) — Three.js, loaded as an ES module
+    fonts/fonts.css      (5 font families with full Vietnamese support)
 ```
-Được phép thêm file của riêng mày cạnh index.html (ảnh SVG tự vẽ, JSON dữ liệu). KHÔNG gọi mạng: cấm `http(s)://`, CDN, Google Fonts, `fetch` ra ngoài. Engine sẽ từ chối render.
+You may add your own files next to index.html (hand-drawn SVG images, JSON data). NO network calls: `http(s)://`, CDNs, Google Fonts, external `fetch` are forbidden. The engine will refuse to render.
 
-## 2. Khung bắt buộc
+## 2. Mandatory frame
 ```html
 <!doctype html>
 <html lang="vi">
@@ -31,166 +31,166 @@
 </head>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-fps="30" data-width="1080" data-height="1920">
-  <!-- DOM / SVG / <canvas> của cảnh -->
+  <!-- the scene's DOM / SVG / <canvas> -->
 </div>
 <script>
   VideoScene.define({
-    duration: 8, fps: 30, width: 1080, height: 1920,   // PHẢI khớp data-* của #root
-    setup() { /* tuỳ chọn: dựng DOM/hình 1 lần, ĐỒNG BỘ (không await) */ },
-    render(t) { /* vẽ TOÀN BỘ khung ở giây t */ },
+    duration: 8, fps: 30, width: 1080, height: 1920,   // MUST match #root's data-*
+    setup() { /* optional: build DOM/shapes once, SYNCHRONOUSLY (no await) */ },
+    render(t) { /* draw the WHOLE frame at second t */ },
   });
 </script>
 </body>
 </html>
 ```
-- Thời lượng/fps/kích thước khai ở 2 chỗ: `data-*` trên `#root` (engine đọc tĩnh) và `VideoScene.define` (chạy). Hai chỗ phải giống nhau.
-- Dùng Three.js: `<script type="module"> import * as THREE from './lib/vendor/three.module.js'; ... VideoScene.define({...}) </script>`. `define` gọi trong module vẫn được.
+- Duration/fps/size are declared in 2 places: `data-*` on `#root` (read statically by the engine) and `VideoScene.define` (at run time). Both must be the same.
+- Using Three.js: `<script type="module"> import * as THREE from './lib/vendor/three.module.js'; ... VideoScene.define({...}) </script>`. Calling `define` inside a module is fine.
 
-## 3. Luật thời gian (quan trọng nhất)
-- **Mọi khung là hàm thuần của t.** `render(t)` phải đặt lại mọi thứ nó đụng tới (style, text, transform, canvas) chỉ dựa vào t. Engine seek nhảy cóc, lùi, song song nhiều tab.
-- Cấm: `Math.random()` (dùng `const r = VideoScene.rng(42)`, tạo mảng ngẫu nhiên MỘT lần ở ngoài render), `Date.now()`, `performance.now()`, `setTimeout/setInterval` để tạo chuyển động, `requestAnimationFrame` tự chạy vòng, CSS `animation`/`transition` (không seek được), `<video>` tự phát.
-- Hiệu ứng tích luỹ (hạt bay, vệt mờ): tính lại từ t (vị trí = p0 + v·t), không cộng dồn qua khung.
-- `VideoScene.rng(seed)` nhận 1 số nguyên, trả về **một hàm** `r()`; mỗi lần gọi `r()` ra số thực trong [0, 1), cùng seed thì luôn ra cùng chuỗi số. Gọi trong setup (hoặc ngoài render) để sinh dữ liệu cố định:
+## 3. Time rules (the most important)
+- **Every frame is a pure function of t.** `render(t)` must reset everything it touches (style, text, transform, canvas) based only on t. The engine seeks by jumping, backwards, and in many tabs in parallel.
+- Forbidden: `Math.random()` (use `const r = VideoScene.rng(42)`, build random arrays ONCE outside render), `Date.now()`, `performance.now()`, `setTimeout/setInterval` for animation, a self-running `requestAnimationFrame` loop, CSS `animation`/`transition` (cannot be seeked), autoplaying `<video>`.
+- Accumulating effects (flying particles, motion trails): recompute from t (position = p0 + v·t), never accumulate across frames.
+- `VideoScene.rng(seed)` takes one integer and returns **a function** `r()`; each `r()` call returns a float in [0, 1), and the same seed always gives the same number sequence. Call it in setup (or outside render) to build fixed data:
   ```js
   const r = VideoScene.rng(1234);
   const stars = Array.from({ length: 200 }, () => ({ x: r() * 1080, y: r() * 1920, s: 1 + r() * 3, ph: r() * Math.PI * 2 }));
-  // trong render(t): nhấp nháy là hàm của t, không gọi r() nữa
+  // inside render(t): the flicker is a function of t, do not call r() any more
   // const a = 0.5 + 0.5 * Math.sin(t * 3 + star.ph);
   ```
-  Đừng gọi `r()` trong render(t): số ra sẽ phụ thuộc thứ tự seek.
-- Tiện ích: `VideoScene.prog(t, start, dur)` → 0..1; `VideoScene.ease.outCubic/inOutCubic/outBack/outExpo/linear`; `VideoScene.lerp(a,b,k)`; `VideoScene.fmtNum(n, '.')` → `1.234.567`.
-- GSAP: được dùng timeline riêng nhưng phải `paused: true` và trong `render(t)` gọi `myTl.seek(t)`. Đơn giản nhất: tự tính trong render.
-- Canvas: `clearRect` đầu mỗi render. WebGL/Three: `new THREE.WebGLRenderer({ canvas, antialias:true, preserveDrawingBuffer:true })`, gọi `renderer.render(scene, camera)` trong render(t).
-- Shader: truyền `uTime = t` qua uniform, không dùng đồng hồ.
+  Never call `r()` inside render(t): the numbers would depend on the seek order.
+- Helpers: `VideoScene.prog(t, start, dur)` → 0..1; `VideoScene.ease.outCubic/inOutCubic/outBack/outExpo/linear`; `VideoScene.lerp(a,b,k)`; `VideoScene.fmtNum(n, '.')` → `1.234.567`.
+- GSAP: you may use your own timeline but it must be `paused: true` and `render(t)` must call `myTl.seek(t)`. Simplest: compute everything yourself inside render.
+- Canvas: `clearRect` at the start of every render. WebGL/Three: `new THREE.WebGLRenderer({ canvas, antialias:true, preserveDrawingBuffer:true })`, call `renderer.render(scene, camera)` inside render(t).
+- Shaders: pass `uTime = t` through a uniform, never use a clock.
 
-## 4. Font (đủ dấu tiếng Việt, OFL)
-CHỈ dùng 25 họ font dưới đây (đều có subset `vietnamese` thật, nằm trong `./lib/fonts/fonts.css`). Engine **từ chối render** cảnh khai báo font ngoài danh sách (lỗi `Font ngoài danh sách: "<tên>"`), và khi preview/render sẽ in cảnh báo `FONT_FALLBACK` / `FONT_OUTSIDE` / `FONT_WEIGHT` / `FONT_DIGITS` / `FONT_SMALL` / `FONT_DONG` nếu chữ đang hiện bằng font hệ thống, thiếu glyph, sai độ đậm, hoặc số viết bằng font script/viết tay. Luôn ghi fallback chung (`sans-serif`, `serif`, `monospace`) ở cuối, nhưng fallback không được là font chính.
+## 4. Fonts (full Vietnamese support, OFL)
+ONLY use the 25 font families below (all have a real `vietnamese` subset, inside `./lib/fonts/fonts.css`). The engine **refuses to render** a scene that declares a font outside the list (error `Font not in the list: "<name>"`), and during preview/render it prints `FONT_FALLBACK` / `FONT_OUTSIDE` / `FONT_WEIGHT` / `FONT_DIGITS` / `FONT_SMALL` / `FONT_DONG` warnings if the text is showing in a system font, is missing glyphs, has the wrong weight, or numbers are set in a script/handwriting font. Always put a generic fallback (`sans-serif`, `serif`, `monospace`) at the end, but the fallback must not be the main font.
 
-| Loại | font-family | weight có sẵn | dùng cho |
+| Type | font-family | available weights | used for |
 |---|---|---|---|
-| sans đậm hẹp | `'Barlow Condensed'` | 500 600 700 800 | tiêu đề in hoa, số liệu hẹp |
-| sans hẹp | `'Oswald'` | 400 500 600 700 | kiểu Oswald / Bebas |
-| poster hẹp | `'Anton'` | 400 (đã rất đậm, đừng đặt 700/800) | poster, tít to |
-| sans | `'Be Vietnam Pro'` | 400 500 600 700 800 | thân bài, phụ đề |
-| sans hình học | `'Montserrat'` | 400–900 | tít đậm hình học, khối chữ đen |
-| sans UI | `'Manrope'` | 400–800 | giao diện app, Inter/DM Sans/Outfit |
-| grotesk | `'Space Grotesk'` | 400 500 700 | công nghệ, kỹ thuật |
-| tròn | `'Nunito'` | 400 600 700 800 900 | thân thiện, giáo dục |
-| tròn mập | `'Baloo 2'` | 500 600 700 800 | hoạt hình, trẻ em, sticker |
-| serif tương phản | `'Playfair Display'` | 400 600 700 900, italic 400 700 | sang trọng, tít serif |
-| serif đọc | `'Lora'` | 400 600 700, italic 400 700 | trích dẫn, đoạn văn |
-| serif cổ điển | `'Cormorant Garamond'` | 400 500 600 700, italic 400 600 | CHỈ chữ không dấu/số trang trí — đặt dấu mũ tiếng Việt sai (xem §10.5); chữ Việt dùng `'Playfair Display'` |
-| slab | `'Alfa Slab One'` | 400 | poster slab, viễn tây |
-| display khối | `'Bungee'` | 400 | biển hiệu, retro, neon |
-| truyện tranh | `'Bangers'` | 400 | comic, meme, "BÙM!" |
-| viết tay dễ đọc | `'Patrick Hand'` | 400 | ghi chú, bảng phấn |
-| viết tay tròn | `'Mali'` | 400 500 600 700 | sổ tay, nhật ký |
-| script | `'Dancing Script'` | 400 700 | chữ ký (KHÔNG cho số) |
-| script đậm | `'Lobster'` | 400 | logo, tít retro (KHÔNG cho số) |
-| script tròn | `'Pacifico'` | 400 | vui, mùa hè (KHÔNG cho số) |
-| mono | `'JetBrains Mono'` | 400 500 700 | số đếm, terminal (không có ▲▼★: vẽ bằng SVG/CSS) |
-| mono kỹ thuật | `'IBM Plex Mono'` | 400 500 600 | hồ sơ, máy móc |
-| mono retro | `'Space Mono'` | 400 700 | máy chữ, retro |
-| pixel | `'VT323'` | 400 | pixel, CRT, game cũ |
-| gothic | `'Grenze Gotisch'` | 400 500 600 700 800 | blackletter, bản thảo trung cổ, metal |
+| bold condensed sans | `'Barlow Condensed'` | 500 600 700 800 | uppercase headlines, narrow figures |
+| condensed sans | `'Oswald'` | 400 500 600 700 | Oswald / Bebas style |
+| condensed poster | `'Anton'` | 400 (already very bold, do not set 700/800) | posters, big titles |
+| sans | `'Be Vietnam Pro'` | 400 500 600 700 800 | body text, captions |
+| geometric sans | `'Montserrat'` | 400–900 | bold geometric titles, solid black lettering |
+| UI sans | `'Manrope'` | 400–800 | app UI, Inter/DM Sans/Outfit |
+| grotesk | `'Space Grotesk'` | 400 500 700 | tech, engineering |
+| rounded | `'Nunito'` | 400 600 700 800 900 | friendly, education |
+| chunky rounded | `'Baloo 2'` | 500 600 700 800 | cartoons, kids, stickers |
+| high-contrast serif | `'Playfair Display'` | 400 600 700 900, italic 400 700 | elegant, serif titles |
+| reading serif | `'Lora'` | 400 600 700, italic 400 700 | quotes, paragraphs |
+| classic serif | `'Cormorant Garamond'` | 400 500 600 700, italic 400 600 | ONLY unaccented text/decorative numbers — it places Vietnamese diacritics wrongly (see §10.5); for Vietnamese text use `'Playfair Display'` |
+| slab | `'Alfa Slab One'` | 400 | slab posters, western |
+| blocky display | `'Bungee'` | 400 | signage, retro, neon |
+| comic | `'Bangers'` | 400 | comics, memes, "BÙM!" |
+| legible handwriting | `'Patrick Hand'` | 400 | notes, chalkboards |
+| rounded handwriting | `'Mali'` | 400 500 600 700 | notebooks, journals |
+| script | `'Dancing Script'` | 400 700 | signatures (NOT for numbers) |
+| bold script | `'Lobster'` | 400 | logos, retro titles (NOT for numbers) |
+| rounded script | `'Pacifico'` | 400 | fun, summer (NOT for numbers) |
+| mono | `'JetBrains Mono'` | 400 500 700 | counters, terminals (no ▲▼★: draw them with SVG/CSS) |
+| technical mono | `'IBM Plex Mono'` | 400 500 600 | data sheets, machinery |
+| retro mono | `'Space Mono'` | 400 700 | typewriters, retro |
+| pixel | `'VT323'` | 400 | pixel, CRT, old games |
+| gothic | `'Grenze Gotisch'` | 400 500 600 700 800 | blackletter, medieval manuscripts, metal |
 
-Đã loại vì **không có subset tiếng Việt** (đừng dùng, engine báo lỗi): Bebas Neue, Fredoka, Poppins, DM Serif Display, DM Sans, Outfit, Rubik, Abril Fatface, Cinzel, Bodoni Moda, Archivo Black, Caveat, Kalam, Permanent Marker, Press Start 2P, Silkscreen, Pixelify Sans, Special Elite, Chewy, Monoton, Righteous, Titan One, Luckiest Guy, Bowlby One, Share Tech Mono, Varela Round. Inter, Roboto Mono, Itim, Noto Serif có tiếng Việt nhưng không đưa vào (đã có font cùng loại).
+Excluded because they have **no Vietnamese subset** (do not use, the engine reports an error): Bebas Neue, Fredoka, Poppins, DM Serif Display, DM Sans, Outfit, Rubik, Abril Fatface, Cinzel, Bodoni Moda, Archivo Black, Caveat, Kalam, Permanent Marker, Press Start 2P, Silkscreen, Pixelify Sans, Special Elite, Chewy, Monoton, Righteous, Titan One, Luckiest Guy, Bowlby One, Share Tech Mono, Varela Round. Inter, Roboto Mono, Itim, Noto Serif do support Vietnamese but were not included (we already have fonts of the same kind).
 
-### Guidance gọi X → dùng Y
-Quét toàn bộ `templates/guidance/*.md` (lệnh `node scripts/scan-guidance-fonts.mjs`). Số trong ngoặc = số mẫu nhắc tới.
-| Guidance ghi | Dùng |
+### Guidance says X → use Y
+Scans every `templates/guidance/*.md` (command `node scripts/scan-guidance-fonts.mjs`). The number in brackets = how many templates mention it.
+| Guidance says | Use |
 |---|---|
-| Nunito (21), Varela Round | `'Nunito'` cùng weight |
+| Nunito (21), Varela Round | `'Nunito'` same weight |
 | Baloo 2 (15), Fredoka (13), Chewy, Titan One, Luckiest Guy, Bowlby One | `'Baloo 2'` (Fredoka 500–600 → 600; Chewy/Titan/Luckiest/Bowlby → 800) |
 | Playfair Display (16), DM Serif Display (11), Abril Fatface, Bodoni Moda | `'Playfair Display'` (DM Serif → 700; Abril/Bodoni → 900) |
 | Montserrat (11), Archivo Black, Josefin Sans, Futura | `'Montserrat'` (Archivo Black → 900; Josefin/Futura → 500–600) |
-| Poppins (8) | `'Montserrat'` cùng weight (gần nhất về dáng hình học) |
-| Inter (9), Manrope (5), DM Sans (4), Outfit (4) | `'Manrope'` cùng weight (thân bài dài → `'Be Vietnam Pro'`) |
+| Poppins (8) | `'Montserrat'` same weight (closest in geometric shape) |
+| Inter (9), Manrope (5), DM Sans (4), Outfit (4) | `'Manrope'` same weight (long body text → `'Be Vietnam Pro'`) |
 | Be Vietnam Pro | `'Be Vietnam Pro'` |
 | Space Grotesk | `'Space Grotesk'` |
 | JetBrains Mono (8) | `'JetBrains Mono'` |
-| IBM Plex Mono (6), Courier/Courier New (3), Share Tech Mono | `'IBM Plex Mono'` (Courier máy chữ → `'Space Mono'`) |
+| IBM Plex Mono (6), Courier/Courier New (3), Share Tech Mono | `'IBM Plex Mono'` (typewriter Courier → `'Space Mono'`) |
 | Space Mono (3), Special Elite | `'Space Mono'` |
-| Oswald (8), Bebas Neue (5) | `'Oswald'` (Bebas → 600–700, in hoa, letter-spacing 0.02em) |
+| Oswald (8), Bebas Neue (5) | `'Oswald'` (Bebas → 600–700, uppercase, letter-spacing 0.02em) |
 | Anton (5) | `'Anton'` 400 |
 | Barlow Condensed, Roboto/Saira Condensed, League Gothic, Teko | `'Barlow Condensed'` |
-| Cormorant Garamond (7), Cormorant (3), EB Garamond (2), Cinzel (3), Fraunces, Recoleta, Cooper | `'Playfair Display'` (Cormorant/Garamond 300–500 → 400; 600+ → 700; italic → italic 400/700; Cinzel → 700 in hoa, letter-spacing 0.08em; Fraunces/Recoleta/Cooper → 700–900). Không dùng Cormorant cho chữ Việt (§10.5) |
+| Cormorant Garamond (7), Cormorant (3), EB Garamond (2), Cinzel (3), Fraunces, Recoleta, Cooper | `'Playfair Display'` (Cormorant/Garamond 300–500 → 400; 600+ → 700; italic → italic 400/700; Cinzel → 700 uppercase, letter-spacing 0.08em; Fraunces/Recoleta/Cooper → 700–900). Do not use Cormorant for Vietnamese text (§10.5) |
 | Jost | `'Montserrat'` 500 |
-| Shrikhand, Bungee Shade | `'Bungee'` hoặc `'Lobster'` (tít trang trí, không cho số) |
+| Shrikhand, Bungee Shade | `'Bungee'` or `'Lobster'` (decorative titles, not for numbers) |
 | Rye, Ultra, Courier Prime | Rye/Ultra → `'Alfa Slab One'`; Courier Prime → `'Space Mono'` |
-| Noto Serif JP, Shippori, chữ Hán/Nhật/Hàn | KHÔNG có font CJK: viết chữ Việt (dọc thì `writing-mode: vertical-rl; text-orientation: upright`), con dấu/ký tự Á Đông vẽ bằng SVG |
-| DSEG7 / LED 7 đoạn | tự vẽ 7 thanh bằng SVG/canvas |
+| Noto Serif JP, Shippori, Han/Japanese/Korean text | NO CJK font: write Vietnamese text (for vertical: `writing-mode: vertical-rl; text-orientation: upright`), draw East Asian seals/characters with SVG |
+| DSEG7 / 7-segment LED | draw the 7 segments yourself with SVG/canvas |
 | Lora (5), Noto Serif, Merriweather, Georgia | `'Lora'` |
 | Alfa Slab One (3), Rockwell | `'Alfa Slab One'` |
 | Bungee (4), Monoton, Righteous | `'Bungee'` |
 | Bangers | `'Bangers'` |
-| Patrick Hand (3), Caveat (3), Kalam (2), Permanent Marker | `'Patrick Hand'` (Permanent Marker → `'Patrick Hand'` + `font-weight:400`, cỡ to) |
-| Mali / Itim / viết tay tròn | `'Mali'` |
+| Patrick Hand (3), Caveat (3), Kalam (2), Permanent Marker | `'Patrick Hand'` (Permanent Marker → `'Patrick Hand'` + `font-weight:400`, large size) |
+| Mali / Itim / rounded handwriting | `'Mali'` |
 | Dancing Script | `'Dancing Script'` |
 | Pacifico | `'Pacifico'` |
 | Lobster | `'Lobster'` |
-| VT323 (3), Press Start 2P (3), Silkscreen (3), Pixelify Sans | `'VT323'` (Press Start/Silkscreen: cỡ chữ ×1,6 vì VT323 nhỏ hơn) |
+| VT323 (3), Press Start 2P (3), Silkscreen (3), Pixelify Sans | `'VT323'` (Press Start/Silkscreen: font size ×1.6 because VT323 is smaller) |
 | Rubik (4) | `'Nunito'` 700–800 |
 | Helvetica, Arial, Roboto, Open Sans, Lato | `'Be Vietnam Pro'` |
 | Impact | `'Anton'` |
-| gothic, Blackletter, Fraktur, UnifrakturMaguntia/Cook, Pirata One, MedievalSharp, New Rocker, Old English | `'Grenze Gotisch'` (tít 700–800; thân chữ gothic dài thì 500, kèm chữ cái đầu to). Các font gothic kia không có tiếng Việt. |
+| gothic, Blackletter, Fraktur, UnifrakturMaguntia/Cook, Pirata One, MedievalSharp, New Rocker, Old English | `'Grenze Gotisch'` (titles 700–800; long gothic body text 500, with a big first letter). The other gothic fonts have no Vietnamese. |
 
-### Chờ font trước khi vẽ lên canvas / WebGL
-Font CSS chỉ tải khi có phần tử DOM dùng nó. `VideoScene.define` tự chờ font của các phần tử DOM, nhưng chữ vẽ bằng `ctx.fillText` hay texture Three.js thì phải chờ bằng tay:
+### Waiting for fonts before drawing to canvas / WebGL
+CSS fonts only load when a DOM element uses them. `VideoScene.define` waits for the DOM elements' fonts by itself, but text drawn with `ctx.fillText` or a Three.js texture must be waited for by hand:
 ```js
-// define gọi ĐỒNG BỘ ở đầu script (không có await nào đứng trước nó); chờ font TRONG setup async
+// define is called SYNCHRONOUSLY at the top of the script (no await before it); wait for fonts INSIDE async setup
 VideoScene.define({
   duration: 8, fps: 30, width: 1080, height: 1920,
   async setup() {
     await VideoScene.fontsReady(["800 120px 'Barlow Condensed'", "700 64px 'Baloo 2'"]);
-    // giờ ctx.font = "800 120px 'Barlow Condensed'"; ctx.fillText('ĐƯỢC', …) mới đúng font, đủ dấu
+    // now ctx.font = "800 120px 'Barlow Condensed'"; ctx.fillText('ĐƯỢC', …) uses the right font, full diacritics
   },
   render(t) { /* ... */ },
 });
 ```
-Đừng viết `await VideoScene.fontsReady(...)` rồi mới gọi `define`: engine kiểm khung cảnh ngay lúc trang nạp (StaticGuard), `define` đến muộn thì cảnh bị coi là không hợp lệ. `setup` trả Promise thì runtime tự chờ nó xong mới vẽ khung.
-`VideoScene.fontsReady()` không tham số = chờ mọi font mà các phần tử chữ trong DOM đang dùng. Texture chữ Three.js: vẽ canvas sau khi chờ, rồi `new THREE.CanvasTexture(canvas)`; đổi chữ theo t thì vẽ lại và đặt `texture.needsUpdate = true`.
+Do not write `await VideoScene.fontsReady(...)` and only then call `define`: the engine checks the scene as soon as the page loads (StaticGuard), and a late `define` makes the scene invalid. If `setup` returns a Promise the runtime waits for it before drawing frames.
+`VideoScene.fontsReady()` with no arguments = wait for every font used by the text elements in the DOM. Three.js text textures: draw the canvas after waiting, then `new THREE.CanvasTexture(canvas)`; when the text changes with t, redraw and set `texture.needsUpdate = true`.
 
-## 5. Chữ tiếng Việt
-- Viết đủ dấu, đúng chính tả. Kiểm chữ có dấu trên/dưới (Ữ, Ặ, Ỷ, Ệ, Ọ) không bị cắt hay đè dòng: tiêu đề in hoa nhiều dòng dùng `line-height ≥ 1.08` (dấu nặng của Ệ/Ọ dòng trên rơi đúng vào đầu chữ dòng dưới nếu dòng quá sát), chừa 0,15em trên dòng đầu. `overflow:hidden` trên khối chữ hay cắt mất dấu.
-- Tiếng Việt dài hơn tiếng Anh ~20–30%: giới hạn ký tự trong guidance áp cho bản Việt; chữ không vừa thì rút gọn câu, không bóp font dưới 32px.
-- Tiền: `3.000.000đ`, `3 triệu` hoặc `VNĐ` — KHÔNG dùng ký hiệu `₫` (nhiều font vẽ sai, engine cảnh báo `FONT_DONG`); số lớn tròn hợp lý (`2,07 tỷ`). Dấu ngăn nghìn là dấu chấm, thập phân là dấu phẩy. Số đếm đặt trong font mono để không giật bề ngang.
-- Số liệu phải TÍNH THẬT theo công thức và ghi giả định; các phần cộng lại phải khớp tổng.
-- **Cỡ chữ tối thiểu 28px** trên khung 1080 (chữ chính ≥ 40px), tính cả khi bị scale nhỏ; engine cảnh báo `FONT_SMALL`.
-- **Con số không dùng font script/viết tay** (Dancing Script, Lobster, Pacifico, Patrick Hand, Mali): ngày tháng, giá, điểm số, đồng hồ → dùng sans/condensed/mono. Script chỉ cho chữ ký, tên, câu ngắn trang trí.
-- **Chữ viền**: `-webkit-text-stroke` vẽ viền đè vào TRONG nét chữ (chữ mảnh đi, dấu tiếng Việt bị lấp). Luôn kèm `paint-order: stroke fill` và đặt độ dày gấp đôi độ viền muốn thấy:
+## 5. Vietnamese text
+- Write full diacritics, correct spelling. Check text with marks above/below (Ữ, Ặ, Ỷ, Ệ, Ọ) for clipping or line overlap: multi-line uppercase headings use `line-height ≥ 1.08` (the underdot of Ệ/Ọ on one line lands right on the next line's letters if lines are too tight), leave 0.15em above the first line. `overflow:hidden` on a text block can clip marks.
+- Vietnamese is ~20–30% longer than English: the character limits in the guidance apply to the Vietnamese version; if the text does not fit, shorten the sentence, never squeeze the font below 32px.
+- Money: `3.000.000đ`, `3 triệu` or `VNĐ` — do NOT use the `₫` symbol (many fonts draw it wrong, the engine warns `FONT_DONG`); large round numbers are fine (`2,07 tỷ`). The thousands separator is a dot, the decimal separator a comma. Put counter numbers in a mono font so the width doesn't jitter.
+- Figures must be COMPUTED for real from the formula, with assumptions written down; the parts must add up to the total.
+- **Minimum font size 28px** on a 1080 frame (main text ≥ 40px), including after scaling down; the engine warns `FONT_SMALL`.
+- **Numbers never in a script/handwriting font** (Dancing Script, Lobster, Pacifico, Patrick Hand, Mali): dates, prices, scores, clocks → use sans/condensed/mono. Script only for signatures, names, short decorative phrases.
+- **Outlined text**: `-webkit-text-stroke` draws the outline INTO the glyph (thin strokes disappear, Vietnamese marks get filled). Always add `paint-order: stroke fill` and set the thickness to twice the visible outline:
   ```css
-  .vien { color:#fff; -webkit-text-stroke: 12px #000; paint-order: stroke fill; }  /* thấy viền ~6px bên ngoài */
+  .vien { color:#fff; -webkit-text-stroke: 12px #000; paint-order: stroke fill; }  /* shows a ~6px outline outside */
   ```
-  Hoặc dùng `text-shadow` nhiều lớp (viền tròn, an toàn cho dấu): `text-shadow: 0 0 0 #000, 3px 0 #000, -3px 0 #000, 0 3px #000, 0 -3px #000, 2px 2px #000, -2px 2px #000, 2px -2px #000, -2px -2px #000;`. Canvas: `ctx.lineJoin='round'; ctx.strokeText(...)` TRƯỚC rồi `ctx.fillText(...)` sau.
-- Ký hiệu ngoài chữ cái (▲ ▼ ★ ✓ → ♥) nhiều font không có: vẽ bằng SVG/CSS, đừng gõ ký tự (engine báo `FONT_FALLBACK … thiếu glyph`).
+  Or use a multi-layer `text-shadow` (round outline, safe for marks): `text-shadow: 0 0 0 #000, 3px 0 #000, -3px 0 #000, 0 3px #000, 0 -3px #000, 2px 2px #000, -2px 2px #000, 2px -2px #000, -2px -2px #000;`. Canvas: `ctx.lineJoin='round'; ctx.strokeText(...)` FIRST then `ctx.fillText(...)`.
+- Non-letter symbols (▲ ▼ ★ ✓ → ♥) are missing from many fonts: draw them with SVG/CSS, do not type the character (the engine reports `FONT_FALLBACK … missing glyph`).
 
-## 6. Khung 9:16 và vùng an toàn
-- Khung 1080×1920. Lề trái/phải ≥ 54px (5%).
-- Trên 0–8% (0–150px) và dưới 82–100% (từ ~1580px) là vùng app (TikTok/Reels/Shorts) có thể che bởi tên kênh, caption, nút. Chữ chính (tiêu đề, số chốt, CTA) nằm trong 8%–82%. Guidance của mẫu đặt thứ gì ở mép (băng chạy, nhãn kênh) thì giữ theo guidance, nhưng đừng để thông tin bắt buộc chỉ nằm ở đó.
-- Cột phải 85–100% chiều ngang ở nửa dưới bị nút like/share che: tránh đặt số quan trọng ở đó.
+## 6. 9:16 frame and safe area
+- Frame 1080×1920. Left/right margin ≥ 54px (5%).
+- Above 0–8% (0–150px) and below 82–100% (from ~1580px) is the app area (TikTok/Reels/Shorts) that can be covered by the channel name, caption, buttons. Main text (title, key number, CTA) stays within 8%–82%. If the template's guidance puts something at the edge (ticker, channel label), follow the guidance, but never let mandatory information live only there.
+- The right column 85–100% of the width in the lower half is covered by like/share buttons: avoid putting important numbers there.
 
-## 7. Quy trình
-1. Đọc guidance của mẫu: §3 Ô nội dung → rút ô từ nội dung người dùng, ghi `brief.json`.
-2. Viết `scene/index.html` theo §4–§8 của guidance.
-3. `node ../../engine/preview.mjs scene -o preview.jpg` (từ thư mục job) → lưới 4×4 16 khung cách đều (8s → 0,0 / 0,5 / … / 7,5s), cùng dạng `ref-sheet.jpg` của mẫu.
-   Muốn soát chữ ở 1 khung cỡ thật: `node ../../engine/preview.mjs scene --frame 3.5 -o khung.jpg` (1080×1920). Dòng `FONT_…` trong output là lỗi font phải sửa.
-4. Mở `preview.jpg` + `ref-sheet.jpg`, trả lời §12 "Tự kiểm" của guidance từng câu có/không. Sai câu nào sửa câu đó.
-5. Render: `node ../../engine/render.mjs scene -o out.mp4` (hệ thống tự chạy sau khi mày xong).
+## 7. Workflow
+1. Read the template's guidance: §3 Content fields → pull fields from the user content, write `brief.json`.
+2. Write `scene/index.html` per §4–§8 of the guidance.
+3. `node ../../engine/preview.mjs scene -o preview.jpg` (from the job folder) → 4×4 grid of 16 evenly spaced frames (8s → 0.0 / 0.5 / … / 7.5s), same shape as the template's `ref-sheet.jpg`.
+   To check text at one full-size frame: `node ../../engine/preview.mjs scene --frame 3.5 -o khung.jpg` (1080×1920). A `FONT_…` line in the output is a font error you must fix.
+4. Open `preview.jpg` + `ref-sheet.jpg`, answer each §12 "Self-check" question of the guidance yes/no. Fix every wrong answer.
+5. Render: `node ../../engine/render.mjs scene -o out.mp4` (the system runs it after you finish).
 
-## 8. Lỗi hay gặp
-- Khung 0,0s trống: phần tử đầu tiên phải hiện ở t=0 (hook), đừng để mọi thứ fade-in từ 0.
-- Quên đặt lại style ở nhánh else → khi seek lùi phần tử vẫn còn trạng thái cũ.
-- Đặt chuyển động bằng CSS transition/animation → render ra đứng im hoặc giật.
-- Font chưa nạp: luôn dùng đúng tên họ trong bảng §4. Đừng đo kích thước chữ (offsetWidth) trong setup rồi giữ lại: font có thể nạp sau; đo lại trong render.
-- `render` bị gọi trước khi setup xong → lỗi `null.setAttribute`: dựng mọi phần tử trong setup (đồng bộ) hoặc sẵn trong HTML.
-- Canvas mờ: đặt thuộc tính `width/height` = kích thước px thật (1080×1920 hoặc kích thước vùng), không chỉ CSS.
-- SVG `stroke-dashoffset` cần độ dài path: lấy `path.getTotalLength()` trong setup, không đoán.
-- `text-shadow`/`filter: blur` lớn trên nhiều phần tử làm render chậm: giữ ≤ 20 phần tử có glow.
-- Viết `NaN`/`undefined` ra màn hình khi t ngoài khoảng: luôn kẹp tiến độ bằng `prog()`.
+## 8. Common mistakes
+- Empty frame at 0.0s: the first element must show at t=0 (hook), don't let everything fade in from 0.
+- Forgetting to reset the style in the else branch → seeking backwards leaves the element in the old state.
+- Animating with CSS transition/animation → renders frozen or jittery.
+- Font not loaded: always use the exact family names from the §4 table. Don't measure text (offsetWidth) in setup and keep it: the font may load later; measure again in render.
+- `render` called before setup finishes → `null.setAttribute` error: build every element in setup (synchronously) or have it in the HTML.
+- Blurry canvas: set the `width/height` attributes to the real px size (1080×1920 or the area size), not just CSS.
+- SVG `stroke-dashoffset` needs the path length: take `path.getTotalLength()` in setup, never guess.
+- Large `text-shadow`/`filter: blur` on many elements makes rendering slow: keep ≤ 20 glowing elements.
+- `NaN`/`undefined` shown when t is outside the range: always clamp progress with `prog()`.
 
-## 9. Âm thanh (`scene/audio.json`)
-Video không có file này thì ra **không tiếng**. Viết kèm `audio.json` cạnh `index.html`; engine tự tổng hợp nhạc + tiếng động (DSP thuần JS, không file tải về), đọc lời bằng VieNeu (tiếng Việt) hoặc Kokoro (tiếng Anh), dự phòng edge-tts, trộn, chuẩn hoá −14 LUFS, ghép AAC 192k vào MP4 lúc render. Đã render rồi thì chỉ cần `node cli.mjs audio <jobId>` (không render lại hình).
+## 9. Audio (`scene/audio.json`)
+If the video has no such file it comes out **silent**. Write `audio.json` next to `index.html`; the engine synthesizes the music + sound effects itself (pure-JS DSP, no files downloaded), speaks the narration with VieNeu (Vietnamese) or Kokoro (English), falls back to edge-tts, mixes, normalizes to −14 LUFS, and muxes AAC 192k into the MP4 at render time. Once rendered, `node cli.mjs audio <jobId>` is enough (no re-render of the video).
 ```json
 {
   "music": { "style": "upbeat", "gain": -8 },
@@ -201,113 +201,114 @@ Video không có file này thì ra **không tiếng**. Viết kèm `audio.json` 
   "voice": null
 }
 ```
-- `t` = giây, **trùng mốc chuyển động thật trong `render(t)`** (lấy từ hằng số / `prog(t, start, …)` của cảnh: phần tử bật vào, số chốt, chuyển cảnh). Không rải sfx theo cảm tính.
-- **6–15 sfx cho 8 giây.** Mỗi mốc chính 1 tiếng; không đặt 2 tiếng nổi bật cách nhau < 0,15s. Tiếng lặp (tick, pop) để gain thấp hơn tiếng chốt.
-- `gain` (dB, tuỳ chọn): sfx mặc định −6 (tiếng nền nhỏ −12…−14, tiếng chốt −4…−6); nhạc 0 = ngang giọng đọc, mặc định −6 khi không lời, −12 khi có lời (nhạc còn tự hạ thêm lúc có giọng).
-- `riser` dài 1,5s và dâng tới cuối: đặt `t` = mốc chốt − 1,5. `boom`/`impact`/`braam` có đuôi dài: tối đa 2–3 lần mỗi video.
-- `seed` (tuỳ chọn) ở `music` đổi giai điệu; ở từng sfx đổi biến thể nhiễu.
+- `t` = seconds, **exactly on the real motion marks in `render(t)`** (from the scene's constants / `prog(t, start, …)`: element enters, number lands, scene switch). Never scatter sfx by feel.
+- **6–15 sfx for 8 seconds.** One sound per main mark; never put two prominent sounds less than 0.15s apart. Repeated sounds (tick, pop) get lower gain than the landing sound.
+- `gain` (dB, optional): sfx default −6 (background sounds −12…−14, landing sounds −4…−6); music 0 = as loud as the voice, default −6 without narration, −12 with narration (music also ducks under the voice).
+- A `riser` lasts 1.5s and rises to the end: set `t` = landing mark − 1.5. `boom`/`impact`/`braam` have long tails: max 2–3 per video.
+- `seed` (optional) on `music` changes the melody; on each sfx it changes the noise variant.
 
-**Tiếng động** (`name`): `whoosh` (gió lướt, quét trái→phải) · `swoosh` (lướt nhanh, sáng) · `swipe` (quẹt màn hình) · `pop` (pốp bong bóng chat) · `bubble` (bloop đi lên) · `water-drop` · `click` (nút bấm) · `tick` (đồng hồ/đếm số) · `typing` (gõ phím 7 nhịp, 0,75s) · `ding` (chuông trong) · `chime` (chuông 3 nốt) · `coin` · `notification` · `success` (hợp âm đi lên) · `error` · `riser` (dâng căng 1,5s) · `impact` (nổ trầm điện ảnh) · `boom` (dài, trầm hơn) · `thud` (rơi vật nặng) · `punch` · `stamp` (đóng dấu) · `glitch` · `sparkle` (lấp lánh) · `paper` · `page-flip` · `heartbeat` · `camera-shutter` · `zap` · `braam` (kèn trailer) · `hiss` (xì hơi) · `beep`. Nghe thử: `engine/audio/samples/sfx-all.wav` (mốc từng tiếng trong `sfx-all.txt`).
+**Sound effects** (`name`): `whoosh` (air sweep, left→right) · `swoosh` (fast bright swipe) · `swipe` (screen swipe) · `pop` (chat bubble pop) · `bubble` (rising bloop) · `water-drop` · `click` (button press) · `tick` (clock/counter) · `typing` (7 keystrokes, 0.75s) · `ding` (bright bell) · `chime` (3-note bell) · `coin` · `notification` · `success` (rising chord) · `error` · `riser` (1.5s tension rise) · `impact` (cinematic low hit) · `boom` (longer, deeper) · `thud` (heavy object drop) · `punch` · `stamp` (rubber stamp) · `glitch` · `sparkle` · `paper` · `page-flip` · `heartbeat` · `camera-shutter` · `zap` · `braam` (trailer horn) · `hiss` (air release) · `beep`. To listen: `engine/audio/samples/sfx-all.wav` (the time of each sound is in `sfx-all.txt`).
 
-**Nhạc nền** (`music.style`), chọn theo §9 "Âm thanh" của guidance:
-| style | hợp với |
+**Background music** (`music.style`), pick per §9 "Audio" of the guidance:
+| style | fits |
 |---|---|
-| `chill` | lofi/piano ấm, chậm: chuyện đời thường, tin nhắn, cảm xúc nhẹ |
-| `upbeat` | pop sáng 4 phách đều: số liệu, mẹo, sản phẩm, synth nhịp đều |
-| `tense` | drone căng + nhịp tim: bí ẩn, cảnh báo, đếm ngược, true crime |
-| `playful` | marimba tung tăng: hoạt hình, trẻ em, hài, sticker |
-| `epic` | dàn dây + trống trận: trailer, ra mắt, chiến thắng |
-| `retro-8bit` | game 8-bit: pixel, CRT, game cũ |
-Guidance ghi "không nhạc" thì bỏ `music` (để `null`).
+| `chill` | warm lofi/piano, slow: everyday stories, messages, gentle emotion |
+| `upbeat` | bright 4-on-the-floor pop: figures, tips, products, steady synth |
+| `tense` | tense drone + heartbeat: mystery, warning, countdown, true crime |
+| `playful` | bouncy marimba: cartoons, kids, comedy, stickers |
+| `epic` | strings + war drums: trailers, launches, victory |
+| `retro-8bit` | 8-bit game: pixel, CRT, old games |
+If the guidance says "no music", drop `music` (set it to `null`).
 
-**Lời đọc** (`voice`): CHỈ viết khi frontmatter guidance có `narration: true` (hoặc người dùng yêu cầu); còn lại `"voice": null`.
+**Narration** (`voice`): write ONLY when the guidance frontmatter has `narration: true` (or the user asked); otherwise `"voice": null`.
 ```json
 "voice": { "speaker": "Hải Đăng", "lines": [ { "t": 0.4, "text": "Giữa tháng, tiền bay mất." }, { "t": 6.0, "text": "Lumfin. Tải ngay." } ] }
 ```
-- Mỗi dòng 1 câu ngắn, đọc bắt đầu đúng `t`. Ước lượng ~4,5 âm tiết/giây: câu phải đọc xong trước `t` của dòng sau và trước hết video (engine cảnh báo nếu lấn).
-- Chữ viết bình thường (`Lumfin`, `5 triệu`); engine tự đổi cách đọc tên riêng ("Lum phin"). Cần đọc khác chữ thì thêm `"say": "..."`.
-- `speaker` tiếng Việt (VieNeu): nam `Hải Đăng` (mặc định), `Thiện Minh` (kể chuyện, trầm), `Xuân Vĩnh`, `Quốc Tuấn`; nữ `Trúc Ly`, `Ngọc Huyền`, `Đoan Trang`, `Mai Anh` (tin tức). `"engine": "edge"` để dùng edge-tts (cần mạng).
-- **Nội dung tiếng Anh** (không có chữ có dấu tiếng Việt): viết lời bằng tiếng Anh (~2,7 từ/giây), `speaker` tiếng Anh (Kokoro): nữ `af_heart` (US, mặc định), `af_bella` (US), `bf_emma` (UK); nam `am_michael` (US, trầm), `am_fenrir` (US, khoẻ), `bm_george` (UK, kể chuyện). Bỏ `speaker` thì engine tự chọn theo ngôn ngữ của lời. Số, `%`, `$`, năm viết bình thường (`$4.99`, `12%`, `2024`), engine tự đọc kiểu Anh. Cài: `pip install kokoro soundfile`; thiếu hoặc lỗi thì tự chuyển edge-tts tiếng Anh.
+(Sample lines above are Vietnamese data; speaker names below are Vietnamese voice names.)
+- Each line is one short sentence, reading starts exactly at `t`. Estimate ~4.5 syllables/second: the sentence must finish before the next line's `t` and before the end of the video (the engine warns if it overruns).
+- Write text normally (`Lumfin`, `5 triệu`); the engine converts proper names to their pronunciation ("Lum phin"). To read something differently, add `"say": "..."`.
+- `speaker` Vietnamese (VieNeu): male `Hải Đăng` (default), `Thiện Minh` (storytelling, deep), `Xuân Vĩnh`, `Quốc Tuấn`; female `Trúc Ly`, `Ngọc Huyền`, `Đoan Trang`, `Mai Anh` (news). `"engine": "edge"` uses edge-tts (needs network).
+- **English content** (no Vietnamese diacritics): write the narration in English (~2.7 words/second), English `speaker` (Kokoro): female `af_heart` (US, default), `af_bella` (US), `bf_emma` (UK); male `am_michael` (US, deep), `am_fenrir` (US, energetic), `bm_george` (UK, storytelling). Leave `speaker` out and the engine picks by the narration's language. Numbers, `%`, `$`, years written normally (`$4.99`, `12%`, `2024`), the engine reads them the English way. Install: `pip install kokoro soundfile`; if missing or failing it falls back to English edge-tts.
 
-## 10. Bài học từ 104 cảnh thử
-Rút từ đợt dựng thử toàn bộ thư viện mẫu (mỗi mẫu 1 cảnh 8 giây, render trên máy không có GPU rời). Guidance của mẫu nào còn ghi khác mục này thì làm theo mục này.
+## 10. Lessons from 104 test scenes
+Drawn from building the whole template library once (one 8-second scene per template, rendered on a machine without a discrete GPU). If a template's guidance still says otherwise, follow this section.
 
-### 10.1 Màu Three.js bị tối / bạc
-- Texture vẽ từ canvas (chữ, hoạ tiết): `tex.colorSpace = THREE.SRGBColorSpace` ngay sau `new THREE.CanvasTexture(canvas)`. Thiếu dòng này màu nhạt và bạc.
-- `ShaderMaterial` tự viết: cuối fragment shader thêm `#include <colorspace_fragment>` (sau dòng gán `gl_FragColor`), nếu không cả cảnh tối hẳn so với vật liệu chuẩn. Dùng tone mapping thì thêm `#include <tonemapping_fragment>` trước nó.
-- `RawShaderMaterial` không có các chunk này: tự đổi `pow(c, vec3(1.0/2.2))` hoặc dùng `ShaderMaterial`.
+### 10.1 Three.js colours look dark / washed out
+- Textures drawn from a canvas (text, patterns): `tex.colorSpace = THREE.SRGBColorSpace` right after `new THREE.CanvasTexture(canvas)`. Without this line colours look pale and washed out.
+- Hand-written `ShaderMaterial`: add `#include <colorspace_fragment>` at the end of the fragment shader (after the `gl_FragColor` assignment), otherwise the whole scene looks much darker than standard materials. If you use tone mapping, add `#include <tonemapping_fragment>` before it.
+- `RawShaderMaterial` has none of these chunks: convert yourself with `pow(c, vec3(1.0/2.2))` or use `ShaderMaterial`.
 
-### 10.2 Bloom rẻ (thay UnrealBloomPass)
-`engine/vendor` chỉ có Three.js lõi (`three.module.js` + `three.core.js`), KHÔNG có `examples/jsm` (không UnrealBloomPass, BokehPass, EffectComposer, Reflector, RoomEnvironment, RoundedBoxGeometry, TextGeometry, Line2, mergeGeometries, ContactShadows). Đừng import chúng. Bloom làm thế này:
-- **Three.js**: tạo `WebGLRenderTarget` bằng ¼ kích thước khung (270×480). Mỗi khung: ẩn vật không phát sáng (hoặc đổi sang vật liệu đen), render cảnh vào target đó; hiện lại, render cảnh chính; rồi vẽ 1 mặt phẳng phủ khung lấy texture target (`LinearFilter`, phóng to = tự nhoè), `blending: THREE.AdditiveBlending`, `depthTest:false`, cường độ 0,6–1,2. Muốn quầng rộng hơn: làm thêm 1 target ⅛ và cộng cả hai.
-- **Canvas 2D**: vẽ các vật phát sáng lên 1 canvas nhỏ (¼ khung), rồi `ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(nho, 0, 0, 1080, 1920)` (phóng to là nhoè). Quầng neon của nét: vẽ chồng 3 nét cùng đường, rộng dần (×1, ×3, ×6) và mờ dần (alpha 1 / 0,25 / 0,08), không dùng `shadowBlur` hay `filter: blur()` mỗi khung.
-- Sprite quầng: 1 texture gradient tròn vẽ 1 lần trong setup, đặt sau mỗi đèn với `AdditiveBlending`.
+### 10.2 Cheap bloom (instead of UnrealBloomPass)
+`engine/vendor` has only core Three.js (`three.module.js` + `three.core.js`), NOT `examples/jsm` (no UnrealBloomPass, BokehPass, EffectComposer, Reflector, RoomEnvironment, RoundedBoxGeometry, TextGeometry, Line2, mergeGeometries, ContactShadows). Do not import them. Bloom like this:
+- **Three.js**: create a `WebGLRenderTarget` at ¼ of the frame size (270×480). Each frame: hide the non-glowing objects (or swap them to a black material), render the scene into that target; show them again, render the main scene; then draw one full-frame plane sampling the target texture (`LinearFilter`, upscaling = free blur), `blending: THREE.AdditiveBlending`, `depthTest:false`, intensity 0.6–1.2. For a wider glow: add a ⅛ target and add both.
+- **Canvas 2D**: draw the glowing objects onto a small canvas (¼ frame), then `ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(blurred, 0, 0, 1080, 1920)` (upscaling blurs). Neon glow of a stroke: draw 3 strokes on the same path, widening (×1, ×3, ×6) and fading (alpha 1 / 0.25 / 0.08), instead of `shadowBlur` or `filter: blur()` every frame.
+- Glow sprite: one round gradient texture drawn once in setup, placed behind each light with `AdditiveBlending`.
 
-### 10.3 DOF giả theo độ sâu (thay BokehPass)
-- Chia cảnh thành 2–3 tầng (xa / giữa / gần). Tầng xa render vào target ½ hoặc ¼ độ phân giải rồi phóng to (mờ tự nhiên), tầng nét render đủ độ phân giải đè lên.
-- Vật đơn lẻ (lá, hạt bụi, đèn mờ phía trước): vẽ sẵn bản mờ thành texture trong setup (canvas `filter='blur(12px)'` gọi 1 lần), mỗi khung chỉ chọn bản theo độ sâu.
-- 2D/DOM: lớp xa đặt sẵn `filter: blur()` tĩnh (không đổi theo t) hoặc vẽ trước lên canvas nhỏ.
+### 10.3 Fake depth of field (instead of BokehPass)
+- Split the scene into 2–3 layers (far / middle / near). Render the far layer into a ½ or ¼ resolution target then upscale (natural blur), and draw the sharp layer at full resolution on top.
+- Single objects (leaves, dust, blurred lights in front): pre-draw the blurred version into a texture in setup (canvas `filter='blur(12px)'` called once), each frame only picks the version by depth.
+- 2D/DOM: give the far layer a static `filter: blur()` (not changing with t) or draw it first onto a small canvas.
 
-### 10.4 Phản chiếu sàn bằng lật trục (thay Reflector)
-- Three.js: `const refl = vat.clone(); refl.scale.y = -1; refl.position.y = 2*sanY - vat.position.y;` (cập nhật mỗi khung theo vật thật), đặt dưới một mặt sàn bán trong (`MeshBasicMaterial` màu sàn, `transparent:true, opacity:0.7–0.85`) và thêm mặt phẳng gradient mờ dần theo khoảng cách. Vật liệu bản lật đặt `side: THREE.DoubleSide` (lật trục đảo pháp tuyến).
-- Canvas: `ctx.save(); ctx.translate(0, 2*sanY); ctx.scale(1, -1); veVat(); ctx.restore();` rồi phủ gradient màu sàn từ alpha 0,4 → 1.
+### 10.4 Floor reflections by flipping the axis (instead of Reflector)
+- Three.js: `const refl = obj.clone(); refl.scale.y = -1; refl.position.y = 2*floorY - obj.position.y;` (update every frame from the real object), place it below a semi-transparent floor plane (`MeshBasicMaterial` in the floor colour, `transparent:true, opacity:0.7–0.85`) and add a gradient plane fading with distance. Give the flipped material `side: THREE.DoubleSide` (flipping the axis inverts the normals).
+- Canvas: `ctx.save(); ctx.translate(0, 2*floorY); ctx.scale(1, -1); drawObj(); ctx.restore();` then paint a floor-colour gradient from alpha 0.4 → 1.
 
-### 10.5 Font
-- **Cormorant Garamond đặt dấu sai**: dấu mũ của ê/ô/â (và dấu chồng ế, ộ, ẩ…) lệch hẳn lên cao. Chữ tiếng Việt dùng `'Playfair Display'` (400 thay Cormorant 300–500, 700 thay 600+). Playfair dùng số kiểu cổ: số liệu đặt `font-variant-numeric: lining-nums`.
-- Playfair Display không có 900 italic: dùng italic 700. Be Vietnam Pro không có 900 và không có italic trong bộ: dùng `'Baloo 2'` 800 hoặc `transform: skewX(-10deg)`.
-- VT323 là font pixel duy nhất (nét mảnh): làm đậm bằng `text-shadow: 2px 0 currentColor, 0 2px currentColor, 2px 2px currentColor`.
-- Patrick Hand là font cọ/viết tay duy nhất (mảnh): làm dày bằng viền `paint-order: stroke fill` cùng màu chữ.
-- Tít in hoa có dấu nhiều dòng (Á, Í, Ỗ, Ế): `line-height ≥ 1.05` với font hẹp, `≥ 1.12` với serif.
-- Không có font CJK, không có font slab ngoài Alfa Slab One, không có glyph ▲▼★✓→¡ trong đa số font: vẽ bằng SVG.
+### 10.5 Fonts
+- **Cormorant Garamond places diacritics wrongly**: the circumflex of ê/ô/â (and stacked marks on ế, ộ, ẩ…) sits far too high. For Vietnamese text use `'Playfair Display'` (400 instead of Cormorant 300–500, 700 instead of 600+). Playfair uses old-style figures: for numbers set `font-variant-numeric: lining-nums`.
+- Playfair Display has no 900 italic: use italic 700. Be Vietnam Pro has no 900 and no italic in the bundle: use `'Baloo 2'` 800 or `transform: skewX(-10deg)`.
+- VT323 is the only pixel font (thin strokes): bolden it with `text-shadow: 2px 0 currentColor, 0 2px currentColor, 2px 2px currentColor`.
+- Patrick Hand is the only brush/handwriting font (thin): thicken it with an outline `paint-order: stroke fill` in the text colour.
+- Uppercase titles with marks over multiple lines (Á, Í, Ỗ, Ế): `line-height ≥ 1.05` with narrow fonts, `≥ 1.12` with serifs.
+- No CJK font, no slab font besides Alfa Slab One, no ▲▼★✓→¡ glyphs in most fonts: draw them with SVG.
 
-### 10.6 Thứ tự khởi tạo
-- `VideoScene.define({...})` gọi đồng bộ ở đầu script, không có `await` đứng trước. Mọi việc phải chờ (font cho canvas/texture, dựng texture chữ) đặt trong `async setup()` (xem §4).
-- Vẽ WebGL rồi dùng lại làm ảnh cho canvas 2D/DOM: renderer bật `preserveDrawingBuffer:true` và `ctx.drawImage(glCanvas, …)` ngay trong render(t). Đừng dùng `toDataURL()` làm `background-image` (bất đồng bộ, hay chụp ra khung trống).
-- Hiệu ứng "vệt tích luỹ" (vẽ đè nền alpha nhỏ qua nhiều khung) trái luật §3: tính lại vệt từ lịch sử quỹ đạo — vẽ N vị trí trước đó `p(t - k·dt)` với alpha giảm dần.
+### 10.6 Initialization order
+- `VideoScene.define({...})` is called synchronously at the top of the script, with no `await` before it. Anything that must wait (fonts for canvas/textures, building text textures) goes inside `async setup()` (see §4).
+- Draw WebGL then reuse it as an image for 2D canvas/DOM: the renderer enables `preserveDrawingBuffer:true` and you call `ctx.drawImage(glCanvas, …)` right inside render(t). Do not use `toDataURL()` for a `background-image` (asynchronous, often captures an empty frame).
+- "Accumulation trail" effects (drawing over the background with low alpha across frames) break the §3 rule: recompute the trail from the motion history — draw the N previous positions `p(t - k·dt)` with decreasing alpha.
 
-### 10.7 Shader nhiều chất liệu / nhiều cảnh
-- Mỗi pixel chỉ tính chất liệu đang hiện: rẽ nhánh bằng uniform (`if (uScene < 0.5) {...} else {...}`), lúc chuyển cảnh chỉ tính 2 chất liệu ở dải chuyển, không gọi cả 8 hàm rồi `mix`.
-- Texture nguồn (canvas vẽ chữ/hình đưa vào shader) để ½ độ phân giải và chỉ upload lại (`needsUpdate = true`) khi nội dung đổi, không phải mọi khung.
-- Nhiễu toàn khung: đọc 1 texture nhiễu 256×256 dựng sẵn thay cho nhiều tầng `sin`/fbm tính tại chỗ.
+### 10.7 Multi-material / multi-scene shaders
+- Each pixel only evaluates the material that is showing: branch on a uniform (`if (uScene < 0.5) {...} else {...}`), during a scene switch only evaluate the 2 materials in the transition band, don't call all 8 functions and then `mix`.
+- Source textures (a canvas with text/shapes fed into the shader): use ½ resolution and only upload again (`needsUpdate = true`) when the content changes, not every frame.
+- Full-frame noise: read one prebuilt 256×256 noise texture instead of many layers of on-the-fly `sin`/fbm.
 
-### 10.8 Ngân sách hiệu năng
-Máy render là CPU (WebGL phần mềm). Mỗi khung phải chụp xong **dưới 1 giây ở 1080×1920**; cảnh 8 giây = 240 khung, render bị dừng ở 10 phút. Những thứ đã làm cảnh vượt giới hạn trong đợt thử:
-| Đừng | Làm thay |
+### 10.8 Performance budget
+The render machine is CPU-only (software WebGL). Each frame must be captured in **under 1 second at 1080×1920**; an 8-second scene = 240 frames, and rendering is killed at 10 minutes. Things that pushed scenes over the limit during the build:
+| Don't | Do instead |
 |---|---|
-| `feTurbulence` / `feDisplacementMap` đổi tham số theo t | dựng 3–4 bản nhiễu/nét sôi tĩnh trong setup, mỗi khung chọn 1 bản (đổi 8–12 lần/giây) hoặc rung toạ độ |
-| `<pattern>` SVG xoay/dời theo t, tram chấm bằng pattern SVG | canvas `createPattern` vẽ 1 lần, xoay bằng `ctx.rotate` |
-| `mix-blend-mode`, `filter`, `backdrop-filter` trên lớp toàn khung | vẽ sẵn lớp texture/lão hoá lên canvas 1 lần; trộn màu bằng gradient thường hoặc trong shader |
-| `filter: blur()`, `shadowBlur`, `text-shadow` lớn đổi theo t | bản mờ vẽ sẵn (§10.3), quầng chồng nét (§10.2), ≤ 20 phần tử có glow |
-| Shadow map 2048 + `PCFSoftShadowMap`, `PointLight` đổ bóng cho từng đèn | shadow map 1024 + `PCFShadowMap`, tối đa 1 đèn đổ bóng; bóng tiếp đất = đĩa gradient tối dưới vật; đèn nhỏ thì nướng sáng vào vertex color/`MeshBasicMaterial` |
-| Hàng chục lớp vỏ (lông, len) × nhiều vật | ≤ 18 lớp vỏ cho cả cảnh |
-| Hàng nghìn nét canvas vẽ lại mỗi khung | vẽ phần đã xong lên canvas đệm 1 lần (cache theo mốc), mỗi khung chỉ vẽ phần đang mọc; hoặc 1 lệnh vẽ WebGL (`InstancedMesh`/`Points`) |
-| Upload 2 canvas 1080×1920 vào texture mỗi khung | texture ½ độ phân giải, chỉ upload khi đổi |
-Kiểm nhanh: `node ../../engine/preview.mjs scene --frame 4 -o k.jpg` — 1 khung mất quá vài giây là cảnh sẽ render quá giờ.
+| `feTurbulence` / `feDisplacementMap` with parameters changing over t | prebuild 3–4 static noise/stroke variants in setup, pick one per frame (changing 8–12 times/second) or jitter coordinates |
+| SVG `<pattern>` rotated/moved over t, halftone dots with SVG pattern | canvas `createPattern` drawn once, rotate with `ctx.rotate` |
+| `mix-blend-mode`, `filter`, `backdrop-filter` on full-frame layers | pre-draw the texture/aging layer to a canvas once; blend colours with a normal gradient or in the shader |
+| `filter: blur()`, `shadowBlur`, large `text-shadow` changing over t | prebuilt blurred version (§10.3), stroke-stacked glow (§10.2), ≤ 20 glowing elements |
+| 2048 shadow map + `PCFSoftShadowMap`, a shadow-casting `PointLight` per light | 1024 shadow map + `PCFShadowMap`, at most 1 shadow-casting light; ground shadow = a dark gradient disc under the object; small lights bake their light into vertex colours/`MeshBasicMaterial` |
+| Dozens of shell layers (fur, wool) × many objects | ≤ 18 shell layers for the whole scene |
+| Thousands of canvas strokes redrawn every frame | draw the finished part into a buffer canvas once (cached per mark), each frame only draw the growing part; or one WebGL draw (`InstancedMesh`/`Points`) |
+| Uploading 2 1080×1920 canvases into textures every frame | ½-resolution textures, upload only when changed |
+Quick check: `node ../../engine/preview.mjs scene --frame 4 -o k.jpg` — if one frame takes more than a few seconds, the scene will render past its deadline.
 
-### 10.9 Thay các addon Three.js khác
-| Guidance cũ gọi | Làm bằng Three.js lõi |
+### 10.9 Replacing the other Three.js addons
+| What old guidance asked for | Do it with core Three.js |
 |---|---|
-| RoomEnvironment / PMREM từ HDR | `scene.environment = pmrem.fromScene(phongTuDung).texture` với `const pmrem = new THREE.PMREMGenerator(renderer)` và `phongTuDung` = 1 hộp `BoxGeometry` mặt trong (`side: BackSide`) + 2–3 tấm `MeshBasicMaterial` sáng làm softbox; dựng 1 lần trong setup. Hoặc bỏ environment, dùng `HemisphereLight` + 1 `DirectionalLight` |
-| RoundedBoxGeometry / CapsuleGeometry addon | `THREE.CapsuleGeometry` có sẵn trong lõi; hộp bo góc = `ExtrudeGeometry` từ `Shape` hình chữ nhật bo góc (`bevelEnabled:true, bevelSize` nhỏ) |
-| TextGeometry / FontLoader | chữ 3D giả: vẽ chữ lên canvas → `CanvasTexture` trên `PlaneGeometry`, xếp 6–10 lớp plane lùi dần màu tối hơn để ra độ dày đùn; hoặc chữ DOM chồng trên canvas WebGL |
-| Line2 / nét dày | dải `PlaneGeometry`/`TubeGeometry` theo đường cong, hoặc vẽ nét trên canvas 2D rồi làm texture |
-| mergeGeometries | `InstancedMesh` cho vật lặp lại; vật khác nhau thì để nhiều mesh (vài chục mesh vẫn nhẹ) |
-| ContactShadows | đĩa `CircleGeometry` + texture gradient tròn tối, đặt sát sàn dưới vật, co giãn theo độ cao vật |
+| RoomEnvironment / PMREM from an HDR | `scene.environment = pmrem.fromScene(room).texture` with `const pmrem = new THREE.PMREMGenerator(renderer)` and `room` = a `BoxGeometry` box facing inward (`side: BackSide`) + 2–3 bright `MeshBasicMaterial` planes as softboxes; build it once in setup. Or skip the environment and use `HemisphereLight` + 1 `DirectionalLight` |
+| RoundedBoxGeometry / CapsuleGeometry addon | `THREE.CapsuleGeometry` is in the core; rounded box = `ExtrudeGeometry` from a rounded-rectangle `Shape` (`bevelEnabled:true, bevelSize` small) |
+| TextGeometry / FontLoader | fake 3D text: draw the text to a canvas → `CanvasTexture` on a `PlaneGeometry`, stack 6–10 planes going back in darker colours for the extruded thickness; or DOM text over the WebGL canvas |
+| Line2 / thick strokes | a `PlaneGeometry`/`TubeGeometry` ribbon along the curve, or draw the stroke on a 2D canvas then use it as a texture |
+| mergeGeometries | `InstancedMesh` for repeated objects; for different objects just use many meshes (a few dozen is still cheap) |
+| ContactShadows | `CircleGeometry` disc + a dark round gradient texture, placed just above the floor under the object, scaled with the object's height |
 
-### 10.10 Shader GLSL hỏng lặng lẽ
-- Đừng đặt tên biến/hàm GLSL trùng từ khoá hoặc từ dành riêng của GLSL ES 3.0 (Three.js biên dịch shader ở WebGL2): `patch`, `sample`, `input`, `output`, `filter`, `active`, `common`, `partition`, `smooth`, `flat`, `centroid`, `buffer`, `shared`, `resource`, `texture` (đã là hàm), `half`, `fixed`, `superp`, `namespace`, `using`. Shader không biên dịch thì Three.js chỉ in lỗi ra console, preview vẫn chạy nhưng vật đó biến mất hoặc đen — hiệu ứng mất mà không ai báo.
-- Đặt tên có tiền tố (`vPatch`, `uSample`, `colIn`) cho an toàn. Preview/fontcheck in dòng `CẢNH BÁO SHADER_ERROR …` khi bắt được lỗi biên dịch: thấy dòng này là phải sửa.
+### 10.10 GLSL shaders failing silently
+- Do not name GLSL variables/functions like GLSL ES 3.0 keywords or reserved words (Three.js compiles shaders as WebGL2): `patch`, `sample`, `input`, `output`, `filter`, `active`, `common`, `partition`, `smooth`, `flat`, `centroid`, `buffer`, `shared`, `resource`, `texture` (already a function), `half`, `fixed`, `superp`, `namespace`, `using`. If a shader does not compile, Three.js only prints an error to the console, the preview still runs but that object disappears or turns black — the effect is lost and nobody is told.
+- Use prefixed names (`vPatch`, `uSample`, `colIn`) to be safe. Preview/fontcheck print a `SHADER_ERROR` warning line when a compile error is caught: seeing that line means you must fix it.
 
-### 10.11 Môi trường phản chiếu giả (không có HDR)
-Vật kim loại/kính/men bóng cần thứ để phản chiếu. Dựng 1 "phòng softbox" nhỏ trong setup rồi nướng ra environment:
+### 10.11 Fake reflection environment (no HDR)
+Metal/glass/glossy enamel objects need something to reflect. Build a small "softbox room" in setup and bake it into an environment:
 ```js
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene();
 envScene.add(new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.MeshBasicMaterial({ color: 0x202024, side: THREE.BackSide })));
 for (const [x, y, z, w, h, c] of [[0, 4.9, 0, 6, 2, 0xffffff], [-4.9, 1, 0, 3, 4, 0xffe2c0], [4.9, 0, 1, 2, 5, 0xc0d8ff]]) {
   const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
-  p.position.set(x, y, z); p.lookAt(0, 0, 0); envScene.add(p);   // tấm phẳng phát sáng = softbox
+  p.position.set(x, y, z); p.lookAt(0, 0, 0); envScene.add(p);   // a glowing flat panel = softbox
 }
-scene.environment = pmrem.fromScene(envScene, 0.02).texture;     // 1 lần, không làm lại mỗi khung
+scene.environment = pmrem.fromScene(envScene, 0.02).texture;     // once, not every frame
 ```
-Đổi màu/vị trí tấm softbox để đổi "ánh phòng" phản chiếu trên vật; nền thật của cảnh vẫn là `scene.background` riêng.
+Change the softbox panels' colour/position to change the reflected "room light" on the object; the scene's real background is still its own `scene.background`.

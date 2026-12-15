@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Dựng clip thử tổng hợp cho LumReels Edit khi chưa có clip người thật:
-// nối hình (out.silent.mp4) + giọng sạch (voice-*.wav đặt đúng mốc t) của vài job có giọng,
-// chèn 1 khoảng lặng dài và 1 câu nói hỏng (nói dở rồi nói lại từ đầu).
-//   node edit/test/make-synth.mjs <out.mp4> [--wide]   (--wide: khung 16:9 nền mờ, để thử reframe)
-// Cần thư mục jobs/ có các job dưới (dữ liệu máy dựng, không nằm trong repo).
+// Build a synthetic test clip for LumReels Edit when no real footage exists yet:
+// concatenate video (out.silent.mp4) + clean voice (voice-*.wav placed at the exact t marks) from a few jobs with voice,
+// insert 1 long silence and 1 broken sentence (starts speaking, then restarts from the beginning).
+//   node edit/test/make-synth.mjs <out.mp4> [--wide]   (--wide: 16:9 frame with blurred background, to test reframe)
+// Requires a jobs/ directory containing the jobs below (build-machine data, not stored in the repo).
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -12,10 +12,10 @@ import { ROOT } from '../env.mjs';
 
 const JOBS = path.join(ROOT, 'jobs');
 const PARTS = [
-  { job: '261127153822-100-08b4' },                    // "Tháng nào cũng hụt tiền? …"
-  { pause: 1.6 },                                       // lặng dài (hình đứng)
-  { job: '261127140923-092-bcd1', cut: 1.35, then: 0.5 }, // nói dở "Để 5 triệu đồng trong…" rồi im
-  { job: '261127140923-092-bcd1' },                     // nói lại trọn câu
+  { job: '261127153822-100-08b4' },                    // "Every month money runs short? …" (VI voice)
+  { pause: 1.6 },                                       // long silence (frozen frame)
+  { job: '261127140923-092-bcd1', cut: 1.35, then: 0.5 }, // cut off mid-sentence, then silence
+  { job: '261127140923-092-bcd1' },                     // repeat the full sentence
   { job: '261127134703-010-4701' },
   { job: '261127135408-059-bc9d' },
 ];
@@ -64,4 +64,4 @@ fs.mkdirSync(path.dirname(outFile), { recursive: true });
 await ff(['-f', 'concat', '-safe', '0', '-i', list, '-c:v', 'libx264', '-crf', '18', '-r', '30', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', outFile]);
 fs.writeFileSync(outFile.replace(/\.mp4$/, '.truth.json'), JSON.stringify(truth, null, 1));
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`${outFile} (${at.toFixed(2)} s, ${truth.length} câu; câu nói dở ở ${truth.find((t) => t.partial)?.start} s)`);
+console.log(`${outFile} (${at.toFixed(2)} s, ${truth.length} sentences; unfinished sentence at ${truth.find((t) => t.partial)?.start} s)`);

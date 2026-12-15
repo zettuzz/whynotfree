@@ -1,4 +1,4 @@
-// Dùng chung cho các test gói mẫu (packs/test/t*.mjs). Chạy: node packs/test/<file>.mjs
+// Shared by the template-pack tests (packs/test/t*.mjs). Run: node packs/test/<file>.mjs
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -15,11 +15,11 @@ export function check(ok, name, detail = '') {
 }
 export function info(line) { console.log('      ' + line); }
 export function done(title) {
-  console.log(failed ? `\n${title}: ${failed} FAIL` : `\n${title}: tất cả PASS`);
+  console.log(failed ? `\n${title}: ${failed} FAIL` : `\n${title}: all PASS`);
   process.exit(failed ? 1 : 0);
 }
 
-/** Máy chủ đếm kết nối (mọi request HTTP, upgrade WebSocket, CONNECT của proxy). */
+/** Connection-counting server (every HTTP request, WebSocket upgrade, proxy CONNECT). */
 export function counterServer() {
   return new Promise((resolve) => {
     const hits = [];
@@ -31,7 +31,7 @@ export function counterServer() {
   });
 }
 
-/** Cảnh tối thiểu hợp lệ theo AUTHORING (chữ + nền đổi màu theo t). body: chèn thêm vào cuối <body>. */
+/** Minimal valid scene per AUTHORING (text + background changing colour with t). body: extra markup appended at the end of <body>. */
 export function minimalScene({ head = '', body = '', duration = 8 } = {}) {
   return `<!doctype html>
 <html lang="vi">
@@ -50,7 +50,7 @@ ${head}
 </head>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${duration}" data-fps="30" data-width="1080" data-height="1920">
-  <div id="t">Thử khoá</div>
+  <div id="t">Test lock</div>
 </div>
 <script>
   VideoScene.define({
@@ -67,7 +67,7 @@ ${body}
 `;
 }
 
-/** Tạo thư mục job thử trong jobs/ (đúng độ sâu jobs/<id>/ để lệnh ../../engine/preview.mjs chạy được). */
+/** Creates a test job folder in jobs/ (correct depth jobs/<id>/ so the ../../engine/preview.mjs command works). */
 export function makeTestJob(prefix, html) {
   const id = `${prefix}-${Date.now().toString(36)}`;
   const dir = path.join(JOBS, id);
@@ -76,7 +76,7 @@ export function makeTestJob(prefix, html) {
   return { id, dir };
 }
 
-/** Đọc stream JSONL (Claude Code cũ hoặc OpenCode) → {toolUses:[{id,name,input}], results:Map(id→{isError,text}), denials:[], final} */
+/** Reads a JSONL stream (old Claude Code or OpenCode) → {toolUses:[{id,name,input}], results:Map(id→{isError,text}), denials:[], final} */
 export function readStream(file) {
   const toolUses = [];
   const results = new Map();
@@ -91,7 +91,7 @@ export function readStream(file) {
       results.set(c.tool_use_id, { isError: !!c.is_error, text });
     }
     if (ev.type === 'result') final = ev;
-    // OpenCode: mỗi sự kiện có part; part tool có state.input/output/status
+    // OpenCode: every event has part; a tool part has state.input/output/status
     if (ev.part?.type === 'tool') {
       const st = ev.part.state || {};
       toolUses.push({ id: ev.part.id, name: ev.part.tool || '', input: st.input || ev.part.input || {} });

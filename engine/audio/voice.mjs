@@ -1,6 +1,8 @@
-// Giọng đọc. Tiếng Việt: VieNeu (chạy trên máy, mặc định) → edge-tts (dự phòng, cần mạng).
-// Tiếng Anh: Kokoro-82M (chạy trên máy) → edge-tts tiếng Anh (dự phòng).
-// Mỗi câu ra 1 WAV 48 kHz mono đã cắt lặng đầu/cuối và đưa RMS về −16 dBFS; có cache theo nội dung.
+// Voiceover. Vietnamese: VieNeu (on-device, default) → edge-tts (fallback, needs network).
+// English: Kokoro-82M (on-device) → edge-tts English (fallback).
+// Filipino: Piper (on-device, CPU-only, light enough for low-end machines) → edge-tts Filipino (fallback).
+// Each sentence becomes one 48 kHz mono WAV with the leading/trailing silence trimmed and RMS normalised to −16 dBFS;
+// cached by content hash.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -8,31 +10,48 @@ import { fileURLToPath } from 'node:url';
 import { run } from '../lib.mjs';
 import { readWav, writeWav, normalizeRms, SR } from './dsp.mjs';
 import { isCloneVoice, cloneRef } from './voice-store.mjs';
+import { resolvePython, pythonCommand, pythonLabel } from './python.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_VOICE = 'Hải Đăng';
 export const DEFAULT_VOICE_EN = 'af_heart';
-const PY = process.env.LUMREELS_PYTHON || 'python';
+export const DEFAULT_VOICE_FIL = 'tl_PH-filipino-medium';
+/** Interpreter for the TTS scripts, resolved lazily (probing spawns Python) and cached in ./python.mjs. */
+const py = () => resolvePython();
+const pyCmd = () => pythonCommand(py());
+// Log which interpreter TTS actually runs on, once per process (a wrong interpreter used to silently kill the voice).
+let pyLogged = false;
+function logPython(log) {
+  if (pyLogged) return;
+  pyLogged = true;
+  const p = py();
+  log(`voice: python ${pythonLabel(p)}${p.mods?.edge_tts ? '' : ' (no edge-tts fallback!)'}${p.source === 'LUMREELS_PYTHON' ? ' [LUMREELS_PYTHON]' : ''}`);
+}
 
-/** Giọng Kokoro: a/b = Mỹ/Anh, f/m = nữ/nam (af_heart, bm_george…). */
+/** Kokoro voices: a/b = American/British, f/m = female/male (af_heart, bm_george…). */
 export const isKokoroVoice = (v) => /^[ab][fm]_[a-z]+$/.test(String(v));
-/** Ngôn ngữ của 1 giọng: Kokoro và edge en-* → 'en', còn lại 'vi'. */
+/** Piper voices: <lang>_<REGION>-<name>-<quality> (en_US-lessac-medium, tl_PH-filipino-medium…). */
+export const isPiperVoice = (v) => /^[a-z]{2,3}_[A-Z]{2}-[\w-]+$/.test(String(v));
+/** Language of a voice: Kokoro and edge en-* → 'en', Piper/edge Filipino → 'fil', everything else → 'vi'. */
 export function voiceLang(v) {
   const s = String(v || '').replace(/^edge:/, '');
+  if (/^(tl|fil)_[A-Z]{2}-/.test(s) || /^fil-[A-Z]{2}-/.test(s)) return 'fil';
+  if (/^en_[A-Z]{2}-/.test(s)) return 'en';
   return isKokoroVoice(s) || /^en-[A-Z]{2}-/.test(s) ? 'en' : 'vi';
 }
-// Chữ cái chỉ tiếng Việt có (không tính á/é/í… vì tiếng Tây Ban Nha/Pháp cũng có).
+// Letters only Vietnamese has (á/é/í… are excluded because Spanish/French use them too).
 const VI_CHARS = /[ăâđêôơưạảãấầẩẫậắằẳẵặẹẻẽếềểễệỉĩịọỏõốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]/i;
-/** Đoán ngôn ngữ nội dung: có dấu tiếng Việt → 'vi', không thì 'en'. Trống → 'vi'. */
+/** Guess the content language: Vietnamese diacritics → 'vi', otherwise 'en'. Empty → 'vi'. */
 export function detectLang(text) {
   const s = String(text || '');
   if (VI_CHARS.test(s)) return 'vi';
   return /[a-z]{2}/i.test(s) ? 'en' : 'vi';
 }
 
-// Cách đọc cho TTS; chữ trên màn hình giữ nguyên. "Lum phin" là cách duy nhất whisper nghe ra đúng "Lumfin" (đã thử 7 cách).
+// Pronunciation rules for TTS; the on-screen text is left untouched. "Lum phin" is the only spelling whisper
+// transcribes back as "Lumfin" (7 variants were tested).
 const SAY = [
-  // founder chốt 28/11: LumReels = "Lum Riu", Lumtek = "Lum Tếch", linh vật LUM = "Lum"
+  // founder's call 28/11: LumReels = "Lum Riu", Lumtek = "Lum Tếch", mascot LUM = "Lum"
   [/\breels\.lumtek\.net\b/gi, 'riu chấm Lum Tếch chấm nét'],
   [/\blumreels\b/gi, 'Lum Riu'],
   [/\blumtek\b/gi, 'Lum Tếch'],
@@ -43,7 +62,7 @@ const SAY = [
   [/(\d+(?:[.,]\d+)?)\s*%/g, '$1 phần trăm'],
 ];
 
-// ---------- tiếng Anh: số, %, $, năm ----------
+// ---------- English: numbers, %, $, years ----------
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
   'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -54,7 +73,7 @@ function under1000(n) {
   if (r) out.push(r < 20 ? ONES[r] : TENS[Math.floor(r / 10)] + (r % 10 ? '-' + ONES[r % 10] : ''));
   return out.join(' ');
 }
-/** Số nguyên ≥ 0 → chữ tiếng Anh (tới hàng nghìn tỷ). */
+/** Integer ≥ 0 → English words (up to trillions). */
 export function intToEnglish(n) {
   n = Math.floor(Math.abs(n));
   if (n < 20) return ONES[n];
@@ -69,7 +88,7 @@ function numToEnglish(str) {
   const w = intToEnglish(Number(i || 0));
   return d ? `${w} point ${[...d].map((c) => ONES[+c]).join(' ')}` : w;
 }
-/** Năm 1100–2099 kiểu Anh: 1999 → nineteen ninety-nine, 2005 → two thousand five, 2024 → twenty twenty-four. */
+/** British-style year 1100–2099: 1999 → nineteen ninety-nine, 2005 → two thousand five, 2024 → twenty twenty-four. */
 function yearToEnglish(y) {
   const hi = Math.floor(y / 100), lo = y % 100;
   if (y >= 2000 && y < 2010) return intToEnglish(y);
@@ -102,33 +121,39 @@ const SAY_EN = [
   [new RegExp(String.raw`\b(${NUM})\s?(bn|tn|[kKmMbB])\b`, 'g'), (_, n, m) => `${numToEnglish(n)} ${MULT[m]}`],
   [new RegExp(String.raw`(${NUM})`, 'g'), (_, n) => numToEnglish(n)],
 ];
-/** Chữ trên màn hình → chữ đưa vào TTS. lang 'en' đọc số/%, $, năm kiểu Anh; 'vi' giữ cách đọc tiếng Việt. */
+/** On-screen text → text handed to TTS. lang 'en' reads numbers/%, $, years the English way, 'fil' the same but with Filipino words for % and &, 'vi' keeps Vietnamese reading. */
 export function toSpeech(text, lang = 'vi') {
   let s = String(text);
-  for (const [re, rep] of lang === 'en' ? SAY_EN : SAY) s = s.replace(re, rep);
+  if (lang === 'fil') {
+    // Filipino reads numbers in English, but says these its own way.
+    s = s.replace(/&/g, ' at ').replace(/%/g, ' porsiyento');
+    for (const [re, rep] of SAY_EN) s = s.replace(re, rep);
+  } else for (const [re, rep] of (lang === 'en' ? SAY_EN : SAY)) s = s.replace(re, rep);
   return s.replace(/[*_#]/g, '').replace(/\s+/g, ' ').trim();
 }
 
-/** Giọng edge-tts tương ứng khi phải dự phòng. */
+/** Matching edge-tts voice for the fallback path. */
 const EDGE = { female: 'vi-VN-HoaiMyNeural', male: 'vi-VN-NamMinhNeural' };
-// Kokoro → edge-tts cùng giọng vùng + giới: a/b = Mỹ/Anh, f/m = nữ/nam.
+// Kokoro → edge-tts with the same region + gender: a/b = US/UK, f/m = female/male.
 const EDGE_EN = { af: 'en-US-AvaMultilingualNeural', am: 'en-US-AndrewNeural', bf: 'en-GB-SoniaNeural', bm: 'en-GB-RyanNeural' };
-// Giọng nữ có sẵn của VieNeu v3 Turbo (còn lại là nam): Trúc Ly, Mai Anh, Thùy Dung, Ngọc Huyền, Ngọc Trân,
-// Ngọc Linh, Đoan Trang, Thục Đoan, Mỹ Duyên, Quỳnh Anh, Kim Thanh. Nam hay dùng: Hải Đăng (mặc định), Thiện Minh (kể chuyện).
+// Female voices that ship with VieNeu v3 Turbo (the rest are male): Trúc Ly, Mai Anh, Thùy Dung, Ngọc Huyền, Ngọc Trân,
+// Ngọc Linh, Đoan Trang, Thục Đoan, Mỹ Duyên, Quỳnh Anh, Kim Thanh. Common male picks: Hải Đăng (default), Thiện Minh (storytelling).
 const FEMALE = /trúc ly|mai anh|thùy dung|ngọc|đoan|mỹ duyên|quỳnh anh|kim thanh/i;
-/** Tên giọng edge-tts dùng khi dự phòng cho 1 giọng bất kỳ. */
+/** edge-tts voice name used when falling back for an arbitrary voice. */
 export function edgeVoiceFor(voice) {
   const v = String(voice || '');
   if (/^[a-z]{2}-[A-Z]{2}-\w+Neural$/.test(v)) return v;
+  if (/^(tl|fil)_[A-Z]{2}-/.test(v)) return 'fil-PH-BlessicaNeural';
+  if (/^en_[A-Z]{2}-/.test(v)) return EDGE_EN.af;
   if (isKokoroVoice(v)) return EDGE_EN[v.slice(0, 2)];
   return FEMALE.test(v) ? EDGE.female : EDGE.male;
 }
 
 async function toWav48(src, dst) {
   const r = await run('ffmpeg', ['-y', '-v', 'error', '-i', src, '-ac', '1', '-ar', String(SR), '-c:a', 'pcm_s16le', dst]);
-  if (r.code !== 0) throw new Error('ffmpeg đổi giọng sang WAV lỗi: ' + r.out.slice(-300));
+  if (r.code !== 0) throw new Error('ffmpeg failed converting the voice track to WAV: ' + r.out.slice(-300));
 }
-/** Cắt lặng đầu/cuối (ngưỡng −40 dBFS, chừa 30 ms) và chuẩn hoá RMS. */
+/** Trim leading/trailing silence (−40 dBFS threshold, 30 ms kept) and normalise RMS. */
 function trimNormalize(file) {
   const { chans } = readWav(file), x = chans[0], th = 0.01, pad = Math.round(0.03 * SR);
   let a = 0, b = x.length - 1;
@@ -141,11 +166,11 @@ function trimNormalize(file) {
 }
 
 /**
- * lines: [{t, text, say?}] → [{t, text, file, dur}]. workDir chứa cache voice-<hash>.wav.
- * engine: 'vieneu' | 'kokoro' | 'edge'. Lỗi VieNeu/Kokoro thì tự chuyển edge-tts (cùng ngôn ngữ, cùng giới),
- * trừ khi fallback = false (khi đó throw). voice "vc-…" = giọng nhân bản (VieNeu đọc theo ref.wav / ref.npz).
+ * lines: [{t, text, say?}] → [{t, text, file, dur}]. workDir holds the voice-<hash>.wav cache.
+ * engine: 'vieneu' | 'kokoro' | 'piper' | 'edge'. Local engine failures fall back to edge-tts (same language,
+ * same gender) unless fallback = false (then it throws). voice "vc-…" = cloned voice (VieNeu reads it from ref.wav / ref.npz).
  */
-// Mỗi lúc chỉ 1 lượt TTS (VieNeu/Kokoro nạp mô hình nặng): xếp hàng trong tiến trình.
+// One TTS run at a time (VieNeu/Kokoro/Piper load heavy models): queue inside the process.
 let ttsChain = Promise.resolve();
 export function synthVoice(...args) {
   const p = ttsChain.then(() => synthVoiceNow(...args));
@@ -155,9 +180,12 @@ export function synthVoice(...args) {
 async function synthVoiceNow(lines, workDir, { engine = 'vieneu', voice = DEFAULT_VOICE, log = console.log, fallback = true } = {}) {
   fs.mkdirSync(workDir, { recursive: true });
   if (engine === 'vieneu' && isKokoroVoice(voice)) engine = 'kokoro';
-  // giọng nhân bản: lỗi rõ ràng nếu đã xoá; cache theo cả đoạn mẫu (refHash)
+  if (isPiperVoice(voice)) engine = 'piper';
+  logPython(log);
+  const pyc = pyCmd(); // [cmd, ...interpreter args] for this machine
+  // cloned voice: fail clearly when it was deleted; cache keyed by the reference sample too (refHash)
   const clone = engine === 'vieneu' && isCloneVoice(voice) ? cloneRef(voice) : null;
-  if (isCloneVoice(voice) && engine === 'edge') log(`CẢNH BÁO: máy không có VieNeu, giọng nhân bản "${voice}" đọc tạm bằng edge-tts (không giống giọng gốc)`);
+  if (isCloneVoice(voice) && engine === 'edge') log(`WARNING: VieNeu is not available, cloned voice "${voice}" is read by edge-tts for now (it will not sound like the original)`);
   const lang = voiceLang(voice);
   const items = lines.map((l) => {
     const spoken = toSpeech(l.say || l.text, lang);
@@ -165,31 +193,40 @@ async function synthVoiceNow(lines, workDir, { engine = 'vieneu', voice = DEFAUL
     return { ...l, spoken, file: path.join(workDir, `voice-${h}.wav`) };
   });
   const todo = items.filter((it) => !fs.existsSync(it.file));
-  const LOCAL = { vieneu: ['VieNeu', 'tts_vieneu.py'], kokoro: ['Kokoro', 'tts_kokoro.py'] }[engine];
+  const LOCAL = { vieneu: ['VieNeu', 'tts_vieneu.py'], kokoro: ['Kokoro', 'tts_kokoro.py'], piper: ['Piper', 'tts_piper.py'] }[engine];
   if (todo.length && LOCAL) {
     const [label, script] = LOCAL;
     const raw = todo.map((it) => ({ text: it.spoken, voice: clone ? null : voice, out: it.file.replace(/\.wav$/, '.raw.wav'),
       ...(clone ? { clone: { wav: clone.wav, npz: clone.npz, text: clone.text } } : {}) }));
     const jf = path.join(workDir, 'tts-jobs.json');
     fs.writeFileSync(jf, JSON.stringify(raw, null, 1));
-    log(`giọng: ${label} "${clone ? clone.name + ' (nhân bản ' + voice + ')' : voice}" đọc ${todo.length} câu (nạp mô hình lần đầu hơi lâu)…`);
-    const r = await run(PY, [path.join(HERE, script), jf], { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    log(`voice: ${label} "${clone ? clone.name + ' (cloned ' + voice + ')' : voice}" reading ${todo.length} line(s) (the first model load takes a while)…`);
+    const r = await run(pyc[0], [...pyc.slice(1), path.join(HERE, script), jf], { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
     let miss = 0;
     for (let i = 0; i < todo.length; i++) {
       if (fs.existsSync(raw[i].out)) { await toWav48(raw[i].out, todo[i].file); fs.rmSync(raw[i].out, { force: true }); } else miss++;
     }
     if (r.code !== 0 || miss) {
       const errs = r.out.split(/\r?\n/).filter((l) => l.includes('"ok": false')).slice(-1).map((l) => l.slice(0, 300)).join(' ');
-      if (!fallback) throw new Error(`${label} lỗi${miss ? ` (${miss}/${todo.length} câu)` : ''}: ` + (errs || r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 400)));
-      log(`CẢNH BÁO: ${label} lỗi${miss ? ` (${miss}/${todo.length} câu)` : ''}, chuyển edge-tts. ` + (errs || r.out.trim().split(/\r?\n/).pop().slice(0, 300)));
+      if (!fallback) throw new Error(`${label} failed${miss ? ` (${miss}/${todo.length} lines)` : ''}: ` + (errs || r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 400)));
+      log(`WARNING: ${label} failed${miss ? ` (${miss}/${todo.length} lines)` : ''}, switching to edge-tts. ` + (errs || r.out.trim().split(/\r?\n/).pop().slice(0, 300)));
     }
   }
-  for (const it of items.filter((x) => !fs.existsSync(x.file))) {
-    if (!fallback) throw new Error(`Không tạo được giọng đọc ${engine} cho "${it.spoken}"`);
+  const pending = items.filter((x) => !fs.existsSync(x.file));
+  if (pending.length && !py().mods?.edge_tts) {
+    // Fast, actionable failure instead of N spawns of "No module named edge_tts" (which used to abort the whole mix).
+    throw new Error(`edge-tts is not installed in ${pythonLabel()}: run "python -m pip install --upgrade edge-tts" (needs network)`);
+  }
+  for (const it of pending) {
+    if (!fallback) throw new Error(`Could not synthesise the ${engine} voice line "${it.spoken}"`);
     const ev = edgeVoiceFor(voice), mp3 = it.file.replace(/\.wav$/, '.mp3');
-    log(`giọng: edge-tts ${ev}: "${it.spoken}"`);
-    const r = await run(PY, ['-m', 'edge_tts', '--voice', ev, '--text', it.spoken, '--write-media', mp3], { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
-    if (r.code !== 0 || !fs.existsSync(mp3)) throw new Error(`Không tạo được giọng đọc (${LOCAL ? LOCAL[0] + ' và ' : ''}edge-tts đều lỗi): ` + r.out.slice(-300));
+    log(`voice: edge-tts ${ev}: "${it.spoken}"`);
+    const r = await run(pyc[0], [...pyc.slice(1), '-m', 'edge_tts', '--voice', ev, '--text', it.spoken, '--write-media', mp3], { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    if (r.code !== 0 || !fs.existsSync(mp3)) {
+      const tail = r.out.slice(-300).trim();
+      const net = /connect|network|ssl|timed? ?out|getaddrinfo|proxy|10054|10060|name resolution/i.test(tail);
+      throw new Error(`Voiceover failed (${LOCAL ? LOCAL[0] + ' and ' : ''}edge-tts): ${net ? 'edge-tts needs a network connection — ' : ''}${tail}`);
+    }
     await toWav48(mp3, it.file); fs.rmSync(mp3, { force: true });
   }
   const out = [];

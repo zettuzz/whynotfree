@@ -18,25 +18,25 @@
   "music": { "gainDb": -18, "duckDb": 8, "fadeOut": 1.0 }
 }
 ---
-# Phụ đề nảy màu, zoom dồn dập
+# Bold pop captions, rapid zooms
 
-Kiểu "giữ chân người xem" cho kênh kinh doanh, tài chính. Nhịp nhanh, mỗi 1–2 giây có một cú zoom, phụ đề từng chữ to giữa khung, chữ đang nói nảy lên và đổi màu.
+The "keep viewers watching" style for business and finance channels. Fast pace, a zoom every 1–2 seconds, big one-word captions mid-frame, and the spoken word pops and changes colour.
 
-## Cắt
-- Cắt gắt: bỏ mọi chỗ nói lại (giữ lần sau cùng), câu nói dở, câu nói về buổi quay, từ đệm, câu chào rườm rà ở đầu nếu không mang ý.
-- Khoảng lặng code tự rút còn rất ngắn.
-- Không bỏ chữ mang ý (số, tên, phủ định).
+## Cutting
+- Cut hard: drop every retake (keep the last one), unfinished sentences, lines about the recording session, filler words, and long-winded greetings at the start if they carry no meaning.
+- Silences are trimmed by the code to a very short length.
+- Never drop words that carry meaning (numbers, names, negation).
 
-## Phụ đề
-- Từng chữ một, chữ hoa đậm (Anton), giữa khung hơi thấp, chữ đang nói nảy lên.
-- Chữ nhấn (đổi màu vàng, to hơn): số tiền, con số, động từ mạnh, từ gây tò mò. Khoảng 1 chữ mỗi 5 giây.
+## Captions
+- One word at a time, bold uppercase (Anton), mid-frame slightly low, the spoken word pops up.
+- Highlights (turned yellow, bigger): amounts, numbers, strong verbs, curiosity words. About 1 word every 5 seconds.
 
 ## Zoom
-- Zoom punch vào hầu hết các chữ mạnh, cách nhau 1,2–2 giây, 25–45 lần mỗi phút. Chọn đúng chữ nặng nhất của cụm, không chọn trợ từ.
+- Punch zoom on most strong words, 1.2–2 seconds apart, 25–45 times per minute. Pick the heaviest word of the phrase, never a particle.
 
-## Tiếng động
-- Code tự gắn "swoosh" vào mỗi cú zoom. Mày có thể thêm "pop" hoặc "ding" ở con số quan trọng (tối đa vài cái).
+## Sound effects
+- The code attaches a "swoosh" to every zoom. You may add "pop" or "ding" on important numbers (a few at most).
 
-## Tự kiểm
-- Câu giữ lại phải trọn nghĩa.
-- Zoom không rơi vào chữ đệm.
+## Self-check
+- Every kept sentence must be complete in meaning.
+- No zoom lands on a filler word.

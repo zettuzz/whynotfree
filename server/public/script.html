@@ -3,15 +3,17 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Script Studio — LumReels</title>
+<meta name="theme-color" content="#000000" />
+<title>Script Studio — WhynotFree</title>
 <link rel="icon" href="data:," />
 <link rel="stylesheet" href="/fonts/fonts.css" />
 <link rel="stylesheet" href="/style.css" />
 <link rel="stylesheet" href="/script.css" />
+<link rel="stylesheet" href="/tour.css" />
 </head>
 <body class="ss">
 <header class="top ss-top">
-  <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>LumReels</a>
+  <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>WhynotFree</a>
   <p class="tag">Write the story first. Hook, scenes, narration, CTA — then send it to a template and render.</p>
   <a class="ghost ss-back" href="/">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
@@ -56,6 +58,14 @@
             <option value="opencode">OpenCode</option>
           </select>
         </label>
+      </div>
+      <div class="ss-field">
+        <label class="ss-label" for="ssOcModel">OpenCode model <span class="ss-opt">(used when the writer is OpenCode)</span></label>
+        <div class="oc-model">
+          <select id="ssOcModel"></select>
+          <button type="button" id="ssOcSetDefault" class="mini" disabled>Set as default</button>
+        </div>
+        <span class="ss-hint" id="ssOcHint"></span>
       </div>
       <div class="ss-field">
         <span class="ss-label" id="ssPlatLbl">Platform</span>
@@ -144,5 +154,6 @@
 
 <script src="/i18n.js"></script>
 <script type="module" src="/script.js"></script>
+<script src="/tour.js"></script>
 </body>
 </html>

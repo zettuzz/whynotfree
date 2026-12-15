@@ -1,20 +1,20 @@
-// Đọc tiếng từ analysis.json (khoảng lặng + đường độ to dải giọng 10 ms do `lumedit analyze` ghi) để đặt vết cắt
-// vào chỗ giọng thật sự ngắt, không theo mép chữ của whisper (tiếng Việt lệch tới 0,2 s, có khi gán nhầm chỗ).
-// Mọi mốc là giây nguồn.
+// Reads audio from analysis.json (silences + a 10 ms voice-band loudness envelope written by `lumedit analyze`) to place cuts
+// where the voice really breaks, not at whisper's word edges (it can be off by 0.2 s and sometimes assigns the wrong spot).
+// All timestamps are source seconds.
 
-export const TAIL_Q = 0.12;  // để lại sau khi giọng tắt (vào khoảng lặng)
-export const LEAD_Q = 0.10;  // để lại trước khi giọng lên lại
-export const REACH = 0.35;   // không có khoảng lặng: tìm chỗ trũng nhất trong ngần này giây quanh mép chữ
+export const TAIL_Q = 0.12;  // left after the voice stops (into the silence)
+export const LEAD_Q = 0.10;  // left before the voice comes back
+export const REACH = 0.35;   // no silence: look for the deepest dip within this many seconds around the word edge
 
-/** Bộ đọc tiếng. Không có analysis.env (bản phân tích cũ) thì chỉ dùng khoảng lặng, `env` = null. */
+/** Audio reader. Without analysis.env (an old analysis) only silences are used, `env` = null. */
 export function soundOf(analysis) {
   const quiet = (analysis?.quiet || []).map(([a, b]) => [a, b]);
   const E = analysis?.env && Array.isArray(analysis.env.db) && analysis.env.db.length ? analysis.env : null;
   const hop = E?.hop || 0.01;
-  // ngưỡng "giọng ngắt": dưới ngưỡng lặng + 1/4 đường lên tới độ to giọng (tối thiểu 4 dB)
+  // "voice break" threshold: below the silence threshold + 1/4 of the way up to voice level (at least 4 dB)
   const breakDb = E ? E.threshold + Math.max(4, 0.25 * (E.speech - E.threshold)) : null;
   const at = (t) => (E ? E.db[Math.min(E.db.length - 1, Math.max(0, Math.round(t / hop)))] : null);
-  /** Trung bình 30 ms quanh mỗi bước trong [t0, t1] → [{t, db}]. */
+  /** 30 ms average around each step in [t0, t1] → [{t, db}]. */
   const smooth = (t0, t1) => {
     if (!E || t1 <= t0) return [];
     const i0 = Math.max(0, Math.round(t0 / hop)); const i1 = Math.min(E.db.length - 1, Math.round(t1 / hop));
@@ -27,7 +27,7 @@ export function soundOf(analysis) {
   };
   return {
     env: E, quiet, breakDb, at,
-    /** Khoảng lặng dài nhất chạm [a, b]: {q0, q1} (mép thật của khoảng lặng, không cắt theo [a, b]) hoặc null. */
+    /** Longest silence touching [a, b]: {q0, q1} (the silence's real edges, not clipped to [a, b]) or null. */
     quietTouching(a, b) {
       let best = null;
       for (const [q0, q1] of quiet) {
@@ -36,7 +36,7 @@ export function soundOf(analysis) {
       }
       return best;
     },
-    /** Chỗ trũng nhất (30 ms) trong [t0, t1]; hoà (≤ 1 dB) thì lấy chỗ muộn hơn khi late, sớm hơn khi không. */
+    /** Deepest dip (30 ms) in [t0, t1]; on a tie (≤ 1 dB) take the later spot when late, the earlier otherwise. */
     quietest(t0, t1, late = false) {
       const s = smooth(t0, t1);
       if (!s.length) return (t0 + t1) / 2;
@@ -44,7 +44,7 @@ export function soundOf(analysis) {
       const near = s.filter((x) => x.db <= min + 1);
       return (late ? near[near.length - 1] : near[0]).t;
     },
-    /** Trong [t0, t1] giọng có ngắt không (có khoảng lặng, hoặc trũng xuống dưới breakDb). Không có env → true. */
+    /** Does the voice break within [t0, t1] (a silence, or a dip below breakDb). No env → true. */
     hasBreak(t0, t1) {
       if (this.quietTouching(t0, t1)) return true;
       if (!E) return true;
@@ -55,9 +55,9 @@ export function soundOf(analysis) {
 }
 
 /**
- * Chỗ bắt đầu cắt sau chữ giữ `a` (chữ bỏ/chữ sau bắt đầu ở `nextS`, kết thúc ở `limit`): vào khoảng lặng sau chữ
- * một hơi; giọng nói liền thì chỗ trũng nhất ngay sau chữ (nghiêng về giữ thêm, vì whisper hay báo hết chữ sớm).
- * Trả null khi không đọc được tiếng (để code cũ tính).
+ * Where the cut starts after the kept word `a` (the dropped/next word starts at `nextS`, ends at `limit`): into the silence after the word
+ * if possible; with continuous speech, the deepest dip right after the word (leaning towards keeping more, since whisper often ends words early).
+ * Returns null when the audio cannot be read (the old code computes it).
  */
 export function cutAfter(snd, a, nextS, limit) {
   const q = snd.quietTouching(a.e - 0.06, Math.max(nextS, a.e) + 0.10);
@@ -66,7 +66,7 @@ export function cutAfter(snd, a, nextS, limit) {
   return snd.quietest(a.e - 0.03, Math.max(a.e, Math.min(limit, a.e + REACH)), true);
 }
 
-/** Chỗ hết cắt trước chữ giữ `b` (chữ bỏ/chữ trước kết thúc ở `prevE`, bắt đầu ở `limit`). */
+/** Where the cut ends before the kept word `b` (the dropped/previous word ends at `prevE`, starts at `limit`). */
 export function cutBefore(snd, b, prevE, limit) {
   const q = snd.quietTouching(Math.min(prevE, b.s) - 0.10, b.s + 0.06);
   if (q) return Math.max(Math.min(q.q1, b.e - 0.02) - LEAD_Q, q.q0);

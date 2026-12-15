@@ -1,13 +1,13 @@
-// LumReels Edit — luồng dựng video người dùng tự quay theo một thẻ kiểu edit.
-//   1 nạp (probe, băm, proxy CFR 30)   2 phân tích (whisper large-v3 tiếng Việt, khoảng lặng, mặt)
-//   3 LLM lập đề xuất → code dựng EDL → kiểm   4 xem trước lưới 16 khung
-//   5 render nền 1 lượt (cắt + reframe 9:16 + zoom; tiếng gốc nối 20 ms) + kiểm lẹm chữ (nghe lại)
-//   6 phụ đề: HyperFrames lớp trong suốt (bản chính) hoặc PIL vẽ thẳng (--draft)
-//   7 tiếng: giọng gốc + nhạc tự hạ + sfx → −14 LUFS   8 ghép → out.mp4   9 kiểm (qc-check + kích thước + lưới khung)
-// Sửa bằng lời (reviseEdit): LLM sửa đề xuất/cắt theo giây bản ra/núm kiểu → dựng lại EDL → bước 4–9. KHÔNG phân tích lại.
-// Đầu ra: edits/<id>/ (edl.json, preview.jpg, out.mp4, preview-final.jpg, qc.json, result.json, state.json, log.txt,
-//          mỗi lần sửa n ra out-r<n>.mp4 MỚI (Windows khoá file đang phát nên không ghi đè), bản trước giữ nguyên,
-//          versions/edl-<n>.json = EDL trước lần sửa n; state.json.out = tên file bản mới nhất)
+// LumReels Edit — pipeline that rebuilds your own footage following an edit-style card.
+//   1 ingest (probe, hash, CFR 30 proxy)   2 analyse (whisper large-v3, silences, faces)
+//   3 LLM proposes → code builds the EDL → validate   4 16-frame grid preview
+//   5 one background render (cut + 9:16 reframe + zoom; source audio joined 20 ms) + text-overshoot check (re-listen)
+//   6 subtitles: HyperFrames transparent layer (main) or direct PIL drawing (--draft)
+//   7 audio: original voice + auto-ducked music + sfx → −14 LUFS   8 mux → out.mp4   9 check (qc-check + dimensions + frame grid)
+// Revise in words (reviseEdit): the LLM edits the proposal/cuts by output second/style knobs → rebuild the EDL → steps 4–9. NO re-analysis.
+// Output: edits/<id>/ (edl.json, preview.jpg, out.mp4, preview-final.jpg, qc.json, result.json, state.json, log.txt,
+//          every revision n writes a NEW out-r<n>.mp4 (Windows locks the file being played, so no overwrite), the previous one stays,
+//          versions/edl-<n>.json = the EDL before revision n; state.json.out = the newest file name)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -33,8 +33,8 @@ import { planBroll, fitBroll, prepBroll, brollOverlay, BROLL_MODES } from './bro
 
 export const EDITS = path.join(ROOT, 'edits');
 const wordKey = (w) => w.toLowerCase().normalize('NFC').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-/** Các bước (để UI vẽ thanh tiến độ). Sửa bằng lời bắt đầu từ "LLM lập EDL". */
-export const STEPS = ['nạp', 'phân tích', 'LLM lập EDL', 'xem trước', 'render nền', 'phụ đề', 'tiếng', 'ghép', 'kiểm'];
+/** The steps (the UI draws the progress bar from them). Revising starts at "LLM builds EDL". */
+export const STEPS = ['ingest', 'analyse', 'LLM builds EDL', 'preview', 'background render', 'subtitles', 'audio', 'mux', 'check'];
 
 export function newEditId() {
   const d = new Date(); const p = (n) => String(n).padStart(2, '0');
@@ -43,30 +43,30 @@ export function newEditId() {
 export const editDir = (id) => path.join(EDITS, id);
 const readJson = (f, d = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 
-/** Bộ khung chung cho 1 lượt chạy: log, đo giờ từng bước, báo tiến độ. */
+/** Shared scaffolding for one run: log, per-step timing, progress reporting. */
 function runner(dir, opts) {
   fs.mkdirSync(dir, { recursive: true });
   const logFile = path.join(dir, 'log.txt');
   const log = (s) => { const line = `[${new Date().toISOString().slice(11, 19)}] ${s}`; fs.appendFileSync(logFile, line + '\n'); (opts.log || console.log)(line); };
   const timings = {}; const checks = {}; const warnings = [];
-  const progress = (step, pct = 0, note = '') => { try { opts.progress?.({ step, index: STEPS.indexOf(step), total: STEPS.length, pct, note }); } catch { /* bỏ qua */ } };
+  const progress = (step, pct = 0, note = '') => { try { opts.progress?.({ step, index: STEPS.indexOf(step), total: STEPS.length, pct, note }); } catch { /* ignore */ } };
   const step = async (name, fn) => {
     const t = Date.now(); log(`— ${name}`); progress(name, 0);
     const r = await fn((pct, note) => progress(name, pct, note));
     const took = +((Date.now() - t) / 1000).toFixed(1);
-    timings[name] = +((timings[name] || 0) + took).toFixed(1); log(`  xong ${name}: ${took} s`); progress(name, 100); // bước chạy lại (sửa lẹm chữ) cộng dồn
+    timings[name] = +((timings[name] || 0) + took).toFixed(1); log(`  done ${name}: ${took} s`); progress(name, 100); // re-run steps (text repair) accumulate
     return r;
   };
   return { log, timings, checks, warnings, step };
 }
 
 /**
- * Dựng mới. opts: {style, music?, noMusic? (không dùng nhạc mặc định của kiểu), content?, names?, draft?, llm?: 'on'|'off', target?: giây, id?, log?, progress?}
- * target: clip nguồn dài → LLM chọn các đoạn hay nhất (hook … kết) ghép thành short ≈ target giây, rồi mới cắt ngập ngừng.
- * Trả {ok, id, dir, out, edl, timings, checks, warnings, error?}
+ * Fresh build. opts: {style, music?, noMusic? (ignore the style's default music), content?, names?, draft?, llm?: 'on'|'off', target?: seconds, id?, log?, progress?}
+ * target: long source clip → the LLM picks the best stretches (hook … ending) into a short ≈ target seconds, then cuts filler.
+ * Returns {ok, id, dir, out, edl, timings, checks, warnings, error?}
  */
 export function editVideo(video, opts = {}) {
-  // tỉ lệ khung của bản ra (9:16 mặc định): mọi bước bên trong đọc OUT/SAFE theo khung này (edl.mjs withFrame)
+  // output frame ratio (9:16 by default): every inner step reads OUT/SAFE from it (edl.mjs withFrame)
   return withFrame(opts.ratio || '9:16', () => editVideoIn(video, opts));
 }
 async function editVideoIn(video, opts) {
@@ -76,73 +76,73 @@ async function editVideoIn(video, opts) {
   const { log, timings, checks, warnings, step } = R;
   const result = { ok: false, id, dir, video: path.resolve(video), style: opts.style, draft: !!opts.draft, timings, checks, warnings };
   try {
-    if (!fs.existsSync(video)) throw new Error(`không thấy video ${video}`);
-    if (opts.music && !fs.existsSync(opts.music)) throw new Error(`không thấy file nhạc ${opts.music}`);
+    if (!fs.existsSync(video)) throw new Error(`video not found: ${video}`);
+    if (opts.music && !fs.existsSync(opts.music)) throw new Error(`music file not found: ${opts.music}`);
     const style = { ...loadStyle(opts.style || 'sach-gon'), sfxNames: SFX_NAMES };
     const names = parseNames(opts.names);
-    log(`edit ${id}: ${path.basename(video)} · khung ${OUT.ratio} (${OUT.width}×${OUT.height}) · kiểu ${style.id}${opts.draft ? ' · bản nháp (phụ đề PIL)' : ''}${opts.music ? ' · nhạc ' + path.basename(opts.music) : ''}${names.length ? ' · tên riêng: ' + names.join(', ') : ''}`);
+    log(`edit ${id}: ${path.basename(video)} · frame ${OUT.ratio} (${OUT.width}×${OUT.height}) · style ${style.id}${opts.draft ? ' · draft (PIL subtitles)' : ''}${opts.music ? ' · music ' + path.basename(opts.music) : ''}${names.length ? ' · proper names: ' + names.join(', ') : ''}`);
 
-    // reel cắt từ clip dài (edit/long.mjs): keepRange = đoạn đã chọn trên file nguồn ngắn (đệm 1 s hai đầu),
-    // treat = cách xử lý máy quyết/người dùng ghi đè, lang = ngôn ngữ chép lời. Không truyền thì như cũ.
+    // reel cut from a long clip (edit/long.mjs): keepRange = the chosen stretch on the short source file (1 s padding each end),
+    // treat = treatment decided by the machine/overridden by the user, lang = transcript language. Omitted = as before.
     const keepRange = opts.keepRange && Number.isFinite(opts.keepRange.start) && Number.isFinite(opts.keepRange.end) ? { start: +opts.keepRange.start, end: +opts.keepRange.end, ...(Array.isArray(opts.keepRange.head) ? { head: opts.keepRange.head } : {}), ...(Array.isArray(opts.keepRange.tail) ? { tail: opts.keepRange.tail } : {}) } : null;
     const treat = opts.treat && typeof opts.treat === 'object' ? opts.treat : null;
     const pyLang = ['vi', 'en'].includes(opts.lang) ? { FX_LANG: opts.lang } : {};
-    if (keepRange || treat) log(`  reel từ clip dài: đoạn ${keepRange ? `${keepRange.start.toFixed(2)}–${keepRange.end.toFixed(2)} s` : 'cả file'}${treat ? ` · khung ${treat.reframe}, phụ đề ${treat.captions}, đồ hoạ ${treat.graphics}, zoom ${treat.zoom}, cắt ${treat.cut}` : ''}${opts.lang ? ` · ${opts.lang}` : ''}`);
-    const ing = await step('nạp', () => ingest(path.resolve(video), path.join(dir, 'proxy.mov'), { log }));
+    if (keepRange || treat) log(`  reel from a long clip: range ${keepRange ? `${keepRange.start.toFixed(2)}–${keepRange.end.toFixed(2)} s` : 'whole file'}${treat ? ` · frame ${treat.reframe}, subtitles ${treat.captions}, graphics ${treat.graphics}, zoom ${treat.zoom}, cut ${treat.cut}` : ''}${opts.lang ? ` · ${opts.lang}` : ''}`);
+    const ing = await step('ingest', () => ingest(path.resolve(video), path.join(dir, 'proxy.mov'), { log }));
     fs.writeFileSync(path.join(dir, 'ingest.json'), JSON.stringify(ing, null, 1));
     (checks.encoders ||= {}).proxy = ing.encoder === 'gpu' ? 'h264_nvenc' : 'libx264';
 
     const analysisFile = path.join(dir, 'analysis.json');
-    const an = await step('phân tích', async (pg) => {
+    const an = await step('analyse', async (pg) => {
       const r = await runLumedit(['analyze', ing.proxy.file, '--out', analysisFile], {
         env: pyLang,
         onProgress: (p) => { log(`  ${p.step}${p.note ? ': ' + p.note : ''}`); pg({ words: 10, quiet: 70, face: 80 }[p.step] ?? 50, p.step); },
       });
-      if (!r.ok) throw new Error('phân tích lỗi: ' + r.error);
+      if (!r.ok) throw new Error('analysis failed: ' + r.error);
       checks.whisperDevice = r.result.device || null;
       return { ...r.result, data: JSON.parse(fs.readFileSync(analysisFile, 'utf8')) };
     });
-    log(`  ${an.words} chữ chắc + ${an.unsure} chữ không chắc · whisper ${an.seconds.words} s (${an.device || '?'}) · mặt ${an.seconds.face} s (thấy mặt ${Math.round(an.data.face.found_share * 100)}% khung)`);
-    if (!an.words && !opts.keepAll) throw new Error('không nghe được lời nào trong video');
+    log(`  ${an.words} confident words + ${an.unsure} unsure words · whisper ${an.seconds.words} s (${an.device || '?'}) · faces ${an.seconds.face} s (face visible in ${Math.round(an.data.face.found_share * 100)}% of frames)`);
+    if (!an.words && !opts.keepAll) throw new Error('no speech heard in the video');
 
     const words = wordList(an.data);
     style.hesitations = new Set(an.data.hesitations || []);
-    // độ dài: --target của người dùng, không có thì theo thẻ kiểu (style.target; nguồn đã ngắn thì bỏ qua như cũ)
-    // reel từ clip dài: đoạn đã chọn sẵn → không chọn đoạn lại theo độ dài của kiểu
+    // length: the user's --target, otherwise the style card's (style.target; skipped when the source is already short)
+    // reel from a long clip: the stretch is already chosen → no second selection by the style length
     const target = keepRange ? null : Number(opts.target) > 0 ? Math.round(Number(opts.target)) : Number(style.target) > 0 ? Math.round(style.target) : null;
-    if (!(Number(opts.target) > 0) && target) log(`  độ dài theo kiểu: ${target} s${style.maxSec ? ` (trần ${style.maxSec} s)` : ''}`);
+    if (!(Number(opts.target) > 0) && target) log(`  length from the style: ${target} s${style.maxSec ? ` (cap ${style.maxSec} s)` : ''}`);
     const llmOn = (opts.llm || 'on') !== 'off' && !opts.keepAll;
-    // reel từ clip dài: tìm chữ đầu/cuối của đoạn trong lời chép lại theo NỘI DUNG (alignRange, mốc 2 lần chép lệch nhau);
-    // chữ ngoài [đầu, cuối] → bỏ sẵn (propose/compileEdl hiểu "exclude" như đoạn không dùng của --target)
+    // reel from a long clip: find the first/last word of the stretch in the transcript by CONTENT (alignRange, the two transcripts use different timestamps);
+    // words outside [start, end] → pre-dropped (propose/compileEdl treat "exclude" like the unused parts of --target)
     let selection = null;
     if (keepRange) {
       const al = alignRange(words, keepRange);
       selection = { exclude: new Set(words.filter((w, k) => !al || k < al.from || k > al.to).map((w) => w.i)), segments: null, warnings: [] };
-      log(`  giữ ${words.length - selection.exclude.size}/${words.length} chữ trong đoạn đã chọn${al ? ` ("${words[al.from].w}" … "${words[al.to].w}")` : ''}`);
+      log(`  kept ${words.length - selection.exclude.size}/${words.length} words inside the chosen range${al ? ` ("${words[al.from].w}" … "${words[al.to].w}")` : ''}`);
     }
-    // gốc đã edit sẵn (giữ nguyên, phụ đề tắt): không cần LLM
+    // source already edited (keep as is, subtitles off): no LLM needed
     const keepAsIs = treat?.cut === 'keep' && treat?.captions === 'off';
-    // nhập từ reel (giữ nguyên): không LLM, không cắt; chữ whisper sửa theo lời đọc TTS của reel
-    const plan = opts.keepAll || keepAsIs ? { proposal: { drop: [], highlights: [], zooms: [], sfx: [], fixes: opts.keepAll ? scriptFixes(words, opts.script) : [], notes: opts.keepAll ? 'Nhập từ reel: giữ nguyên, không tự cắt, không tự thêm phụ đề' : 'Cắt từ clip dài, gốc đã có phụ đề: chỉ cắt đúng vào/ra, giữ nguyên hình' }, warnings: [], rounds: 0, graphics: [] } : await step('LLM lập EDL', async (pg) => {
-      if (target && !llmOn) warnings.push('--target cần LLM: bỏ qua (LLM tắt)');
-      else if (target && ing.source.duration < target * 1.15) log(`  nguồn ${ing.source.duration.toFixed(0)} s đã gần ${target} s: không chọn đoạn`);
+    // imported from a reel (keep as is): no LLM, no cutting; whisper words fixed against the reel's TTS narration
+    const plan = opts.keepAll || keepAsIs ? { proposal: { drop: [], highlights: [], zooms: [], sfx: [], fixes: opts.keepAll ? scriptFixes(words, opts.script) : [], notes: opts.keepAll ? 'Imported from a reel: keep as is, no auto-cut, no auto subtitles' : 'Cut from a long clip that already had subtitles: only cut on in/out, keep the picture' }, warnings: [], rounds: 0, graphics: [] } : await step('LLM builds EDL', async (pg) => {
+      if (target && !llmOn) warnings.push('--target needs the LLM: skipped (LLM off)');
+      else if (target && ing.source.duration < target * 1.15) log(`  source ${ing.source.duration.toFixed(0)} s is already close to ${target} s: no selection`);
       else if (target) {
-        pg(5, 'chọn đoạn hay');
+        pg(5, 'picking the best parts');
         selection = await selectSegments({ words, target, style, content: opts.content, names, duration: ing.source.duration, callOpencode, parse: parseProposal, log });
         warnings.push(...selection.warnings);
-        log(`  chọn ${selection.segments.length} đoạn ≈ ${selection.seconds.toFixed(1)} s nói: ${selection.segments.map((x) => `${x.role} ${words[x.from].s.toFixed(1)}–${words[x.to].e.toFixed(1)} s`).join(', ')}`);
+        log(`  picked ${selection.segments.length} segments ≈ ${selection.seconds.toFixed(1)} s of speech: ${selection.segments.map((x) => `${x.role} ${words[x.from].s.toFixed(1)}–${words[x.to].e.toFixed(1)} s`).join(', ')}`);
       }
-      pg(35, 'cắt ngập ngừng');
+      pg(35, 'cutting filler');
       const p = await propose({ words, style, content: opts.content, names, duration: ing.source.duration, llm: opts.llm || 'on', log, exclude: selection?.exclude });
       if (style.graphics && llmOn && treat?.graphics !== 'off') {
-        pg(70, 'kế hoạch đồ hoạ');
+        pg(70, 'planning graphics');
         const dropped = new Set(selection?.exclude || []);
         for (const d of p.proposal.drop) for (let i = d.from; i <= d.to; i++) dropped.add(i);
         if (style.cutFillers) for (const w of words) if (style.hesitations.has(wordKey(w.w))) dropped.add(w.i);
         const gp = await planGraphics({ words, dropped, style, content: opts.content, names, callOpencode, parse: parseProposal, log });
         p.warnings.push(...gp.warnings);
-        log(`  đồ hoạ (vòng ${gp.rounds}): ${gp.graphics.map((g) => `${g.type}@${words[g.at].s.toFixed(1)}s`).join(', ') || 'không có'}`);
-        pg(85, 'đơn vị + nghe lại số');
+        log(`  graphics (round ${gp.rounds}): ${gp.graphics.map((g) => `${g.type}@${words[g.at].s.toFixed(1)}s`).join(', ') || 'none'}`);
+        pg(85, 'units + re-listening to numbers');
         const fc = await checkGraphicNumbers({ graphics: gp.graphics, words, proxy: ing.proxy.file, dir, log, warnings: p.warnings, env: pyLang });
         p.graphics = fc.graphics; p.figures = fc.figures; p.units = fc.units;
       }
@@ -150,13 +150,13 @@ async function editVideoIn(video, opts) {
     });
     fs.writeFileSync(path.join(dir, 'proposal.json'), JSON.stringify({ ...plan, words: words.map((w) => `${w.i}:${w.w}${w.unsure ? '?' : ''}`) }, null, 1));
     warnings.push(...plan.warnings);
-    log(`  đề xuất (vòng ${plan.rounds}): bỏ ${plan.proposal.drop.length} khoảng, ${plan.proposal.zooms.length} zoom, ${plan.proposal.highlights.length} chữ nhấn, ${plan.proposal.fixes.length} chữ sửa${plan.proposal.notes ? ' · ' + plan.proposal.notes : ''}`);
+    log(`  proposal (round ${plan.rounds}): drop ${plan.proposal.drop.length} spans, ${plan.proposal.zooms.length} zooms, ${plan.proposal.highlights.length} highlighted words, ${plan.proposal.fixes.length} word fixes${plan.proposal.notes ? ' · ' + plan.proposal.notes : ''}`);
 
-    // kiểu có nhạc mặc định (vd thong-tin-do-hoa: lofi nhẹ) mà người dùng không chọn nhạc → nhạc tổng hợp, lặp theo độ dài
+    // the style has default music (e.g. thong-tin-do-hoa: light lofi) and the user picked none → synthesise it, looped to length
     let music = opts.music ? path.resolve(opts.music) : null;
     if (!music && !opts.noMusic && style.music?.default) {
       const { writeMusic, MUSIC_STYLES } = await import('../engine/audio/music.mjs');
-      if (MUSIC_STYLES.includes(style.music.default)) { music = writeMusic(style.music.default, path.join(dir, `music-${style.music.default}.wav`), 60, 1); log(`  nhạc nền mặc định của kiểu: ${style.music.default}`); }
+      if (MUSIC_STYLES.includes(style.music.default)) { music = writeMusic(style.music.default, path.join(dir, `music-${style.music.default}.wav`), 60, 1); log(`  default background music of the style: ${style.music.default}`); }
     }
     const state = {
       version: 1, style: style.id, ratio: OUT.ratio, music, content: opts.content || '', names,
@@ -164,17 +164,17 @@ async function editVideoIn(video, opts) {
       target, segments: selection?.segments || null, exclude: selection ? [...selection.exclude] : [], graphics: plan.graphics || [],
       figures: plan.figures || [], units: plan.units || [], cutRepairs: [],
       ...(opts.keepAll ? { keepAll: true, reel: opts.reel || null, musicGainDb: Number.isFinite(opts.musicGainDb) ? opts.musicGainDb : null } : {}),
-      // lưu để mọi lần dựng lại EDL (sửa bằng lời, chỉnh tay) giữ đúng cách xử lý của reel từ clip dài
+      // saved so every EDL rebuild (revise, manual tweak) keeps the reel-from-long-clip treatment
       ...(keepRange ? { keepRange } : {}), ...(treat ? { treat } : {}), ...(pyLang.FX_LANG ? { lang: pyLang.FX_LANG } : {}),
     };
     fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state, null, 1));
     let edl = await buildEdl({ id, dir, ing, analysis: an.data, words, style, state, checks, warnings, log });
-    // kiểu có trần độ dài (maxSec, vd meo-15s 20 s): quá thì LLM sửa 1 vòng "bỏ thêm X giây"; vẫn quá thì chỉ cảnh báo
+    // the style has a length cap (maxSec, e.g. meo-15s 20 s): if exceeded, the LLM does one "drop another X seconds" round; still over → warning only
     const over = maxSecRequest(style, outputDuration(timelineOf(edl)));
     if (over && llmOn) {
       log('  ' + over);
-      const p2 = await step('LLM lập EDL', () => propose({ words, style, content: opts.content, names, duration: ing.source.duration, llm: 'on', log, exclude: selection?.exclude,
-        extra: `${over}\nĐề xuất trước: ${JSON.stringify(state.proposal)}` }));
+      const p2 = await step('LLM builds EDL', () => propose({ words, style, content: opts.content, names, duration: ing.source.duration, llm: 'on', log, exclude: selection?.exclude,
+        extra: `${over}\nPrevious proposal: ${JSON.stringify(state.proposal)}` }));
       warnings.push(...p2.warnings);
       state.proposal = p2.proposal; state.maxSecRetry = { before: +outputDuration(timelineOf(edl)).toFixed(2) };
       edl = await buildEdl({ id, dir, ing, analysis: an.data, words, style, state, checks, warnings, log });
@@ -182,7 +182,7 @@ async function editVideoIn(video, opts) {
       fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state, null, 1));
       checks.maxSec = { max: style.maxSec, ...state.maxSecRetry };
     }
-    // b-roll (Tắt / Chỉ cảnh của tôi / Của tôi + cảnh miễn phí): chọn chỗ theo lời nói, đặt theo luật, lưu vào state
+    // b-roll (Off / My clips only / Mine + free clips): pick spots from the speech, place them by the rules, save into state
     const brollMode = BROLL_MODES.includes(opts.broll) ? opts.broll : 'off';
     if (brollMode !== 'off') {
       const bp = await planBrollFor(edl, { mode: brollMode, dir, llmOn, log });
@@ -191,27 +191,27 @@ async function editVideoIn(video, opts) {
       const fit = fitBroll(edl, state.broll); edl.broll = fit.list;
       for (const w of fit.warnings) { log('  ' + w); warnings.push(w); }
       const v = validateEdl(edl, { sfxNames: SFX_NAMES });
-      if (!v.ok) throw new Error('EDL (b-roll) không hợp lệ: ' + v.errors.map((e) => `${e.code} ${e.path}: ${e.msg}`).join('; '));
+      if (!v.ok) throw new Error('EDL (b-roll) is invalid: ' + v.errors.map((e) => `${e.code} ${e.path}: ${e.msg}`).join('; '));
       checks.broll = { mode: brollMode, engine: bp.engine, count: edl.broll.length, items: edl.broll.map((b) => ({ source: b.source, word: b.word })) };
       fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state, null, 1));
     }
     const still = maxSecRequest(style, outputDuration(timelineOf(edl)));
-    if (still) warnings.push(`bản ra ${outputDuration(timelineOf(edl)).toFixed(1)} s vẫn quá trần ${style.maxSec} s của kiểu ${style.id} (không tự cắt, cần người xem lại)`);
+    if (still) warnings.push(`output ${outputDuration(timelineOf(edl)).toFixed(1)} s still exceeds the ${style.maxSec} s cap of style ${style.id} (not auto-cut, needs a human look)`);
     const repair = cutRepairer({ id, dir, ing, analysis: an.data, words, style, state, checks, warnings, log });
     const r = await renderEdl({ dir, edl, draft: state.draft, R, outName: 'out.mp4', repair });
     fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ ...state, out: 'out.mp4' }, null, 1));
     Object.assign(result, r, { ok: true });
   } catch (e) {
     result.error = e.message;
-    log('LỖI: ' + e.message);
+    log('ERROR: ' + e.message);
   }
   fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
   return result;
 }
 
 /**
- * Reel nhập vào (giữ nguyên): giữ trọn nguồn, không zoom/sfx/móc/trích dẫn tự động, phụ đề TẮT (chữ đã nằm trong cảnh;
- * người dùng bật trong Studio), khung không cắt (bản edit lấy đúng tỉ lệ của reel), nhạc của reel ở đúng âm lượng cũ.
+ * Imported reel (keep as is): the whole source is kept, no auto zoom/sfx/hook/quote, subtitles OFF (the text is already in the picture;
+ * the user turns them on in Studio), the frame is not cropped (the edit takes the reel's exact ratio), the reel's music keeps its original level.
  */
 function keepWhole(edl, ing, state) {
   const d = ing.source.duration;
@@ -222,12 +222,12 @@ function keepWhole(edl, ing, state) {
 }
 
 /**
- * Số trên đồ hoạ (kế hoạch theo chỉ số chữ): điền đơn vị người nói dùng (ngay sau số hoặc câu xung quanh), nghe lại
- * riêng từng chỗ có số (lumedit hear), số không chắc thì không in lên đồ hoạ. Trả {graphics, figures, units}.
+ * Numbers on graphics (planned from word indices): fill in the unit the speaker used (right after the number or in the surrounding sentence), re-listen
+ * to each number spot (lumedit hear); an unsure number never goes on a graphic. Returns {graphics, figures, units}.
  */
 async function checkGraphicNumbers({ graphics, words, proxy, dir, log, warnings, env = {} }) {
   const units = fillUnits(graphics, words);
-  for (const u of units) log(`  đơn vị ${u.inferred ? 'suy từ câu xung quanh' : 'theo lời'}: ${u.type} "${u.text}" → ${u.unit} (lời: "${u.from}" ở ${u.at.toFixed(1)} s)`);
+  for (const u of units) log(`  unit ${u.inferred ? 'inferred from the surrounding sentence' : 'from the speech'}: ${u.type} "${u.text}" → ${u.unit} (speech: "${u.from}" at ${u.at.toFixed(1)} s)`);
   const figs = figureList(graphics, words);
   const spans = [...new Set(figs.filter((f) => f.span).map((f) => `${f.span[0].toFixed(2)}-${f.span[1].toFixed(2)}`))];
   let heard = {};
@@ -235,7 +235,7 @@ async function checkGraphicNumbers({ graphics, words, proxy, dir, log, warnings,
     const hf = path.join(dir, 'figures.heard.json');
     const r = await runLumedit(['hear', proxy, '--spans', spans.join(','), '--out', hf], { env });
     if (r.ok) heard = readJson(hf, {});
-    else warnings.push('nghe lại số lỗi, chỉ xét xác suất whisper: ' + r.error);
+    else warnings.push('number re-listen failed, only whisper probability is considered: ' + r.error);
   }
   const low = checkFigures(figs, words, heard);
   const dl = dropLowFigures(graphics, low);
@@ -243,22 +243,22 @@ async function checkGraphicNumbers({ graphics, words, proxy, dir, log, warnings,
     value: f.value, unit: f.unit, type: f.type, where: f.where, at: f.from != null ? +words[f.from].s.toFixed(2) : null,
     said: f.said, heard: f.heard, why: f.why, text: `${fmtVi(f.value)}${f.unit ? (/^[%°]/.test(f.unit) ? '' : ' ') + f.unit : ''}`,
   }));
-  for (const f of figures) log(`  số không chắc, không in lên đồ hoạ: ${f.text} (${f.type}${f.at != null ? ` ở ${f.at.toFixed(1)} s` : ''}, lời "${f.said}"): ${f.why}`);
+  for (const f of figures) log(`  unsure number, not drawn on graphics: ${f.text} (${f.type}${f.at != null ? ` at ${f.at.toFixed(1)} s` : ''}, speech "${f.said}"): ${f.why}`);
   for (const d of dl.dropped) log(`    → ${d}`);
-  log(`  kiểm số: ${figs.length} số trên đồ hoạ, ${spans.length} chỗ nghe lại, ${figures.length} số không chắc`);
+  log(`  number check: ${figs.length} numbers on graphics, ${spans.length} re-listen spots, ${figures.length} unsure numbers`);
   return { graphics: dl.plan, figures, units };
 }
 
-/** notes của EDL: ghi chú LLM + những gì người dùng cần biết (số không chắc, đơn vị suy ra, sửa lẹm chữ). */
+/** EDL notes: the LLM's notes + what the user needs to know (unsure numbers, inferred units, text repairs). */
 function edlNotes(base, state) {
   const parts = [base || ''];
-  if (state.figures?.length) parts.push(`Số máy nghe không chắc, không in lên đồ hoạ (cần người xem lại): ${state.figures.map((f) => `${f.text}${f.at != null ? ` ở ${f.at.toFixed(1)} s nguồn` : ''} — ${f.why}`).join('; ')}.`);
-  if (state.units?.length) parts.push(`Đơn vị điền thêm: ${state.units.map((u) => `"${u.text}" → ${u.unit}${u.inferred ? ` (suy từ "${u.from}")` : ''}`).join('; ')}.`);
-  if (state.cutRepairs?.length) parts.push(`Sửa lẹm chữ sau khi nghe lại bản cắt: ${state.cutRepairs.map((r) => r.why).join('; ')}.`);
+  if (state.figures?.length) parts.push(`The machine is unsure of these numbers, not drawn on graphics (needs a human look): ${state.figures.map((f) => `${f.text}${f.at != null ? ` at ${f.at.toFixed(1)} s source` : ''} — ${f.why}`).join('; ')}.`);
+  if (state.units?.length) parts.push(`Units filled in: ${state.units.map((u) => `"${u.text}" → ${u.unit}${u.inferred ? ` (inferred from "${u.from}")` : ''}`).join('; ')}.`);
+  if (state.cutRepairs?.length) parts.push(`Text repairs after re-listening to the cut: ${state.cutRepairs.map((r) => r.why).join('; ')}.`);
   return parts.filter(Boolean).join(' ');
 }
 
-/** Sau render nền: chữ mất/lẹm ở vết nối → giữ lại/nới vết cắt (repairCuts), dựng lại EDL. Một lần; trả EDL mới hoặc null. */
+/** After the background render: lost/overhanging words at seams → keep them/nudge the cut (repairCuts), rebuild the EDL. Once; returns the new EDL or null. */
 function cutRepairer(ctx, rounds = 2) {
   let used = 0;
   return async (overcut) => {
@@ -268,39 +268,39 @@ function cutRepairer(ctx, rounds = 2) {
     const fixes = repairCuts(cur, overcut, ctx.analysis);
     if (!fixes.length) return null;
     ctx.state.cutRepairs = [...(ctx.state.cutRepairs || []), ...fixes];
-    for (const f of fixes) ctx.log(`  sửa lẹm chữ: ${f.why}`);
+    for (const f of fixes) ctx.log(`  text repair: ${f.why}`);
     return buildEdl(ctx);
   };
 }
 
 /**
- * Đặt đồ hoạ né mặt trên khung của EDL: bỏ đồ hoạ rơi vào đoạn bỏ, đo khung mặt bản ra (lumedit faces, sau reframe +
- * zoom → faces-out.json, Studio cũng đọc), rồi layoutGraphics. Cảnh báo đẩy vào gw. Trả faces.
+ * Place graphics away from faces on the EDL frame: drop graphics that fall into dropped spans, measure output face boxes (lumedit faces, after reframe +
+ * zoom → faces-out.json, Studio reads it too), then layoutGraphics. Warnings go into gw. Returns faces.
  */
 async function placeGraphics(edl, dir, st, gw) {
   const tlk = timelineOf(edl);
   const lost = edl.graphics.filter((g) => !inKeep(tlk, g.data.at));
-  for (const g of lost) gw.push(`đồ hoạ ${g.type} ở ${g.data.at} s rơi vào đoạn bị bỏ, không hiện`);
+  for (const g of lost) gw.push(`graphic ${g.type} at ${g.data.at} s falls into a dropped span, not shown`);
   edl.graphics = edl.graphics.filter((g) => inKeep(tlk, g.data.at));
   const tmp = path.join(dir, 'edl.faces.json');
-  // vị trí cũ (khung khác) không còn đúng: bỏ thu hình cũ trước khi đo (lumedit faces đo trên khung chưa thu)
+  // old positions (other frame) no longer apply: drop the old squeeze before measuring (lumedit faces measures on the unsqueezed frame)
   fs.writeFileSync(tmp, JSON.stringify({ ...edl, graphics: edl.graphics.map((g) => ({ ...g, squeeze: null })) }));
   const facesFile = path.join(dir, 'faces-out.json');
   const fr = await runLumedit(['faces', tmp, '--out', facesFile, '--step', '0.25']);
   fs.rmSync(tmp, { force: true });
-  if (!fr.ok) throw new Error('đo khung mặt cho đồ hoạ lỗi: ' + fr.error);
+  if (!fr.ok) throw new Error('face-box measurement for graphics failed: ' + fr.error);
   const faces = JSON.parse(fs.readFileSync(facesFile, 'utf8'));
   for (const g of edl.graphics) { g.box = null; g.face = null; g.squeeze = null; }
   gw.push(...layoutGraphics(edl.graphics, tlk, faces, captionTop(edl.captions.style), { stepTracker: !!st?.graphics?.stepTracker }));
   return faces;
 }
 
-/** state (đề xuất + núm kiểu + cắt thêm + đồ hoạ) → EDL đã kiểm (đồ hoạ đã đặt né mặt). */
+/** state (proposal + style knobs + extra cuts + graphics) → validated EDL (graphics placed away from faces). */
 async function buildEdl({ id, dir, ing, analysis, words, style, state, checks, warnings, log }) {
   const st = applyOverrides(style, state.overrides);
   const byI = new Map(words.map((w) => [w.i, w.w]));
   checks.fixes = state.proposal.fixes.map((f) => ({ word: f.word, heard: byI.get(f.word), text: f.text }));
-  if (checks.fixes.length) log(`  chữ LLM sửa (cần người xem lại): ${checks.fixes.map((f) => `${f.heard} → ${f.text || '(ẩn)'}`).join(', ')}`);
+  if (checks.fixes.length) log(`  words fixed by the LLM (needs a human look): ${checks.fixes.map((f) => `${f.heard} → ${f.text || '(hidden)'}`).join(', ')}`);
   checks.figures = state.figures || [];
   checks.units = state.units || [];
   if (state.cutRepairs?.length) checks.cutRepairs = state.cutRepairs;
@@ -309,13 +309,13 @@ async function buildEdl({ id, dir, ing, analysis, words, style, state, checks, w
   const gw = edl._warnings || []; delete edl._warnings;
   if (state.keepAll) edl = keepWhole(edl, ing, state);
   if (state.treat) edl = applyTreat(edl, state.treat, ing, state.keepRange);
-  const kept = gw.filter((w) => w.startsWith('không bỏ '));
-  edl.notes = edlNotes(edl.notes, state) + (kept.length ? ` Code giữ lại (nói liền, cắt sẽ vào giữa từ): ${kept.map((w) => w.slice('không bỏ '.length)).join('; ')}.` : '');
+  const kept = gw.filter((w) => w.startsWith('not dropped '));
+  edl.notes = edlNotes(edl.notes, state) + (kept.length ? ` Kept by the code (spoken without a pause, cutting would land mid-word): ${kept.map((w) => w.slice('not dropped '.length)).join('; ')}.` : '');
   edl = applyExtraCuts(edl, state.extraCuts);
   if (state.broll?.length) { const fb = fitBroll(edl, state.broll); edl.broll = fb.list; gw.push(...fb.warnings); }
-  gw.push(...applyManual(edl, state.manual)); // chỉnh tay đã làm (nhạc, giọng, look, zoom/đồ hoạ đã xoá…) giữ qua lần dựng lại
+  gw.push(...applyManual(edl, state.manual)); // manual tweaks already made (music, voice, look, deleted zooms/graphics…) survive the rebuild
   if (edl.graphics.length) {
-    // đồ hoạ: đo khung mặt bản ra (sau reframe + zoom) rồi đặt né mặt, phía trên phụ đề
+    // graphics: measure output face boxes (after reframe + zoom), place them away from faces, above the subtitles
     const tlk = timelineOf(edl);
     const faces = await placeGraphics(edl, dir, st, gw);
     checks.graphics = {
@@ -323,97 +323,97 @@ async function buildEdl({ id, dir, ing, analysis, words, style, state, checks, w
       items: edl.graphics.map((g) => ({ type: g.type, at: +toOutputNearest(tlk, g.start).toFixed(2), until: +toOutputNearest(tlk, g.end).toFixed(2), estimate: g.estimate, box: g.box, faceAvoided: !!g.face, pinned: !!g.data.pin })),
       dropped: gw,
     };
-    log(`  đồ hoạ: ${edl.graphics.map((g) => `${g.type} ${toOutputNearest(tlk, g.start).toFixed(1)}–${toOutputNearest(tlk, g.end).toFixed(1)} s @y${g.box.y}×${g.box.scale}`).join(', ')}`);
+    log(`  graphics: ${edl.graphics.map((g) => `${g.type} ${toOutputNearest(tlk, g.start).toFixed(1)}–${toOutputNearest(tlk, g.end).toFixed(1)} s @y${g.box.y}×${g.box.scale}`).join(', ')}`);
   }
   for (const w of gw) { log('  ' + w); warnings?.push(w); }
   const v = validateEdl(edl, { sfxNames: SFX_NAMES });
-  if (!v.ok) throw new Error('EDL không hợp lệ: ' + v.errors.map((e) => `${e.code} ${e.path}: ${e.msg}`).join('; '));
+  if (!v.ok) throw new Error('EDL is invalid: ' + v.errors.map((e) => `${e.code} ${e.path}: ${e.msg}`).join('; '));
   const outDur = outputDuration(timelineOf(edl));
   if (state.segments) checks.selection = { target: state.target, segments: state.segments.map((x) => ({ role: x.role, from: x.from, to: x.to, why: x.why })) };
   checks.edl = { keep: edl.keep.length, removed: edl.removed.length, removedSeconds: +(ing.source.duration - outDur).toFixed(2), outSeconds: +outDur.toFixed(2), zooms: edl.zooms.length, sfx: edl.sfx.length, captionWords: edl.captions.words.length };
   if (edl.hook) checks.hook = { start: edl.hook.start, end: edl.hook.end, seconds: +(edl.hook.end - edl.hook.start).toFixed(2), repeat: edl.hook.repeat, text: edl.captions.words.filter((w) => w.start >= edl.hook.start - 0.05 && w.end <= edl.hook.end + 0.05).map((w) => w.w).join(' ') };
   if (edl.quote) checks.quote = { start: edl.quote.start, end: edl.quote.end, text: edl.captions.words.filter((w) => (w.start + w.end) / 2 >= edl.quote.start && (w.start + w.end) / 2 <= edl.quote.end).map((w) => w.w).join(' ') };
   if (edl.hookText) checks.hookText = edl.hookText.text;
-  log(`  EDL: ${ing.source.duration.toFixed(2)} s → ${outDur.toFixed(2)} s, ${edl.keep.length} đoạn giữ, ${edl.zooms.length} zoom, ${edl.sfx.length} sfx${edl.hook ? `, móc ${edl.hook.start.toFixed(2)}–${edl.hook.end.toFixed(2)} s nguồn lên đầu ("${checks.hook.text}")` : ''}${edl.quote ? `, trích dẫn "${checks.quote.text}"` : ''}${edl.hookText ? `, chữ móc "${edl.hookText.text}"` : ''}`);
-  for (const r of edl.removed) log(`    bỏ ${r.start.toFixed(2)}–${r.end.toFixed(2)} s (${r.reason})${r.words ? ': ' + r.words : ''}`);
+  log(`  EDL: ${ing.source.duration.toFixed(2)} s → ${outDur.toFixed(2)} s, ${edl.keep.length} kept spans, ${edl.zooms.length} zooms, ${edl.sfx.length} sfx${edl.hook ? `, hook ${edl.hook.start.toFixed(2)}–${edl.hook.end.toFixed(2)} s of source moved to the front ("${checks.hook.text}")` : ''}${edl.quote ? `, quote "${checks.quote.text}"` : ''}${edl.hookText ? `, hook text "${edl.hookText.text}"` : ''}`);
+  for (const r of edl.removed) log(`    drop ${r.start.toFixed(2)}–${r.end.toFixed(2)} s (${r.reason})${r.words ? ': ' + r.words : ''}`);
   return edl;
 }
 
 /**
- * Bước 4–9 từ 1 EDL. Ghi edl.json, <outName>… Trả {out, edl, ...}.
- * repair(overcut): sau render nền, nghe lại thấy mất/lẹm chữ ở vết nối → trả EDL đã sửa (render nền lại 1 lần) hoặc null.
+ * Steps 4–9 from one EDL. Writes edl.json, <outName>… Returns {out, edl, ...}.
+ * repair(overcut): after the background render, a re-listen finds lost/overhanging words at seams → returns the fixed EDL (one more background render) or null.
  */
 async function renderEdl({ dir, edl, draft, R, outName = 'out.mp4', repair = null }) {
   const { log, checks, warnings, step } = R;
   const edlFile = path.join(dir, 'edl.json');
   fs.writeFileSync(edlFile, JSON.stringify(edl, null, 1));
-  const preview = () => step('xem trước', async () => {
+  const preview = () => step('preview', async () => {
     const r = await runLumedit(['stills', edlFile, '--out', path.join(dir, 'preview.jpg'), '--count', '16', '--draft-captions']);
-    if (!r.ok) throw new Error('xem trước lỗi: ' + r.error);
+    if (!r.ok) throw new Error('preview failed: ' + r.error);
   });
   await preview();
 
   const base = path.join(dir, 'base.mp4');
   let rb = await renderBase({ edlFile, base, draft, R });
   const bad = (oc) => (oc?.lost?.length || 0) + (oc?.chopped?.length || 0);
-  // nghe lại thấy lẹm → sửa vết cắt, dựng lại nền (tối đa 2 lần; mỗi lần ~1,5 phút cho clip 45 s)
+  // a re-listen finds overshoot → repair the cuts, rebuild the background (max 2 times; ~1.5 min each for a 45 s clip)
   while (repair && bad(rb.overcut)) {
     const next = await repair(rb.overcut);
     if (!next) break;
     edl = next;
     fs.writeFileSync(edlFile, JSON.stringify(edl, null, 1));
     (checks.overcutBefore ||= []).push(rb.overcut);
-    log('  dựng lại nền sau khi sửa lẹm chữ');
+    log('  rebuilding the background after text repairs');
     await preview();
     rb = await renderBase({ edlFile, base, draft, R });
   }
   if (bad(rb.overcut)) {
-    const left = [...(rb.overcut.lost || []), ...(rb.overcut.chopped || [])].map((x) => `"${x.word}" ở ${x.at} s`).join(', ');
-    warnings.push(`còn lẹm chữ (cần người xem lại): ${left}`);
-    edl.notes = `${edl.notes ? edl.notes + ' ' : ''}Nghe lại bản cắt còn thấy lẹm chữ (cần người xem lại): ${left}.`;
+    const left = [...(rb.overcut.lost || []), ...(rb.overcut.chopped || [])].map((x) => `"${x.word}" at ${x.at} s`).join(', ');
+    warnings.push(`text still overflowing (needs a human look): ${left}`);
+    edl.notes = `${edl.notes ? edl.notes + ' ' : ''}Re-listening to the cut still finds text overshoot (needs a human look): ${left}.`;
     fs.writeFileSync(edlFile, JSON.stringify(edl, null, 1));
   }
   return finishRender({ dir, edl, edlFile, base, rb, draft, R, outName });
 }
 
 /**
- * Render nền 1 lượt + nghe lại bản cắt (lumedit render). check=false: không nghe lại (chỉnh tay không đổi phần cắt).
- * Mã hoá: NVENC nếu có (edit/encoder.mjs, FX_VCODEC_ARGS), lỗi thì làm lại bằng libx264.
+ * One background render + re-listen to the cut (lumedit render). check=false: no re-listen (a manual tweak that does not change the cut).
+ * Encoding: NVENC when available (edit/encoder.mjs, FX_VCODEC_ARGS), retry with libx264 on failure.
  */
 async function renderBase({ edlFile, base, draft, R, check = true }) {
   const { log, timings, checks, step } = R;
   const enc = await pickEncoder();
   const dir = path.dirname(base);
   const edl = readJson(edlFile);
-  // bản sạch 540×960 cho Studio (trước zoom/thu hình/kính): chỉ ghi khi phần cắt/khung đổi (cùng lượt đọc, gần như miễn phí)
+  // clean 540×960 cut for Studio (before zoom/squeeze/glass): only written when the cut/frame changed (same read pass, nearly free)
   const cSig = cleanSig(edl);
   const wantClean = !(sigOk(dir, 'clean', cSig) && fs.existsSync(path.join(dir, CLEAN)));
   const cleanTmp = path.join(dir, 'preview-clean.v.mp4');
-  // nghe lại bản cắt bằng đúng ngôn ngữ của edit (reel tiếng Anh cắt từ clip dài); edit thường không có lang → như cũ
+  // re-listen to the cut in the edit's own language (an English reel cut from a long clip); a normal edit has no lang → as before
   const lang = readJson(path.join(dir, 'state.json'), {})?.lang;
   const langEnv = ['vi', 'en'].includes(lang) ? { FX_LANG: lang } : {};
-  const rb = await step('render nền', async (pg) => {
+  const rb = await step('background render', async (pg) => {
     const go = (kind) => runLumedit(['render', edlFile, '--out', base, '--no-glass', ...(wantClean ? ['--clean-out', cleanTmp] : []),
       ...(draft ? ['--draft-captions'] : []), ...(check ? [] : ['--no-check'])], {
       env: { ...langEnv, ...(kind === 'gpu' ? { FX_VCODEC_ARGS: JSON.stringify(videoArgs('gpu', { quality: 18 })) } : {}) },
       onProgress: (p) => {
         if (p.step === 'render') { pg(Math.round(p.pct * 0.6), `${p.done}/${p.total} khung`); if (p.pct % 25 === 0) log(`  render ${p.pct}% (${p.done}/${p.total})`); }
-        else { pg(65, 'nghe lại bản cắt'); log(`  ${p.step}${p.note ? ': ' + p.note : ''}`); }
+        else { pg(65, 're-listening to the cut'); log(`  ${p.step}${p.note ? ': ' + p.note : ''}`); }
       },
     });
     let r = await go(enc.kind);
-    if (!r.ok && enc.kind === 'gpu') { log(`  render nền bằng NVENC lỗi (${String(r.error).split(/\r?\n/).pop()}), làm lại bằng libx264`); r = await go('cpu'); r.kind = 'cpu'; }
-    if (!r.ok) throw new Error('render nền lỗi: ' + r.error);
+    if (!r.ok && enc.kind === 'gpu') { log(`  background render with NVENC failed (${String(r.error).split(/\r?\n/).pop()}), retrying with libx264`); r = await go('cpu'); r.kind = 'cpu'; }
+    if (!r.ok) throw new Error('background render failed: ' + r.error);
     return { ...r.result, encoder: r.kind || enc.kind };
   });
-  timings['render nền (vẽ khung)'] = rb.seconds.render;
-  if (rb.seconds.overcut_check !== undefined) timings['kiểm lẹm chữ (nghe lại)'] = rb.seconds.overcut_check;
+  timings['background render (frames)'] = rb.seconds.render;
+  if (rb.seconds.overcut_check !== undefined) timings['text overshoot check (re-listen)'] = rb.seconds.overcut_check;
   (checks.encoders ||= {}).base = rb.encoder === 'gpu' ? 'h264_nvenc' : 'libx264';
-  if (check) { checks.overcut = rb.overcut; log(`  lẹm chữ: ${rb.overcut?.verdict}`); }
+  if (check) { checks.overcut = rb.overcut; log(`  text overshoot: ${rb.overcut?.verdict}`); }
   saveSig(dir, 'base', baseSig(edl, draft));
   saveSig(dir, 'baseSeconds', rb.seconds_out);
   if (wantClean && fs.existsSync(cleanTmp)) {
-    // tiếng gốc của nền vào bản sạch (chép luồng, không mã hoá lại)
+    // the background's original audio into the clean cut (stream copy, no re-encode)
     const tmp = path.join(dir, 'preview-clean.part.mp4');
     const r = await run('ffmpeg', ['-hide_banner', '-y', '-i', cleanTmp, '-i', base, '-map', '0:v:0', '-map', '1:a:0?', '-c', 'copy', '-shortest', '-movflags', '+faststart', tmp]);
     fs.rmSync(cleanTmp, { force: true });
@@ -421,16 +421,16 @@ async function renderBase({ edlFile, base, draft, R, check = true }) {
       if (r.code !== 0) throw new Error(r.out.trim().split(/\r?\n/).pop());
       fs.rmSync(path.join(dir, CLEAN), { force: true }); fs.renameSync(tmp, path.join(dir, CLEAN));
       saveSig(dir, 'clean', cSig);
-    } catch (e) { log(`  bản sạch xem trước: không ghi được (${e.message})`); fs.rmSync(tmp, { force: true }); }
+    } catch (e) { log(`  clean preview cut: could not write (${e.message})`); fs.rmSync(tmp, { force: true }); }
   }
   return rb;
 }
 
-/** Bản xem trước không zoom/kính/thu hình (Studio vẽ zoom bằng CSS). */
+/** Preview cut without zoom/glass/squeeze (Studio draws zoom in CSS). */
 export const CLEAN = 'preview-clean.mp4';
 
-// ---- kính mờ dưới đồ hoạ: vẽ ở bước ghép bằng ffmpeg (như lumedit Glass: mờ ¼ cỡ σ6, bo góc 38·scale, mờ vào 0,15 s / ra 0,22 s) ----
-/** Vùng kính của từng đồ hoạ (giây bản ra, px). Tem giá / sticker / thẻ ghim không có kính. */
+// ---- frosted glass under graphics: drawn at the mux step with ffmpeg (like lumedit Glass: blur at ¼ size σ6, corner radius 38·scale, fade in 0.15 s / out 0.22 s) ----
+/** Glass region of each graphic (output seconds, px). Price tags / stickers / pinned cards have no glass. */
 export function glassItems(edl) {
   const tl = timelineOf(edl); const out = [];
   for (const g of edl.graphics || []) {
@@ -450,11 +450,11 @@ async function glassMask(dir, { w, h, r }) {
   const R = r;
   const expr = `255*clip(${R}+0.5-hypot(max(max(${R}-X\\,X-(W-1-${R}))\\,0)\\,max(max(${R}-Y\\,Y-(H-1-${R}))\\,0))\\,0\\,1)`;
   const q = await run('ffmpeg', ['-hide_banner', '-y', '-f', 'lavfi', '-i', `color=c=black:s=${w}x${h}:d=1:r=1,format=gray,geq=lum='${expr}'`, '-frames:v', '1', f]);
-  if (q.code !== 0) throw new Error('mặt nạ kính lỗi: ' + q.out.trim().split(/\r?\n/).pop());
+  if (q.code !== 0) throw new Error('glass mask failed: ' + q.out.trim().split(/\r?\n/).pop());
   return f;
 }
 
-/** Khoảng bản ra của 1 đồ hoạ, theo khung (lớp đồ hoạ riêng chỉ render đúng khoảng này). */
+/** Output range of one graphic, per frame (its own graphics layer renders only this range). */
 export function gfxWindow(edl, g) {
   const tl = timelineOf(edl); const dur = outputDuration(tl);
   const a = Math.max(0, Math.floor(toOutputNearest(tl, g.start) * OUT.fps) / OUT.fps);
@@ -462,9 +462,9 @@ export function gfxWindow(edl, g) {
   return { from: +a.toFixed(4), dur: +Math.max(1 / OUT.fps, b - a).toFixed(4) };
 }
 /**
- * Khoảng (giây bản ra) phải render lại lớp phụ đề: thẻ có ở bản này mà không có y hệt ở bản trước, và ngược lại
- * (+0,05 s trước, +0,35 s sau cho hiệu ứng vào/ra). null = render cả lớp (đổi kiểu chữ, trích dẫn, chữ móc, độ dài,
- * hoặc khoảng đổi chiếm > 55% thời lượng).
+ * Range (output seconds) of the subtitle layer that must be re-rendered: cards present now but not identical before, and vice versa
+ * (+0.05 s before, +0.35 s after for the in/out animation). null = render the whole layer (font change, quote, hook text, length,
+ * or changed ranges covering > 55% of the duration).
  */
 export function dirtyRanges(prev, sc) {
   if (!prev || prev.global !== sc.global || Math.abs(prev.duration - sc.duration) > 1e-6 || !Array.isArray(prev.cards)) return null;
@@ -478,7 +478,7 @@ export function dirtyRanges(prev, sc) {
   const rs = spans.map(([a, b]) => [Math.max(0, Math.floor((a - 0.05) * OUT.fps) / OUT.fps), Math.min(d, Math.ceil((b + 0.35) * OUT.fps) / OUT.fps)]).sort((x, y) => x[0] - y[0]);
   const merged = [];
   for (const r of rs) { const m = merged[merged.length - 1]; if (m && r[0] <= m[1] + 3) m[1] = Math.max(m[1], r[1]); else merged.push([...r]); }
-  // mỗi lượt HyperFrames tốn ~15 s khởi động: nhiều khoảng thì gộp thành 1
+  // each HyperFrames run costs ~15 s of startup: merge several ranges into one
   const out = merged.length > 2 ? [[merged[0][0], merged[merged.length - 1][1]]] : merged;
   return out.reduce((s, [a, b]) => s + b - a, 0) > 0.55 * d ? null : out;
 }
@@ -486,10 +486,10 @@ async function renderLayerRange(sceneDir, layerDir, a, b, { onPct } = {}) {
   const tmp = layerDir + '.part';
   fs.rmSync(tmp, { recursive: true, force: true });
   const r = await runHF(['render', sceneDir, '-o', tmp, ...LAYERS.png.hf, '-f', String(OUT.fps), '-q', 'looks', '--quiet', '--start', a.toFixed(3), '--end', b.toFixed(3)], {
-    onLine: (l) => { const m = /^@hf-progress (.*)$/.exec(l); if (m) { try { onPct?.(JSON.parse(m[1]).pct); } catch { /* bỏ qua */ } } },
+    onLine: (l) => { const m = /^@hf-progress (.*)$/.exec(l); if (m) { try { onPct?.(JSON.parse(m[1]).pct); } catch { /* ignore */ } } },
   });
-  if (r.code !== 0 || !fs.existsSync(tmp)) throw new Error('HyperFrames render lại đoạn phụ đề lỗi: ' + r.out.trim().split(/\r?\n/).slice(-3).join(' | '));
-  const first = Math.round(a * OUT.fps); // khung k (từ 1) của đoạn = khung first + k của lớp đầy đủ
+  if (r.code !== 0 || !fs.existsSync(tmp)) throw new Error('HyperFrames subtitle-range re-render failed: ' + r.out.trim().split(/\r?\n/).slice(-3).join(' | '));
+  const first = Math.round(a * OUT.fps); // frame k (from 1) of the range = frame first + k of the full layer
   for (const f of fs.readdirSync(tmp)) {
     const m = /^frame_(\d+)\.png$/.exec(f); if (!m) continue;
     const dst = path.join(layerDir, `frame_${String(first + Number(m[1])).padStart(6, '0')}.png`);
@@ -498,13 +498,13 @@ async function renderLayerRange(sceneDir, layerDir, a, b, { onPct } = {}) {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-/** Đồ hoạ vẽ chung lớp phụ đề (cũ) khi kiểu có thanh bước (stepTracker: cần thấy mọi đồ hoạ cùng lúc). */
+/** Graphics drawn into the subtitle layer (legacy) when the style has a step tracker (stepTracker: all graphics must be visible at once). */
 const gfxInCaptions = (style) => !!style?.graphics?.stepTracker;
 
 /**
- * Tiếng động theo giây bản ra./**
- * Tiếng động theo giây bản ra. Câu móc lặp lại (repeat): tiếng nằm trong khoảng móc phát cả ở đầu clip lẫn chỗ cũ;
- * tiếng riêng của câu móc (hook.sfx, vd "boom") chỉ phát ở đầu clip.
+ * Sound effects in output seconds./**
+ * Sound effects in output seconds. A repeated hook line (repeat): its sounds play both at the clip start and at the old spot;
+ * sounds unique to the hook line (hook.sfx, e.g. "boom") play only at the clip start.
  */
 export function outputSfx(edl) {
   const tl = timelineOf(edl); const H = edl.hook;
@@ -515,23 +515,23 @@ export function outputSfx(edl) {
 }
 
 /**
- * Bước 6–9: phụ đề, tiếng, ghép, kiểm. reuse.layer / reuse.mix: dùng lại lớp chữ / bản trộn tiếng của lượt trước
- * (chỉnh tay chỉ đổi nhạc thì không render lại chữ, chỉ đổi chữ thì không trộn lại tiếng). qc=false: bỏ qc-check.
+ * Steps 6–9: subtitles, audio, mux, check. reuse.layer / reuse.mix: reuse the previous text layer / audio mix
+ * (a music-only tweak does not re-render text, a text-only tweak does not re-mix audio). qc=false: skip qc-check.
  */
 async function finishRender({ dir, edl, edlFile, base, rb, draft, R, outName, reuse = {}, qc = true }) {
   const { log, timings, checks, warnings, step } = R;
   const layerFile = path.join(dir, LAYER.file);
   const mixFile = path.join(dir, 'audio', 'mix.wav');
-  let style = null; try { style = loadStyle(edl.style); } catch { /* kiểu đã bị xoá: màu mặc định */ }
+  let style = null; try { style = loadStyle(edl.style); } catch { /* style was deleted: default colours */ }
   const accent = style?.graphics?.accent;
   const comb = gfxInCaptions(style);
-  // dùng lại chỉ khi chữ ký khớp đúng EDL hiện tại (lượt trước hỏng giữa chừng thì file cũ không khớp → dựng lại)
+  // reuse only when the signature matches the current EDL (a previous run that failed midway leaves a mismatching file → rebuild)
   const lSig = layerSig(edl, draft, comb); const mSig = mixSig(edl);
   const capEdl = comb ? edl : { ...edl, graphics: [] };
   const capsOn = !draft && !edl.captions.off;
   const hasLayer = () => (comb && (edl.graphics || []).length > 0) || (capsOn && (edl.captions.words.length > 0 || !!edl.hookText || !!edl.quote));
   const capFresh = reuse.layer !== false && sigOk(dir, 'layer', lSig) && (!hasLayer() || fs.existsSync(layerFile));
-  // lớp riêng từng đồ hoạ: chỉ khoảng nó hiện, chữ ký riêng (sửa 1 đồ hoạ không render lại phụ đề / đồ hoạ khác)
+  // one layer per graphic: only its range, its own signature (touching one graphic re-renders no subtitles / other graphics)
   const gl = comb ? [] : (edl.graphics || []).map((g) => {
     const w = gfxWindow(edl, g); const sig = gfxSig(g, accent, w);
     return { g, ...w, sig, dir: path.join(dir, 'gfx-layers', sig.slice(0, 16)) };
@@ -539,25 +539,25 @@ async function finishRender({ dir, edl, edlFile, base, rb, draft, R, outName, re
   const gfxFresh = (x) => { try { return fs.readdirSync(x.dir).some((f) => /\.png$/i.test(f)); } catch { return false; } };
   const todo = gl.filter((x) => !gfxFresh(x));
   let overlay = capFresh ? (hasLayer() ? layerFile : null) : null;
-  if (capFresh) log('  phụ đề: dùng lại lớp chữ lượt trước (không đổi)');
-  if (gl.length && !todo.length) log(`  đồ hoạ: dùng lại ${gl.length} lớp đồ hoạ (không đổi)`);
-  if (!capFresh || todo.length) await step('phụ đề', async (pg) => {
+  if (capFresh) log('  subtitles: reusing the previous text layer (unchanged)');
+  if (gl.length && !todo.length) log(`  graphics: reusing ${gl.length} graphics layers (unchanged)`);
+  if (!capFresh || todo.length) await step('subtitles', async (pg) => {
     const parts = (capFresh ? 0 : 1) + todo.length; let done = 0;
     const sub = (p) => pg(Math.round(((done + p / 100) / Math.max(1, parts)) * 100), 'HyperFrames');
     if (!capFresh) {
       if (!hasLayer()) { fs.rmSync(layerFile, { force: true, recursive: true }); overlay = null; saveSig(dir, 'layer', lSig); }
       else {
         const sc = writeCaptionScene(capEdl, path.join(dir, 'captions'), { captions: capsOn, accent, style });
-        checks.captions = { cards: sc.cards, graphics: (edl.graphics || []).length, overlaps: 0, box: sc.box, safeZone: `${OUT.ratio}: ${Math.round(SAFE.x0 * OUT.width)}–${Math.round(SAFE.x1 * OUT.width)} px ngang, đáy ≤ ${Math.round(captionFloor() * 100)}% khung`, quote: sc.quote, hookText: sc.hookText, ticker: sc.ticker, layer: LAYER.name, gfxLayers: comb ? 0 : gl.length };
+        checks.captions = { cards: sc.cards, graphics: (edl.graphics || []).length, overlaps: 0, box: sc.box, safeZone: `${OUT.ratio}: ${Math.round(SAFE.x0 * OUT.width)}–${Math.round(SAFE.x1 * OUT.width)} px wide, bottom ≤ ${Math.round(captionFloor() * 100)}% of the frame`, quote: sc.quote, hookText: sc.hookText, ticker: sc.ticker, layer: LAYER.name, gfxLayers: comb ? 0 : gl.length };
         const metaFile = path.join(dir, 'captions.meta.json');
         const prev = readJson(metaFile);
         const ranges = LAYER.name === 'png' && fs.existsSync(layerFile) && sigOk(dir, 'layerMeta', prev ? sha(prev) : '-') ? dirtyRanges(prev, sc) : null;
         fs.rmSync(metaFile, { force: true });
         if (ranges) {
-          // chỉ render lại khoảng có thẻ đổi (HyperFrames --start/--end), chép khung đè vào lớp cũ
+          // only re-render ranges where cards changed (HyperFrames --start/--end), overwrite frames into the old layer
           const t = Date.now();
           for (const [a, b] of ranges) await renderLayerRange(path.join(dir, 'captions'), layerFile, a, b, { onPct: sub });
-          log(`  phụ đề: render lại ${ranges.map(([a, b]) => `${a.toFixed(2)}–${b.toFixed(2)} s`).join(', ')} (${((Date.now() - t) / 1000).toFixed(1)} s), giữ phần còn lại`);
+          log(`  subtitles: re-rendered ${ranges.map(([a, b]) => `${a.toFixed(2)}–${b.toFixed(2)} s`).join(', ')} (${((Date.now() - t) / 1000).toFixed(1)} s), kept the rest`);
           overlay = layerFile;
         } else {
           fs.rmSync(layerFile, { force: true, recursive: true });
@@ -575,21 +575,21 @@ async function finishRender({ dir, edl, edlFile, base, rb, draft, R, outName, re
       writeGraphicScene(edl, x.g, scene, { accent, from: x.from, dur: x.dur });
       const t = Date.now();
       await renderCaptionLayer(scene, x.dir, { log: () => {}, onPct: sub, format: LAYERS.png.hf });
-      log(`  đồ hoạ ${x.g.id} (${x.g.type}) ${x.from.toFixed(2)}–${(x.from + x.dur).toFixed(2)} s: ${((Date.now() - t) / 1000).toFixed(1)} s`);
+      log(`  graphic ${x.g.id} (${x.g.type}) ${x.from.toFixed(2)}–${(x.from + x.dur).toFixed(2)} s: ${((Date.now() - t) / 1000).toFixed(1)} s`);
       done++;
     }
   });
-  // dọn lớp đồ hoạ không còn dùng
-  try { const keepDirs = new Set(gl.map((x) => path.basename(x.dir))); for (const f of fs.readdirSync(path.join(dir, 'gfx-layers'))) if (!keepDirs.has(f)) fs.rmSync(path.join(dir, 'gfx-layers', f), { recursive: true, force: true }); } catch { /* chưa có */ }
+  // clean up unused graphics layers
+  try { const keepDirs = new Set(gl.map((x) => path.basename(x.dir))); for (const f of fs.readdirSync(path.join(dir, 'gfx-layers'))) if (!keepDirs.has(f)) fs.rmSync(path.join(dir, 'gfx-layers', f), { recursive: true, force: true }); } catch { /* none yet */ }
   const glass = glassItems(edl);
-  // b-roll: clip đúng khung + đúng độ dài (cache theo file + độ dài), đè ở bước ghép dưới kính/đồ hoạ/phụ đề
+  // b-roll: clips cropped to the frame + exact length (cached by file + length), overlaid at the mux step under glass/graphics/subtitles
   const brolls = (edl.broll || []).length ? await prepBroll(dir, edl, { log }) : [];
 
   const duration = rb.seconds_out;
   let mix;
-  if (reuse.mix !== false && sigOk(dir, 'mix', mSig) && fs.existsSync(mixFile)) { mix = { wav: mixFile }; log('  tiếng: dùng lại bản trộn lượt trước (không đổi)'); }
+  if (reuse.mix !== false && sigOk(dir, 'mix', mSig) && fs.existsSync(mixFile)) { mix = { wav: mixFile }; log('  audio: reusing the previous mix (unchanged)'); }
   else {
-    mix = await step('tiếng', () => buildEditMix({
+    mix = await step('audio', () => buildEditMix({
       base, duration, workDir: path.join(dir, 'audio'), lufs: edl.output.lufs, log,
       sfx: edl.audio?.sfxOff ? [] : outputSfx(edl), music: edl.music, voiceGainDb: edl.audio?.voiceGainDb || 0,
     }));
@@ -598,7 +598,7 @@ async function finishRender({ dir, edl, edlFile, base, rb, draft, R, outName, re
 
   const out = path.join(dir, outName);
   const enc = await pickEncoder();
-  // hình bản ra = nền + lớp chữ: cả hai không đổi so với bản trước (chỉ chỉnh tiếng) → chép luồng hình của bản trước, không mã hoá lại
+  // output picture = background + text layer: both unchanged from the previous cut (audio-only tweak) → copy the previous picture stream, no re-encode
   const sigs = readJson(sigFile(dir), {});
   const vSig = sha([sigs.base || null, lSig, !!overlay, gl.map((x) => [x.sig, x.from]), glass, ...(brolls.length ? [brolls.map((b) => [b.sig, b.t0, b.t1])] : [])]);
   const masks = [];
@@ -616,7 +616,7 @@ async function finishRender({ dir, edl, edlFile, base, rb, draft, R, outName, re
       const D = (rb.seconds_out + 1).toFixed(2);
       let n = 1; const fc = []; let cur = '[0:v]';
       cur = brollOverlay(brolls, { args, fc, cur, next: () => n++ });
-      // kính mờ (vùng ¼ cỡ, gblur σ6, mặt nạ bo góc, alpha mờ vào/ra) — trên nền, dưới thẻ đồ hoạ
+      // frosted glass (region at ¼ size, gblur σ6, rounded mask, fade in/out alpha) — above the background, below the graphics cards
       glass.forEach((gi, k) => {
         args.push('-loop', '1', '-framerate', String(OUT.fps), '-t', D, '-i', masks[k]);
         const m = n++; const t1o = Math.max(gi.t0, gi.t1 - 0.22);
@@ -640,17 +640,17 @@ async function finishRender({ dir, edl, edlFile, base, rb, draft, R, outName, re
       return run('ffmpeg', args, { timeoutMs: 60 * 60e3 });
     };
     let kind = prevVideo ? 'reuse' : fx ? enc.kind : 'copy';
-    if (prevVideo) log(`  ghép: hình không đổi, chép luồng hình của ${path.basename(prevVideo)} (không mã hoá lại)`);
+    if (prevVideo) log(`  mux: picture unchanged, copying the picture stream of ${path.basename(prevVideo)} (no re-encode)`);
     let r = await mux(kind);
     if (r.code !== 0 && kind === 'reuse') { kind = fx ? enc.kind : 'copy'; r = await mux(kind); }
-    if (r.code !== 0 && kind === 'gpu') { log(`  ghép bằng NVENC lỗi (${r.out.trim().split(/\r?\n/).pop()}), làm lại bằng libx264`); kind = 'cpu'; r = await mux('cpu'); }
-    if (r.code !== 0) throw new Error('ghép lỗi: ' + r.out.trim().split(/\r?\n/).slice(-3).join(' | '));
-    (checks.encoders ||= {}).mux = kind === 'gpu' ? 'h264_nvenc' : kind === 'cpu' ? 'libx264' : kind === 'reuse' ? 'chép hình bản trước' : 'copy';
+    if (r.code !== 0 && kind === 'gpu') { log(`  mux with NVENC failed (${r.out.trim().split(/\r?\n/).pop()}), retrying with libx264`); kind = 'cpu'; r = await mux('cpu'); }
+    if (r.code !== 0) throw new Error('mux failed: ' + r.out.trim().split(/\r?\n/).slice(-3).join(' | '));
+    (checks.encoders ||= {}).mux = kind === 'gpu' ? 'h264_nvenc' : kind === 'cpu' ? 'libx264' : kind === 'reuse' ? 'copy the previous picture' : 'copy';
     fs.renameSync(tmp, out);
     saveSig(dir, 'video', vSig); saveSig(dir, 'videoFile', outName);
   });
 
-  await step('kiểm', async () => {
+  await step('check', async () => {
     const pr = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height,r_frame_rate:format=duration,size', '-of', 'json', out]);
     const j = JSON.parse(pr.out);
     const vs = j.streams.find((s) => s.codec_type === 'video'); const as = j.streams.find((s) => s.codec_type === 'audio');
@@ -665,9 +665,9 @@ async function finishRender({ dir, edl, edlFile, base, rb, draft, R, outName, re
       const q = await runLumedit(['qc', out, '--out', path.join(dir, 'qc.json')]);
       if (q.ok) {
         checks.qc = { verdict: q.result.verdict, fails: q.result.findings.filter((f) => f.level === 'fail').map((f) => `${f.check}: ${f.what}`), warns: q.result.findings.filter((f) => f.level === 'warn').map((f) => `${f.check}: ${f.what}`) };
-      } else warnings.push('qc-check lỗi: ' + q.error);
+      } else warnings.push('qc-check failed: ' + q.error);
     }
-    log(`  file ${checks.file.width}×${checks.file.height} ${checks.file.fps} ${checks.file.duration} s · ${checks.loudness.lufs} LUFS / ${checks.loudness.truePeak} dBTP · qc ${qc ? checks.qc?.verdict || '?' : 'bỏ qua (chỉnh tay)'}`);
+    log(`  file ${checks.file.width}×${checks.file.height} ${checks.file.fps} ${checks.file.duration} s · ${checks.loudness.lufs} LUFS / ${checks.loudness.truePeak} dBTP · qc ${qc ? checks.qc?.verdict || '?' : 'skipped (manual tweak)'}`);
     for (const f of checks.qc?.fails || []) log(`    qc FAIL ${f}`);
   });
   timings.total = +Object.entries(timings).filter(([k]) => !k.includes('(') && k !== 'total').reduce((s, [, v]) => s + v, 0).toFixed(1);
@@ -676,13 +676,13 @@ async function finishRender({ dir, edl, edlFile, base, rb, draft, R, outName, re
 }
 
 /**
- * Sửa bằng lời: không phân tích lại. Ra out-r<n>.mp4 mới; EDL cũ → versions/edl-<n>.json.
- * opts: {log?, progress?}. Trả như editVideo (+ revision).
+ * Revise in words: no re-analysis. Writes a new out-r<n>.mp4; the old EDL → versions/edl-<n>.json.
+ * opts: {log?, progress?}. Returns like editVideo (+ revision).
  */
 export function reviseEdit(id, instruction, opts = {}) {
   return withFrame(ratioOfEdit(id), () => reviseEditIn(id, instruction, opts));
 }
-/** Tỉ lệ khung hiện tại của 1 edit: state.ratio (đổi trong Studio thì ghi lại), không có thì theo edl.json, rồi 9:16. */
+/** Current frame ratio of an edit: state.ratio (rewritten when changed in Studio), else edl.json, else 9:16. */
 export function ratioOfEdit(id, patch = null) {
   if (patch?.ratio) return patch.ratio;
   const dir = editDir(id);
@@ -698,36 +698,36 @@ async function reviseEditIn(id, instruction, opts) {
   let backup = null;
   try {
     instruction = String(instruction || '').trim();
-    if (!instruction) throw new Error('thiếu lời sửa');
-    if (instruction.length > 1000) throw new Error('lời sửa quá dài (tối đa 1000 ký tự)');
+    if (!instruction) throw new Error('missing revision text');
+    if (instruction.length > 1000) throw new Error('revision text too long (max 1000 characters)');
     const state = readJson(path.join(dir, 'state.json'));
     const ing = readJson(path.join(dir, 'ingest.json'));
     const analysis = readJson(path.join(dir, 'analysis.json'));
     const curEdl = readJson(path.join(dir, 'edl.json'));
-    if (!state || !ing || !analysis || !curEdl) throw new Error('bản dựng này chưa xong lần đầu (thiếu state/ingest/analysis/edl)');
+    if (!state || !ing || !analysis || !curEdl) throw new Error('this edit has not finished its first build (missing state/ingest/analysis/edl');
     const style = { ...loadStyle(state.style), sfxNames: SFX_NAMES, hesitations: new Set(analysis.hesitations || []) };
     const words = wordList(analysis);
     const n = (state.revisions?.length || 0) + 1;
-    log(`sửa lần ${n}: "${instruction}"`);
-    const rev = await step('LLM lập EDL', () => proposeRevision({
+    log(`revision ${n}: "${instruction}"`);
+    const rev = await step('LLM builds EDL', () => proposeRevision({
       words, edl: curEdl, proposal: state.proposal, style: applyOverrides(style, state.overrides), overrides: state.overrides, instruction, names: state.names, log,
       exclude: new Set(state.exclude || []),
     }));
     const newCuts = rev.cutsOut.flatMap((c) => outputCutToSource(timelineOf(curEdl), c.start, c.end, words));
-    log(`  LLM: ${rev.notes || '(không ghi chú)'}${newCuts.length ? ` · cắt thêm ${newCuts.map((c) => `${c.start.toFixed(2)}–${c.end.toFixed(2)} s nguồn`).join(', ')}` : ''}`);
-    // giữ bản cũ
+    log(`  LLM: ${rev.notes || '(no notes)'}${newCuts.length ? ` · extra cuts ${newCuts.map((c) => `${c.start.toFixed(2)}–${c.end.toFixed(2)} s source`).join(', ')}` : ''}`);
+    // keep the previous version
     const vdir = path.join(dir, 'versions');
     fs.mkdirSync(vdir, { recursive: true });
     backup = path.join(vdir, `edl-${n}.json`);
     fs.copyFileSync(path.join(dir, 'edl.json'), backup);
     const next = { ...state, proposal: rev.proposal, overrides: rev.overrides, extraCuts: [...(state.extraCuts || []), ...newCuts] };
     if (!fs.existsSync(ing.proxy.file)) {
-      // proxy bị dọn sau lượt trước (jobs.cleanupEdit): dựng lại từ nguồn, cùng thông số → cùng file (x264 tất định),
-      // nên cache chữ/mặt (proxy.words.json, proxy.face.json) dùng lại, không chép lời lại
-      if (!fs.existsSync(ing.source.file)) throw new Error('không còn file nguồn ' + ing.source.file);
+      // the proxy was cleaned after the previous run (jobs.cleanupEdit): rebuild from the source, same settings → same file (x264 is deterministic),
+      // so the word/face caches (proxy.words.json, proxy.face.json) are reused, no re-transcription
+      if (!fs.existsSync(ing.source.file)) throw new Error('source file is gone: ' + ing.source.file);
       const t = Date.now();
       await makeProxy(ing.source.file, ing.info, ing.proxy.file, { log, encoder: ing.encoder || 'cpu' });
-      log(`  dựng lại proxy từ nguồn: ${((Date.now() - t) / 1000).toFixed(1)} s`);
+      log(`  rebuilding the proxy from the source: ${((Date.now() - t) / 1000).toFixed(1)} s`);
     }
     const edl = await buildEdl({ id, dir, ing, analysis, words, style, state: next, checks, warnings, log });
     const outName = `out-r${n}.mp4`;
@@ -739,8 +739,8 @@ async function reviseEditIn(id, instruction, opts) {
     Object.assign(result, r, { ok: true, revision: next.revisions[next.revisions.length - 1] });
   } catch (e) {
     result.error = e.message;
-    log('LỖI: ' + e.message);
-    // lỗi giữa chừng: trả edl.json về bản trước lần sửa (state.json chỉ ghi khi render xong nên vẫn là bản cũ)
+    log('ERROR: ' + e.message);
+    // failure midway: restore edl.json to the pre-revision version (state.json is only written after a finished render, so it is still the old one)
     if (backup && fs.existsSync(backup)) fs.copyFileSync(backup, path.join(dir, 'edl.json'));
   }
   const prevResult = readJson(path.join(dir, 'result.json'), {});
@@ -748,41 +748,41 @@ async function reviseEditIn(id, instruction, opts) {
   return result;
 }
 
-// cho script kiểm thử: dựng lại EDL + render từ state.json đã có (không gọi LLM, không phân tích lại)
-// ---- chữ ký từng lớp (render.sig.json): lớp nào chưa đổi so với EDL hiện tại thì chỉnh tay dùng lại được -------------
+// for test scripts: rebuild the EDL + render from an existing state.json (no LLM, no re-analysis)
+// ---- per-layer signatures (render.sig.json): a layer unchanged from the current EDL can be reused by a manual tweak ---
 const sha = (x) => crypto.createHash('sha1').update(JSON.stringify(x)).digest('hex');
 /**
- * Nền: CHỈ những gì vẽ trong nền — phần cắt, móc, zoom, khung, thu hình của đồ hoạ (squeeze), trích dẫn, phụ đề nháp.
- * Chữ/số/giờ đồ hoạ và kính mờ không ở đây (lớp đồ hoạ riêng + kính vẽ lúc ghép) → sửa đồ hoạ không render lại nền.
+ * Background: ONLY what is drawn in the background — cuts, hook, zoom, frame, graphics squeeze, quote, draft subtitles.
+ * Graphic text/numbers/times and the frosted glass are not here (own graphics layer + glass drawn at mux) → touching graphics never re-renders the background.
  */
 const squeezes = (edl) => (edl.graphics || []).filter((g) => g.squeeze).map((g) => [g.start, g.end, g.squeeze]);
-// tỉ lệ khung: chỉ thêm vào chữ ký khi khác 9:16 (bản cũ 9:16 giữ nguyên chữ ký, không phải render lại)
+// frame ratio: only added to the signature when not 9:16 (an old 9:16 build keeps its signature, no re-render)
 const fr = (x) => { const r = typeof x === 'string' ? x : x?.output?.ratio || '9:16'; return r === '9:16' ? [] : [r]; };
-export const baseSig = (edl, draft) => sha(['nền-v2', edl.proxy.file, edl.keep, edl.hook, edl.zooms, edl.reframe, squeezes(edl), edl.quote, draft ? edl.captions : null, !!draft, ...fr(edl)]);
-/** Bản sạch xem trước: phần cắt + khung. */
-export const cleanSig = (edl) => sha(['sạch-v1', edl.proxy.file, edl.keep, edl.hook, edl.reframe, ...fr(edl)]);
-/** Lớp phụ đề: phụ đề + chữ móc + trích dẫn (+ đồ hoạ khi kiểu có thanh bước). */
-export const layerSig = (edl, draft, comb = false) => sha([LAYER.name, 'chữ-v2', edl.style, edl.keep, edl.hook, edl.captions, comb ? edl.graphics || [] : null, edl.hookText, edl.quote, !!draft, ...fr(edl)]);
-/** Lớp 1 đồ hoạ: chính đồ hoạ (chữ, số, mốc, vị trí) + màu nhấn + khoảng render (+ tỉ lệ khung đang dùng). */
-export const gfxSig = (g, accent, w) => sha([LAYERS.png.name, 'đh-v1', g, accent || null, w.from, w.dur, ...fr(OUT.ratio)]);
-/** Tiếng: giọng gốc (theo phần cắt) + nhạc + sfx + giọng/sfx chỉnh tay + LUFS. */
+export const baseSig = (edl, draft) => sha(['background-v2', edl.proxy.file, edl.keep, edl.hook, edl.zooms, edl.reframe, squeezes(edl), edl.quote, draft ? edl.captions : null, !!draft, ...fr(edl)]);
+/** Clean preview cut: the cuts + frame. */
+export const cleanSig = (edl) => sha(['clean-v1', edl.proxy.file, edl.keep, edl.hook, edl.reframe, ...fr(edl)]);
+/** Subtitle layer: subtitles + hook text + quote (+ graphics when the style has a step tracker). */
+export const layerSig = (edl, draft, comb = false) => sha([LAYER.name, 'text-v2', edl.style, edl.keep, edl.hook, edl.captions, comb ? edl.graphics || [] : null, edl.hookText, edl.quote, !!draft, ...fr(edl)]);
+/** One graphics layer: the graphic itself (text, number, time, position) + accent colour + render range (+ current frame ratio). */
+export const gfxSig = (g, accent, w) => sha([LAYERS.png.name, 'gfx-v1', g, accent || null, w.from, w.dur, ...fr(OUT.ratio)]);
+/** Audio: original voice (following the cuts) + music + sfx + manual voice/sfx + LUFS. */
 export const mixSig = (edl) => sha([edl.keep, edl.hook, edl.audio, edl.music, edl.audio?.sfxOff ? [] : outputSfx(edl), edl.output.lufs]);
 const sigFile = (dir) => path.join(dir, 'render.sig.json');
 const sigOk = (dir, k, v) => readJson(sigFile(dir), {})[k] === v;
 function saveSig(dir, k, v) { const all = readJson(sigFile(dir), {}); all[k] = v; fs.writeFileSync(sigFile(dir), JSON.stringify(all, null, 1)); }
 
-/** Số giây của video nền (số khung / 30): độ dài bản trộn tiếng khi không render lại nền. */
+/** Seconds of the background video (frames / 30): audio mix length when the background is not re-rendered. */
 async function baseSeconds(base) {
   const r = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', base]);
   const n = parseInt(r.out, 10);
-  if (!Number.isFinite(n) || n <= 0) throw new Error('không đọc được video nền ' + path.basename(base));
+  if (!Number.isFinite(n) || n <= 0) throw new Error('could not read the background video ' + path.basename(base));
   return +(n / OUT.fps).toFixed(3);
 }
 
 /**
- * Chỉnh tay (edit/manual.mjs): không LLM, không phân tích lại, chỉ dựng lại lớp cần thiết —
- * xoá zoom → render nền (không nghe lại); phụ đề/look/chữ nhấn/đồ hoạ → lớp chữ; nhạc/giọng/sfx → trộn tiếng; luôn ghép.
- * Ra out-r<n>.mp4 mới, EDL cũ → versions/edl-<n>.json. patch đã qua parseManual. opts: {log?, progress?, uploads?}.
+ * Manual tweak (edit/manual.mjs): no LLM, no re-analysis, only rebuilds the needed layers —
+ * deleting a zoom → background render (no re-listen); subtitles/look/highlights/graphics → text layer; music/voice/sfx → audio mix; always mux.
+ * Writes a new out-r<n>.mp4, the old EDL → versions/edl-<n>.json. patch already went through parseManual. opts: {log?, progress?, uploads?}.
  */
 export function manualEdit(id, patch, opts = {}) {
   return withFrame(ratioOfEdit(id, patch), () => manualEditIn(id, patch, opts));
@@ -797,26 +797,26 @@ async function manualEditIn(id, patch, opts) {
     const state = readJson(path.join(dir, 'state.json'));
     const ing = readJson(path.join(dir, 'ingest.json'));
     const curEdl = readJson(path.join(dir, 'edl.json'));
-    if (!state || !ing || !curEdl) throw new Error('bản dựng này chưa xong lần đầu (thiếu state/ingest/edl)');
+    if (!state || !ing || !curEdl) throw new Error('this edit has not finished its first build (missing state/ingest/edl');
     let style = null;
-    try { style = loadStyle(state.style); } catch { /* kiểu đã bị xoá: mặc định nhạc −22 dB */ }
+    try { style = loadStyle(state.style); } catch { /* style deleted: default music −22 dB */ }
     const ap = applyPatch(curEdl, state, patch, { dir, style, uploads: opts.uploads || {} });
     const n = (state.revisions?.length || 0) + 1;
-    log(`chỉnh tay lần ${n}: ${ap.summary.join('; ')}`);
+    log(`manual tweak ${n}: ${ap.summary.join('; ')}`);
     for (const w of ap.warnings) { log('  ' + w); warnings.push(w); }
     const edl = ap.edl;
     const base = path.join(dir, 'base.mp4');
     const ensureProxy = async () => {
       if (fs.existsSync(ing.proxy.file)) return;
-      if (!fs.existsSync(ing.source.file)) throw new Error('không còn file nguồn ' + ing.source.file);
+      if (!fs.existsSync(ing.source.file)) throw new Error('source file is gone: ' + ing.source.file);
       const t = Date.now();
       await makeProxy(ing.source.file, ing.info, ing.proxy.file, { log, encoder: ing.encoder || 'cpu' });
-      R.timings['dựng lại proxy'] = +((Date.now() - t) / 1000).toFixed(1); // proxy bị dọn sau lượt trước (jobs.cleanupEdit)
-      log(`  dựng lại proxy từ nguồn: ${R.timings['dựng lại proxy']} s`);
+      R.timings['rebuild proxy'] = +((Date.now() - t) / 1000).toFixed(1); // the proxy was cleaned after the previous run (jobs.cleanupEdit)
+      log(`  rebuilding the proxy from the source: ${R.timings['rebuild proxy']} s`);
     };
     if (ap.relayout) {
-      // đổi tỉ lệ khung: khung mặt bản ra đổi → đo lại, đặt lại đồ hoạ né mặt trên khung mới
-      log(`  khung mới ${OUT.ratio} (${OUT.width}×${OUT.height}): reframe lại theo mặt, đặt lại phụ đề/đồ hoạ`);
+      // frame ratio changed: output face boxes change → measure again, re-place graphics away from faces on the new frame
+      log(`  new frame ${OUT.ratio} (${OUT.width}×${OUT.height}): reframing on faces, re-placing subtitles/graphics`);
       if ((edl.graphics || []).length || fs.existsSync(path.join(dir, 'faces-out.json'))) {
         await ensureProxy();
         const gw = [];
@@ -824,12 +824,12 @@ async function manualEditIn(id, patch, opts) {
         for (const w of gw) { log('  ' + w); warnings.push(w); }
       }
     }
-    // nền chỉ dựng lại khi phần vẽ trong nền đổi (zoom, đồ hoạ có kính mờ) hoặc thiếu/không khớp chữ ký
+    // the background is rebuilt only when what it draws changed (zoom, graphics with frosted glass) or the signature is missing/mismatched
     const redoBase = !fs.existsSync(base) || !sigOk(dir, 'base', baseSig(edl, state.draft));
-    if (ap.redo.base && !redoBase) log('  nền: không đổi, dùng lại');
+    if (ap.redo.base && !redoBase) log('  background: unchanged, reusing');
     const v = validateEdl(edl, { sfxNames: SFX_NAMES, checkFiles: false });
-    if (!v.ok) throw Object.assign(new Error('EDL sau chỉnh tay không hợp lệ: ' + v.errors.slice(0, 4).map((e) => `${e.code} ${e.path}: ${e.msg}`).join('; ')), { code: 400 });
-    if (edl.music && !fs.existsSync(edl.music.file)) throw new Error('không thấy file nhạc ' + path.basename(edl.music.file));
+    if (!v.ok) throw Object.assign(new Error('EDL after the manual tweak is invalid: ' + v.errors.slice(0, 4).map((e) => `${e.code} ${e.path}: ${e.msg}`).join('; ')), { code: 400 });
+    if (edl.music && !fs.existsSync(edl.music.file)) throw new Error('music file not found: ' + path.basename(edl.music.file));
     const vdir = path.join(dir, 'versions');
     fs.mkdirSync(vdir, { recursive: true });
     backup = path.join(vdir, `edl-${n}.json`);
@@ -841,7 +841,7 @@ async function manualEditIn(id, patch, opts) {
       await ensureProxy();
       rb = await renderBase({ edlFile, base, draft: state.draft, R, check: false });
     } else rb = { seconds_out: readJson(sigFile(dir), {}).baseSeconds || await baseSeconds(base) };
-    // lớp chữ / bản trộn dùng lại khi chữ ký khớp EDL mới (nền đổi vì zoom thì tiếng gốc vẫn y hệt → trộn cũ dùng được)
+    // text layer / mix are reused when the signature matches the new EDL (a zoom changes the background but the source audio is identical → the old mix is valid)
     const reuse = {};
     const outName = `out-r${n}.mp4`;
     const r = await finishRender({ dir, edl, edlFile, base, rb, draft: state.draft, R, outName, reuse, qc: false });
@@ -853,35 +853,35 @@ async function manualEditIn(id, patch, opts) {
     Object.assign(result, r, { ok: true, revision: next.revisions[next.revisions.length - 1] });
   } catch (e) {
     result.error = e.message;
-    log('LỖI: ' + e.message);
+    log('ERROR: ' + e.message);
     if (backup && fs.existsSync(backup)) fs.copyFileSync(backup, path.join(dir, 'edl.json'));
   }
   const prevResult = readJson(path.join(dir, 'result.json'), {});
-  // giữ checks/timings của lần dựng đầy đủ (qc, lẹm chữ…), cập nhật phần file/tiếng/thời gian của bản mới
+  // keep the checks/timings of the full build (qc, text overshoot…), update the file/audio/time parts for the new cut
   const merged = result.ok ? { ...prevResult, out: result.out, edl: result.edl, checks: { ...prevResult.checks, ...checks }, lastManual: { timings: R.timings, warnings } } : prevResult;
   fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ ...merged, lastRevise: { ok: result.ok, manual: true, error: result.error || null, at: new Date().toISOString() } }, null, 2));
   return result;
 }
 
-/** Bước đầu tiên chỉnh tay phải chạy (để thanh tiến độ bắt đầu đúng chỗ): nền → phụ đề → tiếng → ghép. */
+/** First step a manual tweak must run (so the progress bar starts in the right place): background → subtitles → audio → mux. */
 export function manualStartStep(dir, edl, draft) {
   return withFrame(edl, () => startStepIn(dir, edl, draft));
 }
 function startStepIn(dir, edl, draft) {
-  if (!fs.existsSync(path.join(dir, 'base.mp4')) || !sigOk(dir, 'base', baseSig(edl, draft))) return STEPS.indexOf('render nền');
-  let style = null; try { style = loadStyle(edl.style); } catch { /* bỏ qua */ }
+  if (!fs.existsSync(path.join(dir, 'base.mp4')) || !sigOk(dir, 'base', baseSig(edl, draft))) return STEPS.indexOf('background render');
+  let style = null; try { style = loadStyle(edl.style); } catch { /* ignore */ }
   const comb = gfxInCaptions(style);
   const capOk = sigOk(dir, 'layer', layerSig(edl, draft, comb));
   const gfxOk = comb || (edl.graphics || []).every((g) => {
     const w = gfxWindow(edl, g); const d = path.join(dir, 'gfx-layers', gfxSig(g, style?.graphics?.accent, w).slice(0, 16));
     try { return fs.readdirSync(d).some((f) => /\.png$/i.test(f)); } catch { return false; }
   });
-  if (!capOk || !gfxOk) return STEPS.indexOf('phụ đề');
-  if (!sigOk(dir, 'mix', mixSig(edl))) return STEPS.indexOf('tiếng');
+  if (!capOk || !gfxOk) return STEPS.indexOf('subtitles');
+  if (!sigOk(dir, 'mix', mixSig(edl))) return STEPS.indexOf('audio');
   return STEPS.indexOf('ghép');
 }
 
-/** Gọi broll.planBroll với LLM (llm-text: API hoặc Claude Code) và cảnh miễn phí (khi chọn "free"). */
+/** Calls broll.planBroll with the LLM (llm-text: API or Claude Code) and free clips (when "free" is chosen). */
 async function planBrollFor(edl, { mode, dir, llmOn, log }) {
   const llmWanted = llmOn && process.env.LUMREELS_BROLL_LLM !== 'off';
   const llm = llmWanted ? async (prompt) => { const { callText } = await import('./llm-text.mjs'); return (await callText(prompt, { log: () => {}, maxTokens: 1500, timeoutMs: 120e3 })).text; } : null;

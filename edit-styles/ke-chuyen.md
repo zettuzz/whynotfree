@@ -20,40 +20,40 @@
   "music": { "gainDb": -26, "duckDb": 12, "fadeOut": 2.5, "default": "tense" }
 }
 ---
-# Kể chuyện
+# Storytime
 
-Cho storytime, kể trải nghiệm thật ("hồi tao bị lừa 20 triệu…", "lần đầu đi phỏng vấn…"). Người xem ở lại vì muốn biết chuyện kết thế nào, nên giữ mạch kể và nhịp thở của người nói. Mở bằng câu đặt vấn đề hoặc kết quả gây tò mò, giữa là diễn biến, cuối là cú lật hoặc bài học.
+For storytime and real experiences ("when I got scammed out of 20 million…", "my first job interview…"). Viewers stay because they want to know how it ends, so keep the story flow and the speaker's breathing room. Opens on the problem or a curious outcome, then the events, and ends with the twist or the lesson.
 
-## Cắt
-- Bỏ câu nói lại (giữ lần sau cùng), câu nói về buổi quay, từ đệm "ờ, ừm" đứng riêng.
-- KHÔNG cắt khoảng ngừng có chủ ý trước cú lật ("rồi… mày biết sao không?"). Khoảng lặng dưới 0,6 giây code để nguyên; dài hơn thì code rút còn khoảng 0,3–0,55 giây.
-- Giữ chi tiết làm chuyện sống động (tên quán, số tiền, giờ giấc), dù nghe như lan man. Chỉ bỏ nhánh rẽ không liên quan tới chuyện.
-- Không bỏ chữ cảm thán mang cảm xúc ("trời ơi", "thôi xong") vì đó là chất của kiểu này.
+## Cutting
+- Drop retakes (keep the last one), lines about the recording session, and filler words "ờ, ừm" (uh, um) when they stand alone.
+- Do NOT cut deliberate pauses before the twist ("and then… you know what happened?"). Silences under 0.6 seconds are left alone by the code; longer ones are trimmed to about 0.3–0.55 seconds.
+- Keep the details that make the story vivid (place names, amounts, times), even if they sound like rambling. Only drop side branches unrelated to the story.
+- Do not drop emotional exclamations ("trời ơi" (oh my god), "thôi xong" (I'm done for)) because that is what makes this style.
 
-## Phụ đề
-- 3–4 chữ một lần ở dưới khung (khoảng 2/3 chiều cao), chữ thường tròn (Nunito 800, 80 px).
-- Karaoke: chữ đang nói sáng màu bạc hà #7CF0C8, chữ đã nói trở lại trắng. Code tự chạy theo mốc chữ.
-- Chữ nhấn (giữ màu bạc hà suốt thẻ): số tiền, mốc thời gian, chữ ở cú lật. Khoảng 1 chữ mỗi 10 giây.
+## Captions
+- 3–4 words at a time low in the frame (about 2/3 of the height), round regular case (Nunito 800, 80 px).
+- Karaoke: the word being spoken glows mint #7CF0C8, spoken words return to white. The code follows the word marks itself.
+- Highlights (stay mint for the whole card): amounts, time marks, words at the twist. About 1 word every 10 seconds.
 
 ## Zoom
-- Chỉ đẩy chậm (push 1,12×, 4,5 giây). Không punch.
-- Đặt zoom ở chữ ĐẦU của đoạn căng nhất: lúc chuyện sắp lật, lúc người nói kể điều bất ngờ. 2–5 lần mỗi phút, cách nhau ≥ 8 giây.
-- Phần kể bình thường để khung đứng yên.
+- Slow push only (push 1.12×, 4.5 seconds). No punch.
+- Place the zoom on the FIRST word of the tensest stretch: when the story is about to turn, when the speaker tells the surprise. 2–5 times per minute, ≥ 8 seconds apart.
+- Keep the frame still during ordinary narration.
 
-## Đồ hoạ
-- Không dùng. Mặt người kể là hình chính.
+## Graphics
+- None. The storyteller's face is the main image.
 
-## Tiếng động
-- Tối đa 4 cái, chỉ ở chỗ đắt:
-  - "riser" ở chữ khoảng 1,5 giây trước cú lật,
-  - "impact" hoặc "heartbeat" ngay chữ lật,
-  - "ding" ở câu bài học cuối (tuỳ chọn).
-- Không gắn tiếng vào zoom.
+## Sound effects
+- At most 4, only where they matter:
+  - "riser" on the word about 1.5 seconds before the twist,
+  - "impact" or "heartbeat" right on the twist word,
+  - "ding" on the final lesson sentence (optional).
+- No sound on zooms.
 
-## Nhạc
-- "tense" (drone, nhịp tim) để thấp −26 dB, tự hạ khi nói. Chuyện vui, không có căng thẳng thì người dùng đổi sang "playful".
+## Music
+- "tense" (drone, heartbeat) kept low at −26 dB, ducked under speech. For a funny story with no tension the user switches to "playful".
 
-## Tự kiểm
-- Đọc lại phần giữ: chuyện có đầu, có diễn biến, có kết. Không mất câu lật.
-- Khoảng ngừng trước cú lật còn nguyên.
-- Zoom và tiếng động dồn vào cao trào, không rải đều.
+## Self-check
+- Re-read the kept part: the story has a beginning, events and an ending. No twist sentence lost.
+- The pause before the twist is intact.
+- Zooms and sound effects concentrate on the climax, not spread evenly.

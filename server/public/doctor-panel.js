@@ -1,82 +1,32 @@
-// "Kiểm tra máy" + thẻ "Làm video đầu tiên".
-// - Nút "Kiểm tra máy" trên thanh trên (chấm xanh/đỏ), mở hộp liệt kê từng mục: Đạt / Thiếu (bắt buộc) / Tuỳ chọn,
-//   1 câu giải thích, cách sửa (lệnh copy được, link, hoặc ô nhập khoá Anthropic).
-// - Tự mở khi lần đầu vào app mà thiếu mục bắt buộc (nhớ theo bộ mục thiếu, đóng rồi thì không tự mở lại cho cùng bộ đó).
-// - Đủ mục bắt buộc mà chưa có video nào → thẻ "Làm video đầu tiên" trên danh sách video: 1 nút là dựng.
-// API: /api/doctor, /api/doctor/key, /api/doctor/key/test (server/doctor.mjs). Chuỗi từ server chỉ vào textContent.
+// "Machine check" + the "Make your first video" card.
+// - "Machine check" button in the top bar (green/red dot) opens a box listing each item: OK / Missing (required) / Optional,
+//   one sentence of explanation, how to fix it (copyable command, link, or the Anthropic key input).
+// - Opens automatically on first visit when a required item is missing (remembers by the set of missing items; once closed it does not reopen for the same set).
+// - All required items OK but no video yet → the "Make your first video" card above the video list: one button builds it.
+// API: /api/doctor, /api/doctor/key, /api/doctor/key/test (server/doctor.mjs). Server strings go into textContent only.
 (() => {
   const I = window.I18N;
-  I.extend({
-    'dr.btn': 'Kiểm tra máy',
-    'dr.title': 'Kiểm tra máy',
-    'dr.refresh': 'Kiểm lại',
-    'dr.close': 'Đóng',
-    'dr.loading': 'Đang kiểm máy…',
-    'dr.loadErr': 'Không gọi được LumReels. Tải lại trang, hoặc mở lại app.',
-    'dr.sumOk': 'Máy đủ để dựng video.',
-    'dr.sumMissing': (v) => `Còn ${v.n} mục bắt buộc chưa đạt. Sửa theo hướng dẫn bên dưới rồi bấm Kiểm lại.`,
-    'dr.req': 'Bắt buộc',
-    'dr.opt': 'Tuỳ chọn',
-    'dr.st.ok': 'Đạt', 'dr.st.missing': 'Thiếu', 'dr.st.warn': 'Lưu ý', 'dr.st.off': 'Tuỳ chọn', 'dr.st.bad': 'Sai khoá',
-    'dr.copy': 'Chép', 'dr.copied': 'Đã chép', 'dr.copyAria': 'Chép lệnh: {cmd}',
-    'dr.open': 'Mở trang tải',
-    'dr.runWin': 'Chạy trong PowerShell rồi mở lại app:',
-    'dr.runNix': 'Chạy trong Terminal rồi mở lại app:',
-    'dr.src.app': 'nhập trong app', 'dr.src.env': 'biến môi trường', 'dr.src.dotenv': 'file .env',
-    'dr.node.n': 'Node.js', 'dr.node.ok': 'Chạy LumReels. Cần bản {min} trở lên.', 'dr.node.missing': 'Bản đang dùng cũ quá, cần {min} trở lên. Cài bản LTS rồi mở lại app.',
-    'dr.ffmpeg.n': 'ffmpeg', 'dr.ffmpeg.ok': 'Ghép hình, nhạc và giọng thành MP4.', 'dr.ffmpeg.missing': 'Thiếu ffmpeg thì không xuất được MP4. Cài xong, tắt app rồi mở lại.',
-    'dr.chrome.n': 'Google Chrome', 'dr.chrome.ok': 'Mở cảnh trong Chrome ẩn để chụp từng khung hình.', 'dr.chrome.missing': 'Thiếu Chrome thì không dựng được khung hình. Cài Chrome, hoặc đặt biến CHROME_PATH.', 'dr.chrome.warn': 'Đang dùng Microsoft Edge thay Chrome. Thường vẫn chạy; khung hình lỗi thì cài Chrome.',
-    'dr.disk.n': 'Ổ đĩa trống', 'dr.disk.ok': 'Mỗi video cần khoảng 50–300 MB.', 'dr.disk.warn': 'Còn ít chỗ. Video dài có thể hết chỗ giữa chừng.', 'dr.disk.missing': 'Dưới {min} GB: dọn bớt file hoặc xoá video cũ trước khi dựng.',
-    'dr.ai.n': 'AI dựng cảnh', 'dr.ai.ok.api': 'Dùng nhà cung cấp API đang chọn để viết cảnh.', 'dr.ai.ok.opencode': 'Dùng OpenCode trên máy để viết cảnh.',
-    'dr.ai.none': 'Cần một trong hai: nhà cung cấp API đã cấu hình (mục dưới) hoặc cài OpenCode.',
-    'dr.ai.llm_unready': 'Nhà cung cấp AI đang chọn chưa đủ cài đặt. Sửa ở mục "Nhà cung cấp AI" bên dưới, hoặc cài OpenCode.',
-    'dr.ai.llm_rejected': 'Khoá của nhà cung cấp AI đang chọn bị từ chối. Dán khoá mới ở mục "Nhà cung cấp AI" bên dưới.',
-    'dr.apikey.n': 'Khoá Anthropic API', 'dr.apikey.off': 'Trả theo lượt dùng, dựng nhanh nhất. Không có khoá thì dùng Claude Code.',
-    'dr.apikey.ok': 'Khoá {hint} hợp lệ ({src}).', 'dr.apikey.bad': 'Khoá {hint} ({src}) bị từ chối: sai, hết hạn hoặc đã thu hồi.', 'dr.apikey.warn': 'Chưa kiểm được khoá {hint} ({src}): mất mạng hoặc máy chủ bận.',
-    'dr.opencode.n': 'OpenCode', 'dr.opencode.off': 'Agent chạy trên máy, dùng model/cấu hình của OpenCode. Cài rồi chạy opencode để đăng nhập.', 'dr.opencode.ok': 'Đã cài.',
-    'dr.apikey.unsafe': 'Khoá {hint} hợp lệ nhưng file khoá CHƯA được khoá quyền: tài khoản khác trên máy có thể đọc được. Xoá khoá trong app và dùng biến môi trường, hoặc tự chỉnh quyền file ~/.lumreels/credentials.json.',
-    'dr.key.unsafe': ' Lưu ý: không khoá được quyền file khoá, tài khoản khác trên máy có thể đọc được.',
-    'dr.key.shape': 'Khoá không đúng dạng: dán nguyên khoá bắt đầu bằng sk-ant-, không có dấu cách.',
-    'dr.voice.n': 'Giọng đọc', 'dr.voice.ok': 'Có giọng đọc chạy trên máy ({list}).', 'dr.voice.warn': 'Chỉ có edge-tts (cần mạng). Cài VieNeu để đọc tiếng Việt ngay trên máy.', 'dr.voice.off': 'Chưa có giọng đọc. Video vẫn có nhạc và tiếng động.',
-    'dr.git.n': 'Git', 'dr.git.ok': 'Để app tự cập nhật bản mới.', 'dr.git.off': 'Không có Git thì app không tự cập nhật được.',
-    'dr.ollama.n': 'Ollama', 'dr.ollama.ok': 'Đang chạy. Có thể chọn làm nhà cung cấp AI.', 'dr.ollama.warn': 'Đã cài nhưng chưa chạy.', 'dr.ollama.off': 'Chưa cần.',
-    'dr.key.label': 'Dán khoá Anthropic', 'dr.key.ph': 'sk-ant-…', 'dr.key.save': 'Lưu và kiểm tra', 'dr.key.test': 'Kiểm tra khoá đang dùng', 'dr.key.remove': 'Xoá khoá trong app',
-    'dr.key.where': 'Lấy khoá ở console.anthropic.com',
-    'dr.key.note': 'Khoá chỉ lưu trên máy này (~/.lumreels/credentials.json, chỉ tài khoản của bạn đọc được) và chỉ gửi tới Anthropic. Khoá nhập ở đây được ưu tiên hơn khoá trong biến môi trường hoặc .env.',
-    'dr.key.checking': 'Đang kiểm…', 'dr.key.empty': 'Dán khoá vào ô trước đã.',
-    'dr.key.valid': 'Khoá {hint} hợp lệ, đã lưu.', 'dr.key.validTest': 'Khoá {hint} hợp lệ.',
-    'dr.key.invalid': 'Khoá {hint} bị từ chối (401): sai hoặc đã thu hồi. Kiểm tra lại rồi dán lại.',
-    'dr.key.forbidden': 'Khoá {hint} không có quyền (403). Kiểm tra quyền của khoá trên console.anthropic.com.',
-    'dr.key.rate_limited': 'Khoá {hint} đúng nhưng đang bị giới hạn lượt gọi (429). Vẫn dùng được, thử lại sau ít phút.',
-    'dr.key.network': 'Không kết nối được Anthropic. Khoá {hint} đã lưu, kiểm lại khi có mạng.',
-    'dr.key.server': 'Máy chủ Anthropic đang lỗi. Khoá {hint} đã lưu, kiểm lại sau.',
-    'dr.key.unknown': 'Chưa rõ kết quả (mã {status}).', 'dr.key.missing': 'Chưa có khoá nào.',
-    'dr.key.removed': 'Đã xoá khoá trong app.', 'dr.key.nowUsing': ' Đang dùng khoá {hint} từ {src}.',
-    'dr.first': 'Làm video đầu tiên', 'dr.done': 'Xong',
-    'fv.badge': 'Bắt đầu ở đây', 'fv.h': 'Làm video đầu tiên',
-    'fv.sub': 'Một nút bấm: mẫu nhẹ, nội dung có sẵn, video dọc {n} giây. Khoảng 3–6 phút là xong.',
-    'fv.tplName': 'Bảng terminal xanh lãi kép', 'fv.tpl': 'Mẫu {id} · {name}', 'fv.ratio': 'Dọc 9:16', 'fv.dur': '{n} giây',
-    'fv.contentH': 'Nội dung mẫu', 'fv.go': 'Dựng video đầu tiên', 'fv.edit': 'Sửa nội dung trước', 'fv.sending': 'Đang gửi…',
-    'fv.started': 'Đã bắt đầu dựng. Video hiện ở danh sách bên dưới, khoảng 3–6 phút nữa xong.',
-    'fv.err': 'Chưa dựng được: {msg}', 'fv.hide': 'Ẩn thẻ này',
-  }, {
+  I.extend({}, {
     'dr.btn': 'System check',
     'dr.title': 'System check',
     'dr.refresh': 'Check again',
     'dr.close': 'Close',
     'dr.loading': 'Checking your computer…',
-    'dr.loadErr': 'Could not reach LumReels. Reload the page or reopen the app.',
+    'dr.loadErr': 'Could not reach WhynotFree. Reload the page or reopen the app.',
     'dr.sumOk': 'Your computer can build videos.',
     'dr.sumMissing': (v) => `${v.n} required item${v.n === 1 ? ' is' : 's are'} not ready. Follow the steps below, then click Check again.`,
     'dr.req': 'Required',
     'dr.opt': 'Optional',
     'dr.st.ok': 'OK', 'dr.st.missing': 'Missing', 'dr.st.warn': 'Check', 'dr.st.off': 'Optional', 'dr.st.bad': 'Invalid',
     'dr.copy': 'Copy', 'dr.copied': 'Copied', 'dr.copyAria': 'Copy command: {cmd}',
+    'dr.install': 'Install', 'dr.installing': 'Installing…', 'dr.installBusy': 'Another install is already running.',
+    'dr.installOk': 'Installed. Re-checking… (restart the app if the item is still missing)',
+    'dr.installFail': 'Install failed ({code}). Read the log and try the command by hand.',
     'dr.open': 'Open download page',
     'dr.runWin': 'Run in PowerShell, then reopen the app:',
     'dr.runNix': 'Run in Terminal, then reopen the app:',
     'dr.src.app': 'set in the app', 'dr.src.env': 'environment variable', 'dr.src.dotenv': '.env file',
-    'dr.node.n': 'Node.js', 'dr.node.ok': 'Runs LumReels. Needs version {min} or newer.', 'dr.node.missing': 'This version is too old, LumReels needs {min} or newer. Install the LTS build and reopen the app.',
+    'dr.node.n': 'Node.js', 'dr.node.ok': 'Runs WhynotFree. Needs version {min} or newer.', 'dr.node.missing': 'This version is too old, WhynotFree needs {min} or newer. Install the LTS build and reopen the app.',
     'dr.ffmpeg.n': 'ffmpeg', 'dr.ffmpeg.ok': 'Joins picture, music and voice into an MP4.', 'dr.ffmpeg.missing': 'Without ffmpeg there is no MP4 export. Install it, then close and reopen the app.',
     'dr.chrome.n': 'Google Chrome', 'dr.chrome.ok': 'Opens each scene in a hidden Chrome to capture every frame.', 'dr.chrome.missing': 'Without Chrome no frames can be rendered. Install Chrome or set CHROME_PATH.', 'dr.chrome.warn': 'Using Microsoft Edge instead of Chrome. Usually fine; install Chrome if frames break.',
     'dr.disk.n': 'Free disk space', 'dr.disk.ok': 'Each video needs about 50–300 MB.', 'dr.disk.warn': 'Running low. Long videos may run out of space halfway.', 'dr.disk.missing': 'Under {min} GB: free up space or delete old videos before building.',
@@ -126,7 +76,7 @@
   };
   const ST_ICON = { ok: IC.check, missing: IC.x, bad: IC.x, warn: IC.warn, off: IC.dot };
 
-  /** h('div.a.b', {attr}, ...con) — chuỗi con thành textNode. */
+  /** h('div.a.b', {attr}, ...con) — child strings become textNodes. */
   function h(tag, attrs = {}, ...kids) {
     const [name, ...cls] = tag.split('.');
     const el = document.createElement(name);
@@ -134,23 +84,23 @@
     for (const [k, v] of Object.entries(attrs || {})) {
       if (v === undefined || v === null || v === false) continue;
       if (k === 'on') for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
-      else if (k === 'icon') el.insertAdjacentHTML('afterbegin', v); // chỉ icon tĩnh trong file này
+      else if (k === 'icon') el.insertAdjacentHTML('afterbegin', v); // static icons from this file only
       else el.setAttribute(k, v === true ? '' : v);
     }
     for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
     return el;
   }
 
-  let data = null; // kết quả /api/doctor
+  let data = null; // /api/doctor result
   let loading = false;
   let keyMsg = null; // { cls, text }
   let fvState = { hidden: false, sending: false, started: false, err: '', forced: false };
   const SEEN = 'lumreels.doctor.seen';
   const FV_HIDE = 'lumreels.firstVideo.hidden';
-  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* bỏ qua */ } } };
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
   fvState.hidden = store.get(FV_HIDE) === '1';
 
-  // ---------- nút trên thanh trên ----------
+  // ---------- top-bar button ----------
   const btn = h('button.ghost.dr-open', { type: 'button', id: 'doctorOpen', 'aria-haspopup': 'dialog' },
     h('span.dr-dot', { 'aria-hidden': 'true' }), h('span.dr-btn-t'));
   const top = document.querySelector('.top');
@@ -163,7 +113,7 @@
     btn.setAttribute('aria-label', t('dr.btn') + (data ? ' · ' + (data.requiredOk ? t('dr.sumOk') : t('dr.sumMissing', { n: missingRequired().length })) : ''));
   }
 
-  // ---------- hộp ----------
+  // ---------- dialog ----------
   const dlg = h('dialog.pk-dlg.dr-dlg', { 'aria-labelledby': 'drTitle' });
   document.body.append(dlg);
   dlg.addEventListener('close', () => { if (data && !data.requiredOk) store.set(SEEN, missingSig()); });
@@ -173,7 +123,7 @@
   const missingSig = () => missingRequired().map((i) => i.id).sort().join(',');
   const srcName = (s) => (s ? t('dr.src.' + s) : '');
 
-  const plabel = (l) => (l === 'Custom' ? t('llm.p.custom') : l); // nhãn nhà cung cấp từ server, 'Custom' thì dịch
+  const plabel = (l) => (l === 'Custom' ? t('llm.p.custom') : l); // provider label from the server; 'Custom' is translated
   function describe(it) {
     const v = { min: it.min, hint: it.hint || '', src: srcName(it.source), list: it.value || '' };
     switch (it.id) {
@@ -195,18 +145,69 @@
     return it.value || '';
   }
 
-  function cmdBox(cmd) {
+  // One install at a time across the panel; the log of the running install comes from /api/prereqs.
+  let installing = false;
+  async function runInstall(id, btn, log, msg) {
+    if (installing) return;
+    installing = true;
+    btn.disabled = true;
+    btn.textContent = t('dr.installing');
+    msg.className = 'dr-install-msg';
+    msg.textContent = '';
+    try {
+      const r = await fetch('/api/prereqs/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+      if (r.status === 409) {
+        const j = await r.json().catch(() => ({}));
+        msg.className = 'dr-install-msg bad';
+        msg.textContent = t('dr.installBusy') + (j.error ? ` (${j.error})` : '');
+        return;
+      }
+      log.hidden = false;
+      let st = null;
+      do {
+        await new Promise((res) => setTimeout(res, 1500));
+        st = await fetch('/api/prereqs').then((x) => x.json()).then((j) => j.install).catch(() => null);
+        if (st?.log?.length) { log.textContent = st.log.slice(-14).join('\n'); log.scrollTop = log.scrollHeight; }
+        if (st?.running) msg.textContent = `${t('dr.installing')} ${st.elapsedS || 0}s`;
+      } while (st && st.running);
+      if (st?.ok) {
+        msg.className = 'dr-install-msg ok';
+        msg.textContent = t('dr.installOk');
+        await load({ refresh: true, quiet: true });
+      } else {
+        msg.className = 'dr-install-msg bad';
+        msg.textContent = t('dr.installFail', { code: st?.code ?? '?' });
+      }
+    } catch {
+      msg.className = 'dr-install-msg bad';
+      msg.textContent = t('dr.loadErr');
+    } finally {
+      installing = false;
+      btn.disabled = false;
+      btn.textContent = t('dr.install');
+    }
+  }
+
+  function cmdBox(cmd, installId) {
     const b = h('button.dr-copy', { type: 'button', 'aria-label': t('dr.copyAria', { cmd }) }, t('dr.copy'));
     b.addEventListener('click', async () => {
       let ok = false;
-      try { await navigator.clipboard.writeText(cmd); ok = true; } catch { /* trình duyệt chặn */ }
+      try { await navigator.clipboard.writeText(cmd); ok = true; } catch { /* blocked by the browser */ }
       if (!ok) { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
       b.textContent = ok ? t('dr.copied') : t('dr.copy');
       b.classList.toggle('done', ok);
       setTimeout(() => { b.textContent = t('dr.copy'); b.classList.remove('done'); }, 1600);
     });
     const code = h('code', {}, cmd);
-    return h('div.dr-cmd', {}, h('p.dr-cmd-h', {}, data?.platform === 'win32' ? t('dr.runWin') : t('dr.runNix')), h('div.dr-cmd-row', {}, code, b));
+    const box = h('div.dr-cmd', {}, h('p.dr-cmd-h', {}, data?.platform === 'win32' ? t('dr.runWin') : t('dr.runNix')), h('div.dr-cmd-row', {}, code, b));
+    if (installId) {
+      const btn = h('button.dr-pri.dr-install', { type: 'button' }, t('dr.install'));
+      const msg = h('p.dr-install-msg', { role: 'status', 'aria-live': 'polite' });
+      const log = h('pre.dr-install-log', { hidden: true });
+      btn.addEventListener('click', () => runInstall(installId, btn, log, msg));
+      box.append(h('div.dr-install-row', {}, btn), msg, log);
+    }
+    return box;
   }
 
   function keyForm() {
@@ -271,9 +272,9 @@
       h('p.dr-key-note', { id: 'drKeyNote' }, t('dr.key.note'), ' ', h('a', { href: 'https://console.anthropic.com/settings/keys', target: '_blank', rel: 'noopener noreferrer' }, t('dr.key.where'))));
   }
 
-  // ---------- nhà cung cấp AI qua API (generator/llm.mjs; chữ ở i18n.js 'llm.*') ----------
-  // llmDrafts giữ giá trị đang gõ của TỪNG nhà cung cấp qua các lần vẽ lại / đổi nhà (trong phiên trang).
-  // Khoá chưa lưu nằm trong bản nháp của đúng nhà đó, chỉ gửi kèm yêu cầu của nhà đó; Lưu xong thì bản nháp (kèm khoá) bị xoá.
+  // ---------- AI providers via API (generator/llm.mjs; text in i18n.js 'llm.*') ----------
+  // llmDrafts keeps what is being typed for EACH provider across re-renders / provider switches (for the page session).
+  // An unsaved key lives in that provider's own draft and is only sent with that provider's requests; once saved, the draft (with the key) is deleted.
   const llmDrafts = {};
   let llmCur = null;
   let llmMsg = null; // { cls, text }
@@ -287,7 +288,7 @@
       maxTok: p.maxTokens ? String(p.maxTokens) : '', key: '',
     };
   }
-  /** Câu lỗi: tiếng Việt lấy câu server (đủ chi tiết), tiếng Anh lấy bảng chữ theo mã + câu máy chủ báo. */
+  /** Error line: Vietnamese uses the server message (full detail), English uses the per-code string table + the server message. */
   function llmErrText(r) {
     const k = 'llm.err.' + (r.code || 'unknown');
     if (I.lang === 'vi' && (r.message || r.error)) return r.message || r.error;
@@ -323,7 +324,7 @@
       return { r, j: await r.json().catch(() => ({})) };
     };
 
-    // chọn nhà cung cấp
+    // choose a provider
     const sel = h('select.llm-sel', { id: 'llmProv' }, (L.providers || []).map((x) => h('option', { value: x.id, selected: x.id === d.provider }, t('llm.p.' + x.id) + (x.id === L.active ? ' · ' + t('llm.inUse') : ''))));
     sel.addEventListener('change', () => { llmCur = sel.value; llmMsg = null; redraw('llmProv'); });
     wrap.append(field('llmProv', t('llm.provider'), sel));
@@ -377,9 +378,9 @@
           const np = (j.llm?.providers || []).find((x) => x.id === d.provider) || {};
           llmMsg = { cls: j.restricted === false || j.keyCleared ? 'warn' : 'ok',
             text: t('llm.saved', { label: plabel(np.label) || t('llm.p.' + d.provider) }) + (j.keySaved ? t('llm.savedKey', { hint: np.hint || '' }) : '') + (j.keyCleared ? t('llm.keyCleared') : '') + (j.restricted === false && j.keySaved ? t('llm.unsafe') : '') };
-          delete llmDrafts[d.provider]; // xoá bản nháp (kèm khoá) khỏi bộ nhớ trang
+          delete llmDrafts[d.provider]; // drop the draft (with the key) from page memory
           window.dispatchEvent(new Event('lumreels:config'));
-          // thử luôn cấu hình vừa lưu (1 yêu cầu rất ngắn) để mục này báo Đạt / lỗi ngay; server giãn các lượt bấm 0,8 s
+          // immediately test the saved config (one very short request) so this item reports OK / error right away; the server spaces clicks 0.8 s apart
           if (np.missing?.length === 0) {
             msg.textContent = llmMsg.text + ' ' + t('llm.testing');
             await new Promise((ok) => setTimeout(ok, 900));
@@ -435,8 +436,8 @@
     if (it.id === 'apikey') main.append(keyForm());
     else if (it.id === 'llm') main.append(llmForm());
     else if (fix && it.status !== 'ok') {
-      if (fix.cmd && fix.action !== 'key') main.append(cmdBox(fix.cmd));
-      else if (fix.cmd && it.id === 'ai') main.append(cmdBox(fix.cmd));
+      if (fix.cmd && fix.action !== 'key') main.append(cmdBox(fix.cmd, fix.install));
+      else if (fix.cmd && it.id === 'ai') main.append(cmdBox(fix.cmd, fix.install));
       if (fix.url && !fix.cmd) main.append(h('a.dr-link', { href: fix.url, target: '_blank', rel: 'noopener noreferrer' }, t('dr.open')));
     }
     return li;
@@ -495,7 +496,7 @@
     if (user) load();
   }
 
-  // ---------- thẻ "Làm video đầu tiên" ----------
+  // ---------- "Make your first video" card ----------
   const slot = document.getElementById('firstVideo');
   function fvContent() { return data?.firstVideo?.content?.[I.lang] || data?.firstVideo?.content?.vi || ''; }
   function renderCard() {
@@ -549,7 +550,7 @@
 
   window.addEventListener('lumreels:lang', () => { paintBtn(); if (dlg.open) render(); renderCard(); });
 
-  // ---------- lần đầu ----------
+  // ---------- first run ----------
   paintBtn();
   load({ quiet: true }).then((d) => {
     if (d && !d.requiredOk && store.get(SEEN) !== missingSig()) open(false);

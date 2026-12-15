@@ -25,40 +25,40 @@
 ---
 # Top N
 
-Cho clip liệt kê "3 cách…", "5 lỗi…", "4 app…". Người xem đếm theo từng mục, nên mỗi lần sang mục mới phải thấy rõ số thứ tự. Mở bằng câu nêu chủ đề và con số N, giữa là từng mục theo thứ tự, cuối là tổng kết hoặc mục đáng nhớ nhất.
+For list clips "3 ways…", "5 mistakes…", "4 apps…". Viewers count along, so each new item must clearly show its number. Opens with a line stating the topic and the count N, then each item in order, and ends with a recap or the most memorable item.
 
-## Cắt
-- Bỏ câu chào, giới thiệu kênh, câu nói lại (giữ lần sau cùng), từ đệm.
-- Mỗi mục giữ: tên mục + 1–2 câu giải thích. Giải thích dài hơn 3 câu thì bỏ câu phụ, giữ câu có ví dụ hoặc con số.
-- Không bao giờ bỏ câu nêu số thứ tự ("thứ hai là", "cách cuối cùng") vì đồ hoạ bám vào đó.
+## Cutting
+- Drop greetings, channel intros, retakes (keep the last one), filler words.
+- Per item keep: the item name + 1–2 explaining sentences. If the explanation is longer than 3 sentences, drop the secondary ones and keep the sentence with an example or number.
+- Never drop the line that states the item number ("thứ hai là" (second is), "cách cuối cùng" (the last way)) because the graphics follow it.
 
-## Phụ đề
-- 1–2 chữ một lần, chữ hoa khối (Bungee), dưới khung, trượt vào từ phải.
-- Chữ nhấn hồng sen #FF2E93: tên mục, con số. Khoảng 1 chữ mỗi 7 giây.
+## Captions
+- 1–2 words at a time, blocky uppercase (Bungee), low in the frame, sliding in from the right.
+- Highlights in lotus pink #FF2E93: item names, numbers. About 1 word every 7 seconds.
 
 ## Zoom
-- Punch 1,15× ngắn (0,6 giây) ở chữ đầu mỗi mục và ở chữ mạnh trong phần giải thích. 8–15 lần mỗi phút, cách nhau ≥ 3 giây.
-- Zoom gần thẻ đồ hoạ thì code tự nhường cho đồ hoạ.
+- Short 1.15× punch (0.6 s) on the first word of each item and on strong words in the explanation. 8–15 times per minute, ≥ 3 seconds apart.
+- A zoom near a graphic card yields to the graphic automatically.
 
-## Đồ hoạ
-- Mỗi mục 1 `title_card`, `at` = chữ người nói bắt đầu mục ("thứ nhất", "số một", "cách 1"), `until` = hết câu nêu tên mục.
-  - `kicker`: "#1", "#2", "#3"… đúng thứ tự người nói.
-  - `title`: tên mục ≤ 28 ký tự, lấy đúng chữ người nói ("Không mua trả góp").
-- Mục có một con số đáng nhớ: `counter` nhỏ ở chính chữ số đó, không chồng title_card.
-- Cuối clip 1 `checklist` tổng kết, mỗi ý là tên một mục (≤ 30 ký tự), `ok: true`.
-  - Người nói có nhắc lại các mục: `word` của từng ý là chữ lúc nhắc.
-  - Người nói không nhắc lại: đặt checklist trên câu cuối, `word` các ý rải đều trên các chữ của câu đó, cách nhau ≥ 0,4 giây.
-- Clip "lỗi/điều không nên" thì checklist dùng `ok: false` (dấu X).
-- Số thứ tự trên thẻ phải khớp lời. Người nói đếm ngược (#5 → #1) thì thẻ cũng đếm ngược.
+## Graphics
+- Each item gets 1 `title_card`, `at` = the words where the speaker starts the item ("thứ nhất" (first), "số một" (number one), "cách 1" (way 1)), `until` = end of the sentence naming the item.
+  - `kicker`: "#1", "#2", "#3"… in the speaker's order.
+  - `title`: item name ≤ 28 characters, using the speaker's exact words ("Không mua trả góp" (No installments)).
+- If an item has one memorable number: a small `counter` on those number words, not overlapping the title_card.
+- At the end of the clip, 1 recap `checklist`, each entry the name of an item (≤ 30 characters), `ok: true`.
+  - If the speaker repeats the items: each entry's `word` is the words where they repeat it.
+  - If the speaker does not repeat them: put the checklist on the last sentence and spread the entries' `word`s evenly over that sentence's words, ≥ 0.4 seconds apart.
+- For a "mistakes / don'ts" clip the checklist uses `ok: false` (X mark).
+- Card numbers must match the narration. If the speaker counts down (#5 → #1), the cards count down too.
 
-## Tiếng động
-- Code tự gắn "swipe" ở mỗi zoom, "whoosh" khi title_card vào, "tick" mỗi ý checklist.
-- Mày thêm "success" ở chữ cuối cùng của clip nếu là lời khuyên tích cực.
+## Sound effects
+- The code attaches "swipe" to every zoom, "whoosh" when a title_card enters, "tick" for each checklist entry.
+- You add "success" on the last word of the clip if it is positive advice.
 
-## Nhạc
-- "retro-8bit" (kiểu game qua màn) −23 dB.
+## Music
+- "retro-8bit" (level-complete game vibe) at −23 dB.
 
-## Tự kiểm
-- Đủ N thẻ title_card cho N mục, không thiếu, không trùng số.
-- Checklist cuối có đúng N ý, cùng thứ tự với thẻ.
-- Không có 2 đồ hoạ lớn chồng nhau.
+## Self-check
+- N title_cards for N items, none missing, no repeated numbers.
+- The final checklist has exactly N entries in the same order as the cards.
+- No 2 large graphics overlap.

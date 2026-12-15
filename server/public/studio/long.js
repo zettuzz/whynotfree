@@ -1,163 +1,11 @@
-// Tab "Cắt clip dài": video dài (file trên máy / link YouTube / tải lên) → quét → danh sách đoạn hay có điểm + lý do →
-// duyệt (xem lại, chỉnh mép, chọn kiểu) → dựng từng reel 9:16 thành edit thường (mở trong Studio #/edit/<id>).
-// API: edit/long-http.mjs. Thiết kế: docs/design/cat-clip-dai.md. Chữ từ server/AI chỉ vào DOM qua textContent (P2, L9).
+// "Cut long video" tab: long video (file on this computer / YouTube link / upload) → scan → list of good moments with scores + reasons →
+// review (replay, adjust edges, pick a style) → build each 9:16 reel into a normal edit (opened in Studio #/edit/<id>).
+// API: edit/long-http.mjs. Design: docs/design/cat-clip-dai.md. Server/AI text only enters the DOM via textContent (P2, L9).
 import { $, $$, el, t, I, icon, fmtDur, fmtMB, safeUrl, getJSON, postJSON, store as ls } from './util.js';
 import { styleCard, markCards, wireDemoHover, openStyleDetail, styleName } from './style-lib.js';
 import { YT_RE, parseT, checkLongForm, checkAddRange, serverErrField } from './long-form.js';
 
-I.extend({
-  'lg.h1': 'Cắt clip dài thành reels',
-  'lg.sub': 'Podcast, livestream, buổi nói chuyện dài: AI nghe hết, chọn những đoạn đứng riêng được, chấm điểm và nói lý do. Bạn duyệt rồi dựng thành reel.',
-  'lg.src': 'Nguồn video',
-  'lg.src.path': 'File trên máy',
-  'lg.src.url': 'Link YouTube',
-  'lg.src.upload': 'Tải lên',
-  'lg.pathPh': 'Ví dụ: D:\\Video\\podcast-tap-12.mp4',
-  'lg.pathHint': 'Dán đường dẫn đầy đủ của file. Không phải chép file, nhanh hơn tải lên với video vài GB.',
-  'lg.urlPh': 'https://www.youtube.com/watch?v=…',
-  'lg.rights': 'Chỉ tải video bạn có quyền dùng: video của bạn, hoặc đã được chủ kênh cho phép.',
-  'lg.yt.none': 'Cần cài yt-dlp để tải video YouTube.',
-  'lg.yt.old': 'yt-dlp {v} đã cũ, YouTube có thể chặn. Nên cập nhật.',
-  'lg.yt.ok': 'yt-dlp {v} sẵn sàng.',
-  'lg.yt.install': 'Cài yt-dlp',
-  'lg.yt.update': 'Cập nhật yt-dlp',
-  'lg.yt.installing': 'Đang cài yt-dlp…',
-  'lg.yt.fail': 'Cài yt-dlp không được: {e}',
-  'lg.uploadHint': 'Chọn file video (tối đa 20 GB). File lớn nên dùng "File trên máy".',
-  'lg.pick': 'Chọn file',
-  'lg.lang': 'Ngôn ngữ nói',
-  'lg.lang.auto': 'Tự nhận',
-  'lg.lang.vi': 'Tiếng Việt',
-  'lg.lang.en': 'Tiếng Anh',
-  'lg.count': 'Số đoạn muốn lấy',
-  'lg.len': 'Mỗi đoạn dài (giây)',
-  'lg.lenFrom': 'từ',
-  'lg.lenTo': 'đến',
-  'lg.ratio': 'Khung reel',
-  'lg.caps': 'Video gốc đã có phụ đề cứng (giữ nguyên, không chồng thêm phụ đề)',
-  'lg.style': 'Kiểu edit chung',
-  'lg.styleSub': 'Áp cho mọi đoạn. Mỗi đoạn đổi riêng được ở màn duyệt.',
-  'lg.styleMore': 'Xem tất cả kiểu',
-  'lg.styleLess': 'Thu gọn',
-  'lg.notes': 'Dặn AI (chủ đề muốn ưu tiên, đoạn cần tránh)',
-  'lg.notesPh': 'Ví dụ: ưu tiên đoạn nói về giá card đồ hoạ, bỏ phần quảng cáo đầu video',
-  'lg.names': 'Tên riêng (cách nhau dấu phẩy)',
-  'lg.namesPh': 'Ví dụ: ROG Astral, RTX 5080',
-  'lg.auto': 'Quét xong tự dựng luôn',
-  'lg.autoN': 'đoạn điểm cao nhất',
-  'lg.go': 'Quét clip',
-  'lg.sending': 'Đang gửi…',
-  'lg.uploading': 'Đang tải lên {p}%',
-  'lg.needSrc': 'Chưa có nguồn video.',
-  'lg.needPath': 'Dán đường dẫn file video trên máy.',
-  'lg.needUrl': 'Dán link video YouTube.',
-  'lg.badUrl': 'Chỉ nhận link youtube.com hoặc youtu.be.',
-  'lg.needFile': 'Chọn file video.',
-  'lg.badLen': 'Độ dài: "đến" phải lớn hơn "từ".',
-  'lg.badMin': 'Độ dài "từ": 10–120 giây.',
-  'lg.badMax': 'Độ dài "đến": 15–180 giây.',
-  'lg.badCount': 'Số reel: 1–40.',
-  'lg.listH': 'Clip dài đã quét',
-  'lg.listEmpty': 'Chưa có clip dài nào.',
-  'lg.notReady': 'Cần cài phần Edit video trước (tab "Edit video của bạn").',
-  'lg.back': 'Các clip dài',
-  'lg.st.queued': 'Đang chờ',
-  'lg.st.downloading': 'Đang tải về',
-  'lg.st.scanning': 'Đang quét',
-  'lg.st.selecting': 'Đang chọn đoạn',
-  'lg.st.ready': 'Chờ duyệt',
-  'lg.st.building': 'Đang dựng',
-  'lg.st.done': 'Đã dựng',
-  'lg.st.interrupted': 'Bị ngắt',
-  'lg.st.error': 'Lỗi',
-  'lg.st.partial': 'Dựng xong một phần',
-  'lg.moreTools': 'Thêm',
-  'lg.st.failed': 'Dựng lỗi hết',
-  'lg.apiFallback': 'Khoá API lỗi, đang dùng OpenCode. Sửa khoá ở "Kiểm tra máy".',
-  'lg.stage.download': 'Tải video',
-  'lg.stage.preview': 'Chuẩn bị',
-  'lg.stage.transcribe': 'Nghe lời',
-  'lg.stage.visual': 'Xem hình',
-  'lg.stage.select': 'Chọn đoạn hay',
-  'lg.stop': 'Dừng',
-  'lg.resume': 'Chạy tiếp',
-  'lg.delete': 'Xoá hồ sơ',
-  'lg.confirmDel': 'Xoá hồ sơ clip dài này? Reel đã dựng vẫn giữ trong "Các bản đã dựng".',
-  'lg.scanWait': 'Máy đang nghe và xem toàn bộ video. Clip 1 tiếng mất khoảng 10–15 phút. Có thể đóng tab, quay lại sau.',
-  'lg.cands': '{n} đoạn',
-  'lg.picked': 'Đã chọn {n}/{m}',
-  'lg.buildPicked': 'Dựng {n} đoạn đã chọn',
-  'lg.buildTop': 'Tự dựng {n} đoạn điểm cao nhất',
-  'lg.findMore': 'Tìm thêm đoạn',
-  'lg.findAsk': 'Muốn AI tìm thêm đoạn kiểu gì? (để trống = tìm thêm như cũ)',
-  'lg.add': 'Thêm đoạn tự chọn',
-  'lg.addFrom': 'Từ (phút:giây)',
-  'lg.addTo': 'Đến',
-  'lg.addGo': 'Thêm',
-  'lg.badTime': 'Giờ không hợp lệ. Viết kiểu 12:30.',
-  'lg.badOrder': '"Đến" phải sau "Từ".',
-  'lg.score': 'Điểm {s}/100',
-  'lg.rank': 'Hạng {n}',
-  'lg.manual': 'Tự thêm',
-  'lg.play': 'Xem đoạn này',
-  'lg.pickOne': 'Chọn dựng',
-  'lg.styleOne': 'Kiểu edit',
-  'lg.styleSame': 'Theo kiểu chung',
-  'lg.inEarlier': 'Bắt đầu sớm hơn 1 chữ',
-  'lg.inLater': 'Bắt đầu muộn hơn 1 chữ',
-  'lg.outEarlier': 'Kết thúc sớm hơn 1 chữ',
-  'lg.outLater': 'Kết thúc muộn hơn 1 chữ',
-  'lg.sIn': 'Đầu',
-  'lg.sOut': 'Cuối',
-  'lg.sInA': 'Bắt đầu đoạn từ câu này',
-  'lg.sOutA': 'Kết thúc đoạn ở câu này',
-  'lg.wordsHint': 'Bấm câu để nghe. "Đầu"/"Cuối" dời điểm vào/ra tới đúng mép câu.',
-  'lg.inLbl': 'Đầu',
-  'lg.outLbl': 'Cuối',
-  'lg.words': 'Lời trong đoạn',
-  'lg.treatH': 'Cách xử lý',
-  'lg.auto2': 'Tự động',
-  'lg.tr.reframe': 'Khung',
-  'lg.tr.captions': 'Phụ đề',
-  'lg.tr.graphics': 'Đồ hoạ',
-  'lg.tr.cut': 'Cắt',
-  'lg.v.reframe.face': 'Bám mặt',
-  'lg.v.reframe.fill': 'Lấp khung',
-  'lg.v.reframe.none': 'Giữ khung',
-  'lg.v.captions.on': 'Có phụ đề',
-  'lg.v.captions.off': 'Không phụ đề',
-  'lg.v.graphics.on': 'Có đồ hoạ',
-  'lg.v.graphics.off': 'Không đồ hoạ',
-  'lg.v.cut.tidy': 'Cắt khoảng lặng',
-  'lg.v.cut.keep': 'Giữ nguyên lời',
-  'lg.why.hasCaptions': 'video gốc có phụ đề',
-  'lg.why.ratioSame': 'cùng khung với bản ra',
-  'lg.why.ratioDiff': 'khác khung, lấp nền mờ',
-  'lg.why.noCaptions': 'chưa có phụ đề',
-  'lg.why.noFace': 'không thấy mặt người',
-  'lg.why.smallFace': 'mặt nhỏ trong khung',
-  'lg.why.multi': '2 người cùng khung',
-  'lg.why.multicam': 'nhiều góc máy',
-  'lg.why.oneFace': '1 người nói',
-  'lg.w.tightIn': 'Đầu đoạn sát câu trước, có thể bị cụt',
-  'lg.w.tightOut': 'Cuối đoạn sát câu sau, có thể bị cụt',
-  'lg.w.short': 'Ngắn hơn độ dài bạn đặt',
-  'lg.w.long': 'Dài hơn độ dài bạn đặt',
-  'lg.w.tooLong': 'Quá 3 phút, nên cắt ngắn',
-  'lg.w.multi': 'Có 2 người cùng khung: bản này bám người rõ nhất, chưa tự đổi theo người đang nói',
-  'lg.reel.queued': 'Chờ dựng',
-  'lg.reel.building': 'Đang dựng {p}%',
-  'lg.reel.done': 'Đã dựng',
-  'lg.reel.error': 'Dựng lỗi',
-  'lg.reel.gone': 'Reel đã bị xoá',
-  'lg.openStudio': 'Mở trong Studio',
-  'lg.tokens': 'AI: {c} lượt, {i} token vào / {o} token ra',
-  'lg.usd': ' · khoảng ${u}',
-  'lg.noCands': 'Chưa tìm được đoạn nào. Thử "Tìm thêm đoạn" với lời dặn khác, hoặc tự thêm đoạn.',
-  'lg.del': 'Xoá đoạn',
-  'lg.log': 'Nhật ký',
-  'lg.dur': '{d} · {n} đoạn · {r} reel',
-}, {
+I.extend({}, {
   'lg.h1': 'Cut a long video into reels',
   'lg.sub': 'Podcasts, livestreams, long talks: AI listens to all of it, picks moments that stand on their own, scores them and says why. You review, then build them into reels.',
   'lg.src': 'Video source',
@@ -322,7 +170,7 @@ const root = $('#longTab');
 const styleById = (id) => S.styles.find((s) => s.id === id);
 const fmtNum = (n) => Number(n || 0).toLocaleString(I.locale);
 
-// ---- khung trang (dựng 1 lần) ----
+// ---- page shell (built once) ----
 const wrap = el('div', 'lg-shell');
 const err = el('p', 'err', null, { role: 'alert' });
 const viewNew = el('div', 'lg-new');
@@ -339,7 +187,7 @@ function field(labelKey, control, id, hint) {
   return f;
 }
 const txt = (tag, cls, key, attrs) => { const e = el(tag, cls, t(key), attrs); e.dataset.i18n = key; return e; };
-// lỗi ngay dưới ô: <p class="err lg-ferr" id="<ô>Err">, ô có aria-invalid + aria-describedby; focus + cuộn tới ô
+// error right under the field: <p class="err lg-ferr" id="<field>Err">, the field gets aria-invalid + aria-describedby; focus + scroll to the field
 const ferrBox = (control) => control.closest('.lg-f') || control.closest('.lg-pane') || control.closest('.lg-add') || control.parentElement;
 function fieldErr(control, msg, { focus = true } = {}) {
   const id = control.id + 'Err';
@@ -359,10 +207,10 @@ function fieldErr(control, msg, { focus = true } = {}) {
     control.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 }
-// gõ lại / chọn lại → xoá lỗi của ô đó
+// typing / choosing again → clears that field's error
 const clearOnEdit = (...cs) => cs.forEach((c) => ['input', 'change'].forEach((ev) => c.addEventListener(ev, () => fieldErr(c, ''))));
 
-// --- màn nhập ---
+// --- input screen ---
 const h1 = txt('h1', null, 'lg.h1');
 const sub = txt('p', 'cr-sub', 'lg.sub');
 const srcBox = el('section', 'lg-card');
@@ -435,7 +283,7 @@ moreBox.append(field('lg.notes', inNotes, 'lgNotes'), field('lg.names', inNames,
 
 const goRow = el('div', 'lg-go');
 const goBtn = el('button', 'btn pri cr-go', null, { type: 'button' }); goBtn.append(icon('mag'), el('span', null, t('lg.go')));
-goBtn.disabled = true; // bật khi /api/long-options trả ready
+goBtn.disabled = true; // enabled when /api/long-options returns ready
 goRow.append(err, goBtn);
 const setupNote = el('p', 'lg-warn', null, { role: 'status' }); setupNote.hidden = true;
 
@@ -443,7 +291,7 @@ const listH = el('div', 'cr-listh'); listH.append(txt('h2', null, 'lg.listH'), e
 const listBox = el('div', 'lg-list');
 viewNew.append(h1, sub, setupNote, srcBox, optBox, styBox, moreBox, goRow, listH, listBox);
 
-// ---- nguồn ----
+// ---- source ----
 function paintSrc() {
   $$('.lg-segb', seg).forEach((b) => { const on = b.dataset.src === S.src; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); b.tabIndex = on ? 0 : -1; });
   [pathPane, urlPane, upPane].forEach((p) => { p.hidden = p.dataset.pane !== S.src; });
@@ -463,7 +311,7 @@ function paintYt(st = S.opts?.ytdlp) {
   const inst = st.install || {};
   if (inst.running) {
     ytText.textContent = t('lg.yt.installing'); ytBtn.hidden = true;
-    S.ytTimer = setTimeout(async () => { try { const r = await getJSON('/api/long-ytdlp'); S.opts.ytdlp = { ...r.status, install: r }; } catch { /* bỏ qua */ } paintYt(); }, 2000);
+    S.ytTimer = setTimeout(async () => { try { const r = await getJSON('/api/long-ytdlp'); S.opts.ytdlp = { ...r.status, install: r }; } catch { /* ignore */ } paintYt(); }, 2000);
     return;
   }
   if (inst.error && !st.installed) { ytText.textContent = t('lg.yt.fail', { e: I.srv(inst.error) }); ytBtn.hidden = false; ytBtn.textContent = t('lg.yt.install'); return; }
@@ -483,7 +331,7 @@ ytBtn.addEventListener('click', async () => {
   ytBtn.disabled = false; paintYt();
 });
 
-// ---- khung, kiểu ----
+// ---- frame, style ----
 function paintRatio() {
   $$('.ratio', ratioRow).forEach((b) => { const on = b.dataset.ratio === S.ratio; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
 }
@@ -519,7 +367,7 @@ styLib.addEventListener('keydown', (e) => {
 });
 styMore.addEventListener('click', () => { S.allStyles = !S.allStyles; paintStyles(); });
 
-// ---- gửi ----
+// ---- sending ----
 function params() {
   const minSec = Math.round(Number(inMin.value)); const maxSec = Math.round(Number(inMax.value));
   ls.set('lumreels.lg.lang', selLang.value); ls.set('lumreels.lg.count', Number(inCount.value)); ls.set('lumreels.lg.min', minSec); ls.set('lumreels.lg.max', maxSec);
@@ -561,7 +409,7 @@ goBtn.addEventListener('click', async () => {
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) $('span', goBtn).textContent = t('lg.uploading', { p: Math.round((e.loaded / e.total) * 100) }); };
   xhr.onload = () => {
     setSending(false);
-    let j = {}; try { j = JSON.parse(xhr.responseText); } catch { /* bỏ qua */ }
+    let j = {}; try { j = JSON.parse(xhr.responseText); } catch { /* ignore */ }
     if (xhr.status !== 202) { showFormErr(serverErrField(j.error, 'upload'), j.error ? I.srv(j.error) : t('err.status', { s: xhr.status })); return; }
     S.file = null; fileName.textContent = ''; openLong(j.id, j);
   };
@@ -569,12 +417,12 @@ goBtn.addEventListener('click', async () => {
   xhr.send(fd);
 });
 
-// ---- danh sách hồ sơ ----
+// ---- project list ----
 async function loadList() {
   try { S.list = await getJSON('/api/longs'); } catch { S.list = []; }
   paintList();
 }
-// trạng thái hiện: lần dựng có reel lỗi → "một phần" (vàng), không reel nào xong → "lỗi hết" (đỏ)
+// current status: build with a failed reel → "partial" (yellow), no reel finished → "all failed" (red)
 function stOf(status, result) { return status === 'done' && result === 'partial' ? 'partial' : status === 'error' && result === 'failed' ? 'failed' : status; }
 function stPill(status, result) {
   const k = stOf(status, result);
@@ -594,7 +442,7 @@ function paintList() {
 }
 listBox.addEventListener('click', (e) => { const a = e.target.closest('.lg-item'); if (!a) return; e.preventDefault(); openLong(a.dataset.id); });
 
-// ---- một hồ sơ ----
+// ---- one project ----
 const oneHead = el('div', 'lg-head');
 const backBtn = el('button', 'cr-link lg-backb', null, { type: 'button' }); backBtn.append(icon('back'), txt('span', null, 'lg.back'));
 const oneTitle = el('h1', 'lg-title');
@@ -619,7 +467,7 @@ const topN = el('input', 'ed-in mono lg-topn', null, { type: 'number', min: '1',
 const bTop = el('button', 'btn ghost', null, { type: 'button' });
 const topWrap = el('span', 'lg-topw'); topWrap.append(topN, bTop);
 const bFind = txt('button', 'btn ghost', 'lg.findMore', { type: 'button' });
-// màn hẹp: thanh dính chỉ còn "đã chọn" + Dựng + nút mở thêm (≤ ~70 px); mở ra thì hết dính để không che danh sách
+// narrow screen: the sticky bar keeps only "picked" + Build + a more button (≤ ~70 px); when open it stops sticking so it doesn't cover the list
 const bMore = el('button', 'btn ghost lg-tmore', null, { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'lgToolsMore' });
 bMore.append(txt('span', null, 'lg.moreTools'));
 const toolsMore = el('div', 'lg-tmorebox', null, { id: 'lgToolsMore' });
@@ -678,7 +526,7 @@ function paintOne() {
   oneTitle.textContent = v.source?.title || v.source?.name || v.id;
   const meta = [v.source?.duration ? fmtDur(v.source.duration) : null, v.source?.width ? `${v.source.width}×${v.source.height}` : null, v.lang?.detected ? v.lang.detected.toUpperCase() : null].filter(Boolean).join(' · ');
   oneMeta.replaceChildren(stPill(v.status, v.build?.result), document.createTextNode(meta ? ' ' + meta : ''));
-  // tiến độ quét
+  // scan progress
   const scanning = ['queued', 'downloading', 'scanning', 'selecting'].includes(v.status) || ((v.status === 'interrupted' || v.status === 'error') && !v.candidates?.length);
   progBox.hidden = !scanning && v.status !== 'building';
   const st = v.stages || {};
@@ -699,7 +547,7 @@ function paintOne() {
   progErr.textContent = v.status === 'error' ? I.srv(v.error || '') : '';
   bStop.hidden = !busy; bResume.hidden = !(v.status === 'interrupted' || v.status === 'error');
   bLogP.textContent = (v.log || []).join('\n');
-  // ứng viên
+  // candidates
   const cands = v.candidates || [];
   const review = cands.length > 0 || v.status === 'ready';
   tools.hidden = !review; addBox.hidden = !review; usageLine.hidden = !review;
@@ -735,7 +583,7 @@ const reelSt = (r) => (['cutting', 'running'].includes(r?.status) ? 'building' :
 const reelFrac = (r) => (r.stepTotal ? Math.min(1, ((r.stepIndex || 0) + (r.pct || 0) / 100) / r.stepTotal) : 0);
 
 function paintCands(cands, v) {
-  // đang mở ô chọn trong 1 thẻ (vẽ lại 1,5 s/lần lúc dựng sẽ đóng nó) → để lượt sau
+  // a select is open inside a card (redrawing every 1.5 s while building would close it) → leave it for the next pass
   const ae = document.activeElement;
   if (ae && candBox.contains(ae) && ae.tagName === 'SELECT' && candBox.childElementCount) return;
   const focusId = document.activeElement?.closest?.('.lg-c')?.dataset.id;
@@ -772,7 +620,7 @@ function candCard(c, v) {
   body.append(tb);
   const warns = [...(c.warnings || []), ...(c.treat?.multi ? ['multi'] : [])];
   if (warns.length) { const ul = el('ul', 'lg-warns'); warns.forEach((w) => { const li = el('li'); li.append(icon('warn'), el('span', null, t('lg.w.' + w))); ul.append(li); }); body.append(ul); }
-  // hàng điều khiển
+  // control row
   const ctl = el('div', 'lg-ctl');
   const pk = el('label', 'ed-check lg-pk');
   const cb = el('input', null, null, { type: 'checkbox', 'data-k': 'picked' }); cb.checked = !!c.picked; cb.disabled = busy || c.reel?.status === 'done';
@@ -785,7 +633,7 @@ function candCard(c, v) {
   nud.append(el('span', 'lg-lab', t('lg.inLbl')), nb('in-1', 'left', 'lg.inEarlier'), nb('in+1', 'right', 'lg.inLater'), el('span', 'lg-lab', t('lg.outLbl')), nb('out-1', 'left', 'lg.outEarlier'), nb('out+1', 'right', 'lg.outLater'));
   ctl.append(pk, sel, nud);
   body.append(ctl);
-  // cách xử lý (ghi đè)
+  // treatment (override)
   const det = el('details', 'lg-treat');
   if (S.open.has(c.id + ':t')) det.open = true;
   det.append(el('summary', null, t('lg.treatH')));
@@ -799,7 +647,7 @@ function candCard(c, v) {
   det.append(tg);
   det.addEventListener('toggle', () => { if (det.open) S.open.add(c.id + ':t'); else S.open.delete(c.id + ':t'); });
   body.append(det);
-  // lời trong đoạn
+  // words in this clip
   const wd = el('details', 'lg-words');
   if (S.open.has(c.id + ':w')) wd.open = true;
   wd.append(el('summary', null, t('lg.words')));
@@ -848,7 +696,7 @@ function paintWords(box, sents, c) {
   }));
 }
 
-// ---- thao tác trên thẻ ----
+// ---- actions on cards ----
 async function patch(cid, body) {
   try {
     const r = await fetch(`/api/longs/${encodeURIComponent(S.id)}/candidates/${encodeURIComponent(cid)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -862,7 +710,7 @@ function playRange(c) {
   if (!vid.src) return;
   player.hidden = false;
   S.playEnd = c.end;
-  try { vid.currentTime = c.start; } catch { /* bỏ qua */ }
+  try { vid.currentTime = c.start; } catch { /* ignore */ }
   vid.play().catch(() => {});
   player.scrollIntoView({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
@@ -875,7 +723,7 @@ candBox.addEventListener('click', (e) => {
   if (s) { if (!vid.src) return; player.hidden = false; S.playEnd = null; vid.currentTime = Number(s.dataset.s) || 0; vid.play().catch(() => {}); return; }
   const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
   if (k === 'play') playRange(c);
-  else if (k === 'studio') { try { sessionStorage.setItem('lumreels.back', 'long:' + S.id); } catch { /* bỏ qua */ } }
+  else if (k === 'studio') { try { sessionStorage.setItem('lumreels.back', 'long:' + S.id); } catch { /* ignore */ } }
   else if (k === 'sin' || k === 'sout') { const sid = Number(e.target.closest('[data-id]').dataset.id); const [a, b] = c.sent; patch(c.id, { sent: k === 'sin' ? [sid, b] : [a, sid] }); }
   else if (/^(in|out)[+-]1$/.test(k)) { const [, side, sign] = /^(in|out)([+-])1$/.exec(k); patch(c.id, { nudge: { [side]: sign === '+' ? 1 : -1 } }); }
   else if (k === 'del') {
@@ -909,7 +757,7 @@ bFind.addEventListener('click', () => {
   if (ins === null) return;
   act('find', ins.trim() ? { instruction: ins.trim().slice(0, 500) } : {}, bFind);
 });
-// kiểu chung cho lần dựng này (đoạn đã chọn kiểu riêng giữ kiểu riêng)
+// shared style for this build (clips with their own style keep it)
 allStyleSel.addEventListener('change', () => { S.buildStyle = allStyleSel.value; });
 const styleBody = () => (S.buildStyle && S.buildStyle !== S.v?.params?.style ? { style: S.buildStyle } : {});
 clearOnEdit(addFrom, addTo);
@@ -933,7 +781,7 @@ bDel.addEventListener('click', async () => {
   } catch (e) { oneErr.textContent = I.srv(e.message); }
 });
 
-// ---- nạp / định tuyến trong tab ----
+// ---- loading / routing inside the tab ----
 async function init() {
   try { S.opts = await getJSON('/api/long-options'); } catch { S.noServer = true; setupNote.hidden = false; setupNote.textContent = t('ed.noServer'); return; }
   try { const o = await getJSON('/api/edit-options'); S.styles = o.styles || []; } catch { S.styles = []; }
@@ -951,7 +799,7 @@ window.addEventListener('lumreels:tab', (e) => {
   if (e.detail?.tab !== 'long') { clearTimeout(S.timer); vid.pause(); return; }
   if (!S.opts && !S.noServer) init().then(route); else { route(); if (!S.id) loadList(); else poll(); }
 });
-window.addEventListener('lumreels:packs', async () => { try { const o = await getJSON('/api/edit-options'); S.styles = o.styles || []; paintStyles(); } catch { /* bỏ qua */ } });
+window.addEventListener('lumreels:packs', async () => { try { const o = await getJSON('/api/edit-options'); S.styles = o.styles || []; paintStyles(); } catch { /* ignore */ } });
 window.addEventListener('lumreels:lang', () => {
   inPath.placeholder = t('lg.pathPh'); inUrl.placeholder = t('lg.urlPh'); inNotes.placeholder = t('lg.notesPh'); inNames.placeholder = t('lg.namesPh');
   autoN.setAttribute('aria-label', t('lg.autoN')); topN.setAttribute('aria-label', t('lg.autoN')); allStyleSel.setAttribute('aria-label', t('lg.style'));
@@ -961,5 +809,5 @@ window.addEventListener('lumreels:lang', () => {
   if (!S.sending) $('span', goBtn).textContent = t('lg.go');
   paintYt(); paintStyles(); if (S.list) paintList(); if (S.v) paintOne();
 });
-// create.js chạy trước (module theo thứ tự): tab đã mở sẵn lúc tải trang → tự nạp
+// create.js runs first (modules in order): the tab was already open when the page loaded → load it ourselves
 if (!root.hidden) window.dispatchEvent(new CustomEvent('lumreels:tab', { detail: { tab: 'long' } }));

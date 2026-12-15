@@ -1,12 +1,12 @@
-/* LumReels scene runtime — nạp trong mọi cảnh bằng <script src="./lib/runtime/scene.js"></script>
+/* LumReels scene runtime - loaded into every scene with <script src="./lib/runtime/scene.js"></script>
  *
- * Cảnh gọi:  VideoScene.define({ duration: 8, fps: 30, width: 1080, height: 1920, render(t) { ... } })
- *   - render(t) vẽ TOÀN BỘ khung tại giây t (tất định, không phụ thuộc khung trước).
- *   - Có thể gọi lại nhiều lần, theo thứ tự bất kỳ (seek lùi, nhảy cóc).
+ * A scene calls:  VideoScene.define({ duration: 8, fps: 30, width: 1080, height: 1920, render(t) { ... } })
+ *   - render(t) draws the WHOLE frame at second t (deterministic, independent of the previous frame).
+ *   - It may be called many times, in any order (backwards seek, jumps).
  *
- * Runtime xuất ra:
+ * The runtime exposes:
  *   window.__scene = { duration, fps, width, height, seek(t) -> Promise, ready -> Promise }
- *   window.__timelines.main = GSAP timeline (paused) để HyperFrames seek được cùng hàm render.
+ *   window.__timelines.main = GSAP timeline (paused) so HyperFrames can seek through the same render function.
  */
 (function () {
   'use strict';
@@ -14,11 +14,11 @@
   var ready = new Promise(function (r) { readyResolve = r; });
   window.__timelines = window.__timelines || {};
 
-  // Không dùng requestAnimationFrame (HyperFrames cấm vì chạy theo đồng hồ thật).
+  // No requestAnimationFrame (HyperFrames forbids it because it runs on the real clock).
   function nextFrame() { return Promise.resolve(); }
 
   function define(opts) {
-    if (!opts || typeof opts.render !== 'function') throw new Error('VideoScene.define cần render(t)');
+    if (!opts || typeof opts.render !== 'function') throw new Error('VideoScene.define needs render(t)');
     var duration = Number(opts.duration) || 8;
     var fps = Number(opts.fps) || 30;
     var width = Number(opts.width) || 1080;
@@ -40,16 +40,16 @@
       if (!setupDone) return;
       opts.render(t);
     }
-    // setup chạy ĐỒNG BỘ ngay trong define để seek đầu tiên đã có DOM đầy đủ.
+    // setup runs SYNCHRONOUSLY inside define so the first seek already has a complete DOM.
     var setupResult = null;
-    try { setupResult = opts.setup ? opts.setup() : null; } catch (e) { console.error('[scene] setup lỗi', e); }
+    try { setupResult = opts.setup ? opts.setup() : null; } catch (e) { console.error('[scene] setup error', e); }
     if (setupResult && typeof setupResult.then === 'function') {
       setupResult.then(function () { setupDone = true; draw(last); });
     } else {
       setupDone = true;
     }
 
-    // Cầu nối HyperFrames: timeline GSAP paused, một tween proxy gọi render(t).
+    // HyperFrames bridge: a paused GSAP timeline, with one proxy tween calling render(t).
     if (window.gsap) {
       var proxy = { t: 0 };
       var tl = window.gsap.timeline({ paused: true });
@@ -59,7 +59,7 @@
 
     Promise.all([fontsReady(), setupResult])
       .then(function () { setupDone = true; draw(last); readyResolve(true); })
-      .catch(function (e) { console.error('[scene] setup lỗi', e); readyResolve(false); });
+      .catch(function (e) { console.error('[scene] setup error', e); readyResolve(false); });
     draw(0);
 
     window.__scene = {
@@ -70,7 +70,7 @@
     return window.__scene;
   }
 
-  // ---- tiện ích tất định cho cảnh ----
+  // ---- deterministic helpers for scenes ----
   function mulberry32(seed) {
     var a = seed >>> 0;
     return function () {
@@ -101,8 +101,8 @@
 
   // ---- font ----
   var VI_SAMPLE = 'ẮẰẲẴẶ ẤẦẨẪẬ ĐƯƠ Ữ Ỷ Ệ Ọ đươ ệọ 0123456789';
-  /** Chờ font tải xong. specs: mảng chuỗi CSS font ("800 120px 'Barlow Condensed'"); bỏ trống = mọi font
-   *  mà các phần tử chữ trong trang đang dùng. Dùng TRƯỚC khi vẽ chữ lên canvas/WebGL. */
+  /** Waits until the fonts are loaded. specs: array of CSS font strings ("800 120px 'Barlow Condensed'"); empty = every font
+   *  used by the text elements on the page. Call BEFORE drawing text onto a canvas/WebGL. */
   function fontsReady(specs) {
     if (!document.fonts) return Promise.resolve();
     if (!specs) {
@@ -131,7 +131,7 @@
   }
   function firstFamily(ff) { return String(ff).split(',')[0].trim().replace(/^["']|["']$/g, ''); }
   var GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-sans-serif|ui-serif|ui-monospace|emoji|math)$/i;
-  /** Báo chữ đang hiển thị bằng font hệ thống / thiếu glyph. Engine gọi sau khi seek. */
+  /** Reports text currently rendered with a system font / missing glyphs. The engine calls this after a seek. */
   function fontReport() {
     var faces = {};
     document.fonts.forEach(function (f) {
@@ -148,26 +148,26 @@
       if (!text) return;
       var fam = firstFamily(cs.fontFamily);
       var base = cs.fontStyle + ' ' + cs.fontWeight + ' 100px ';
-      // Cỡ chữ thật trên khung (cạnh ngắn luôn 1080, tính cả scale của transform): < 28px khó đọc trên điện thoại.
+      // Real font size on the frame (the short edge is always 1080, including any transform scale): < 28px is hard to read on a phone.
       var fs = parseFloat(cs.fontSize) || 0;
       var r = el.getBoundingClientRect();
       var k = el.offsetHeight ? r.height / el.offsetHeight : 1;
       var eff = fs * (k > 0 && isFinite(k) ? k : 1);
       if (eff > 0 && eff < 28 && r.width > 0 && r.bottom > 0 && r.top < (window.innerHeight || 1920)) {
-        issues.push({ kind: 'FONT_SMALL', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'cỡ chữ ~' + Math.round(eff) + 'px < 28px, khó đọc trên điện thoại' });
+        issues.push({ kind: 'FONT_SMALL', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'font size ~' + Math.round(eff) + 'px < 28px, hard to read on a phone' });
       }
       if (text.indexOf('₫') >= 0) {
-        issues.push({ kind: 'FONT_DONG', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'ký hiệu "₫" nhiều font vẽ sai/lệch dòng — viết "đ" hoặc "VNĐ"' });
+        issues.push({ kind: 'FONT_DONG', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'many fonts draw the "₫" symbol wrong or misaligned — write "đ" or "VNĐ"' });
       }
       if (GENERIC.test(fam) || !faces[fam]) {
         issues.push({ kind: 'FONT_OUTSIDE', text: text.slice(0, 40), font: fam, weight: cs.fontWeight });
         return;
       }
       if (!document.fonts.check(base + '"' + fam + '"', text)) {
-        issues.push({ kind: 'FONT_FALLBACK', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'chưa tải/không có glyph' });
+        issues.push({ kind: 'FONT_FALLBACK', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'not loaded / missing glyphs' });
         return;
       }
-      // Ký tự thiếu glyph: đo 2 lần với 2 fallback khác nhau; chữ có đủ glyph thì bề ngang bằng nhau.
+      // Missing glyphs: measure twice with 2 different fallbacks; text with all glyphs present has the same width both times.
       ctx.font = base + '"' + fam + '", monospace'; var a = ctx.measureText(text).width;
       ctx.font = base + '"' + fam + '", serif'; var b = ctx.measureText(text).width;
       if (Math.abs(a - b) > 0.5) {
@@ -175,11 +175,11 @@
           ctx.font = base + '"' + fam + '", monospace'; var x = ctx.measureText(ch).width;
           ctx.font = base + '"' + fam + '", serif'; return Math.abs(x - ctx.measureText(ch).width) > 0.5;
         }).join('');
-        issues.push({ kind: 'FONT_FALLBACK', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'thiếu glyph: ' + bad });
+        issues.push({ kind: 'FONT_FALLBACK', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'missing glyphs: ' + bad });
       }
       var w = Number(cs.fontWeight);
       var ok = faces[fam].some(function (f) { return Math.abs(Number(f.weight) - w) <= 100; });
-      if (!ok) issues.push({ kind: 'FONT_WEIGHT', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'không có độ đậm này, trình duyệt tự làm đậm/mảnh giả' });
+      if (!ok) issues.push({ kind: 'FONT_WEIGHT', text: text.slice(0, 40), font: fam, weight: cs.fontWeight, why: 'this weight does not exist, the browser fakes bold/thin itself' });
     });
     return issues;
   }

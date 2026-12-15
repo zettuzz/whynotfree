@@ -1,6 +1,6 @@
-// Khối "Âm thanh": (1) trong form dựng — chọn nhạc nền, giọng đọc, tiếng động (có nút nghe thử);
-// (2) trong mỗi video đã dựng — đổi nhạc/giọng/tiếng động rồi trộn bản tiếng mới (không dựng lại hình), xem/tải các bản.
-// Tự chứa: tự nạp CSS, tự gắn vào #audioPanel và các thẻ .job trong #jobs. app.js chỉ đọc window.LumAudio.value().
+// "Audio" block: (1) in the build form — pick music, voice, sound effects (with preview buttons);
+// (2) on every finished video — swap music/voice/sound effects and mix a new audio version (without re-rendering the picture), preview or download each version.
+// Self-contained: loads its own CSS, mounts into #audioPanel and the .job cards inside #jobs. app.js only reads window.LumAudio.value().
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,7 +15,7 @@
   const loadOpts = () => fetch('/api/audio/options').then((r) => r.json()).then((o) => (opts = o)).catch(() => null);
   const optsP = loadOpts();
 
-  // ---------- nghe thử (1 trình phát chung) ----------
+  // ---------- previews (one shared player) ----------
   const player = new Audio();
   let playingBtn = null;
   const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
@@ -47,20 +47,20 @@
     }
   }
 
-  // ---------- 3 điều khiển dùng chung ----------
+  // ---------- the 3 shared controls ----------
   let uid = 0;
   function controlsHtml(cur = {}, { keepLabel = false } = {}) {
     const id = 'ap' + (++uid);
     const keep = keepLabel ? `<option value="">${esc(t('ap.keep'))}</option>` : '';
-    const music = (opts?.music || [{ id: 'auto', name: 'Tự chọn theo mẫu' }]).map((m) =>
+    const music = (opts?.music || [{ id: 'auto', name: 'Auto (by template)' }]).map((m) =>
       `<option value="${esc(m.id)}" ${cur.music === m.id ? 'selected' : ''}>${esc(m.id === 'auto' || m.id === 'none' ? srv(m.name) : m.id + ' — ' + (I.lang === 'en' && m.descEn ? m.descEn : srv(m.desc || '')))}</option>`).join('');
-    // giọng nhóm theo ngôn ngữ (<optgroup> Tiếng Việt / English); auto/none đứng đầu, không nhóm.
-    // Giọng Anh đã có vùng + giới trong tên ("Heart (US, nữ)") nên chỉ thêm kiểu giọng.
+    // voices are grouped by language (<optgroup> Vietnamese / English); auto/none come first, ungrouped.
+    // English voices already carry region + gender in the name ("Heart (US, female)"), so only the voice style is appended.
     const vOpt = (v) => `<option value="${esc(v.id)}" ${cur.voice === v.id ? 'selected' : ''}>${esc(!v.engine ? srv(v.name)
       : v.lang === 'en' ? `${srv(v.name)} · ${srv(v.style)}` : `${v.name} · ${srv(v.gender)}, ${srv(v.region)} · ${srv(v.style)}`)}</option>`;
-    const allV = opts?.voices || [{ id: 'auto', name: 'Theo mẫu (chỉ đọc khi mẫu có lời)' }];
-    const langs = opts?.langs || [{ id: 'vi', name: 'Tiếng Việt' }, { id: 'en', name: 'English' }];
-    // "Giọng của tôi" (giọng nhân bản, v.mine) đứng nhóm riêng, trước các nhóm ngôn ngữ
+    const allV = opts?.voices || [{ id: 'auto', name: 'Template default (only if it has a script)' }];
+    const langs = opts?.langs || [{ id: 'vi', name: 'Vietnamese' }, { id: 'en', name: 'English' }];
+    // "My voices" (cloned voices, v.mine) get their own group, ahead of the language groups
     const mine = allV.filter((v) => v.mine);
     const mineOpt = (v) => `<option value="${esc(v.id)}" ${cur.voice === v.id ? 'selected' : ''}>${esc(v.name)} · ${esc(t('vc.optTag'))}</option>`;
     const voices = allV.filter((v) => !v.engine).map(vOpt).join('')
@@ -99,18 +99,11 @@
     });
   }
 
-  // ---------- (1) form dựng ----------
+  // ---------- (1) build form ----------
   const mount = document.getElementById('audioPanel');
-  /** Vẽ lại form dựng với lựa chọn cur; gắn lại khối "Giọng của tôi" (voice-clone.js) ngay dưới ô giọng đọc. */
+  /** Repaint the build form with the current choices. */
   function renderMount(cur) {
     mount.innerHTML = `<div class="ap-title">${esc(t('ap.title'))}</div>` + controlsHtml(cur);
-    attachVoices();
-  }
-  function attachVoices() {
-    const vc = window.LumVoices?.el;
-    if (!mount || !vc) return;
-    const row = $('[data-ap="voice"]', mount)?.closest('.ap-row');
-    if (row) row.after(vc);
   }
   if (mount) {
     mount.classList.add('ap');
@@ -119,9 +112,9 @@
     wirePreview(mount);
   }
   window.LumAudio = {
-    /** Giá trị cho POST /api/jobs: { music, voice, sfx }. */
+    /** Payload for POST /api/jobs: { music, voice, sfx }. */
     value: () => (mount && $('[data-ap="music"]', mount) ? readControls(mount) : undefined),
-    /** Tải lại danh sách giọng (sau khi thêm/xoá/đổi tên giọng nhân bản). selectVoice: chọn luôn giọng này. */
+    /** Reload the voice list (after adding, removing or renaming a cloned voice). selectVoice: also select that voice. */
     reload: async (selectVoice) => {
       await loadOpts();
       if (mount && $('[data-ap="music"]', mount)) {
@@ -130,10 +123,9 @@
         renderMount(cur);
       }
     },
-    attachVoices,
   };
 
-  // ---------- (2) mỗi video đã dựng ----------
+  // ---------- (2) each finished video ----------
   const VOICE_NAME = (id) => (id === 'auto' ? t('ap.vAuto') : id === 'none' ? t('ap.vNone') : srv((opts?.voices || []).find((v) => v.id === id)?.name || id));
   function versionsHtml(j) {
     const vs = j.versions || [];
@@ -142,7 +134,7 @@
       <div class="ap-ver ${v.current ? 'cur' : ''}"><span>${esc(t('ap.ver', { n: v.n }))}${v.current ? esc(t('ap.latest')) : ''}${v.audio ? ` · ${esc(v.audio.music)} · ${esc(VOICE_NAME(v.audio.voice))}${v.audio.sfx === false ? esc(t('ap.noSfx')) : ''}` : ''}</span>
         <button type="button" class="mini" data-ver="${esc(v.url)}">${esc(t('ap.view'))}</button><a class="mini" href="${esc(v.url)}" download>${esc(t('ap.dl'))}</a></div>`).join('')}</div>`;
   }
-  // cur: giữ lựa chọn đang có trên form (khi đổi ngôn ngữ), không thì lấy theo job.
+  // cur: keep the current form choices (across a language change), otherwise follow the job.
   async function fillJob(details, id, cur) {
     await optsP;
     const j = await (await fetch('/api/jobs/' + id)).json();
@@ -204,7 +196,7 @@
     scan();
   }
 
-  // Đổi VI/EN: vẽ lại khối âm thanh, giữ lựa chọn đang chọn.
+  // Language switch: repaint the audio block, keeping the current choices.
   window.addEventListener('lumreels:lang', () => {
     if (mount) {
       const title = `<div class="ap-title">${esc(t('ap.title'))}</div>`;

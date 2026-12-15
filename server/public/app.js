@@ -1,4 +1,4 @@
-// UI 1 trang: lưới mẫu, ô nội dung, danh sách job. Không framework. Chữ giao diện lấy từ i18n.js (window.I18N).
+// Single-page UI: template grid, script box, job list. No framework. Interface text comes from i18n.js (window.I18N).
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -8,11 +8,15 @@
   const RUNNING = ['queued', 'generating', 'previewing', 'rendering'];
   const CATS = ['faceless', 'ads', 'multi-style', 'viet-nam'];
   const catName = (c) => (CATS.includes(c) ? t('cat.' + c) : c);
-  // Nhãn nguồn của mẫu (L13): gốc / của tôi (tự tạo) / cộng đồng (gói nhập). Chữ của gói chỉ vào textContent (L9).
+  // Template source label (L13): built-in / mine (self-made) / community (imported pack). Pack text only goes into textContent (L9).
   const SOURCES = ['builtin', 'local', 'pack'];
   const srcOf = (x) => (SOURCES.includes(x?.source) ? x.source : 'builtin');
-  const srcLabel = (x) => t('src.' + srcOf(x));
-  /** Tạo phần tử: props {class, text, attrs:{}, data:{}}; con là phần tử hoặc chuỗi (thành nút chữ). */
+  // Template 165 was authored here by us, not shipped by WhynotFree → show/sort/hide it with "Mine".
+  // (Only the display group changes: srcOf still reports 'builtin' for restrictions and pack-lock notes.)
+  const ADDED_BY_US = new Set(['165', '166', '167', '168', '169', '170', '171', '172', '173', '174', '175', '176', '177', '178', '179', '180', '181']);
+  const groupOf = (x) => (ADDED_BY_US.has(String(x?.id)) ? 'local' : srcOf(x));
+  const srcLabel = (x) => t('src.' + groupOf(x));
+  /** Create an element: props {class, text, attrs:{}, data:{}}; children are elements or strings (which become text nodes). */
   function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);
     if (props.class) el.className = props.class;
@@ -22,17 +26,23 @@
     for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
     return el;
   }
-  const srcBadge = (x) => h('span', { class: 'src src-' + srcOf(x), text: srcLabel(x) });
-  // Tên/mô tả mẫu: bản tiếng Anh (nameEn, genreEn, blurbEn trong templates/catalog.json) khi giao diện đang EN.
+  const srcBadge = (x) => h('span', { class: 'src src-' + groupOf(x), text: srcLabel(x) });
+  // what each template is built with (catalog technique), shown under every card
+  const TECH_LABEL = { three: 'THREE.JS', 'webgl-shader': 'WEBGL', canvas2d: 'CANVAS', svg: 'SVG', dom: 'DOM' };
+  const techTags = (x) => {
+    const list = (Array.isArray(x.technique) ? x.technique : []).map((k) => TECH_LABEL[k] || String(k).toUpperCase());
+    return list.length ? h('div', { class: 'tech', attrs: { 'aria-label': t('tech.aria') } }, list.map((s) => h('span', { class: 'tt', text: s }))) : null;
+  };
+  // Template name/description: the English version (nameEn, genreEn, blurbEn in templates/catalog.json) while the UI is in English.
   const loc = (x, f) => ((I.lang === 'en' && x[f + 'En']) || x[f] || '');
-  // Mô tả ngắn: bản EN chưa dịch hết 163 mẫu → thà hiện nhóm (genreEn) còn hơn lẫn tiếng Việt.
+  // Short description: not all 163 templates have an English blurb, so showing the genre (genreEn) beats mixing in Vietnamese.
   const locBlurb = (x) => (I.lang === 'en' ? (x.blurbEn || x.genreEn || '') : (x.blurb || x.genre || ''));
-  const modeLabel = (m) => ({ auto: t('modeLabel.auto'), api: 'FreeLLMAPI', opencode: 'OpenCode', manual: t('modeLabel.manual') }[m]);
+  const modeLabel = (m) => ({ auto: t('modeLabel.auto'), api: t('modeLabel.api'), opencode: 'OpenCode', manual: t('modeLabel.manual') }[m]);
   const fmtTime = (iso) => new Date(iso).toLocaleString(I.locale, { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
-  // datetime-local trả giờ máy không múi giờ → đổi sang ISO có múi giờ để server hiểu đúng.
+  // datetime-local returns local time without a zone → convert to a zoned ISO string so the server reads it correctly.
   const runAtValue = () => { const v = $('#runAt').value; return v ? new Date(v).toISOString() : undefined; };
 
-  // Thời lượng: số giây (90, 90s) hoặc phút:giây (1:30). Cùng luật với generator/jobs.mjs parseDuration.
+  // Duration: seconds (90, 90s) or minutes:seconds (1:30). Same rules as parseDuration in generator/jobs.mjs.
   const DUR_MIN = 3, DUR_MAX = 600;
   function parseDur(v) {
     const s0 = String(v ?? '').trim().toLowerCase().replace(/\s+/g, '');
@@ -47,20 +57,20 @@
     return { s };
   }
   const fmtDur = (s) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-  // Khoảng thời gian ước tính: "40–120 giây", "4–11 phút", "2–5 giờ"… (đơn vị theo đầu trên)
+  // Estimated time range: "40–120 seconds", "4–11 minutes", "2–5 hours"… (unit follows the upper bound)
   const dec = (x) => x.toFixed(1).replace('.', t('num.dec'));
   const fmtRange = (a, b) => (b < 120 ? `${Math.round(a)}–${Math.round(b)} ${t('unit.sec')}`
     : b < 7200 ? `${Math.max(1, Math.round(a / 60))}–${Math.round(b / 60)} ${t('unit.min')}` : `${dec(a / 3600)}–${dec(b / 3600)} ${t('unit.hour')}`);
   const durS = () => parseDur($('#duration').value).s;
 
-  // Tỉ lệ khung: 9:16 (mặc định) · 16:9 · 4:3 · 3:4 — cùng bảng với engine/ratio.mjs
+  // Frame ratio: 9:16 (default) · 16:9 · 4:3 · 3:4 — same table as engine/ratio.mjs
   const RATIO_DIMS = { '9:16': [1080, 1920], '16:9': [1920, 1080], '4:3': [1440, 1080], '3:4': [1080, 1440] };
   let ratio = '9:16';
-  try { const r = localStorage.getItem('lumreels.ratio'); if (RATIO_DIMS[r]) ratio = r; } catch { /* bỏ qua */ }
+  try { const r = localStorage.getItem('lumreels.ratio'); if (RATIO_DIMS[r]) ratio = r; } catch { /* ignore */ }
   function setRatio(r, focus) {
     if (!RATIO_DIMS[r]) return;
     ratio = r;
-    try { localStorage.setItem('lumreels.ratio', r); } catch { /* bỏ qua */ }
+    try { localStorage.setItem('lumreels.ratio', r); } catch { /* ignore */ }
     document.querySelectorAll('.ratio[data-ratio]').forEach((b) => { const on = b.dataset.ratio === r; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
     paintRatio();
   }
@@ -78,59 +88,28 @@
     setRatio(ids[(i + keys[e.key] + ids.length) % ids.length], true);
   });
 
-  // Bản hướng dẫn mẫu AI đọc: auto (theo ngôn ngữ nội dung) · vi · en. Chữ trên video luôn theo ngôn ngữ nội dung.
-  // Cùng luật đoán ngôn ngữ với engine/audio/voice.mjs detectLang.
-  const GLANGS = ['auto', 'vi', 'en'];
-  const VI_CHARS = /[ăâđêôơưạảãấầẩẫậắằẳẵặẹẻẽếềểễệỉĩịọỏõốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]/i;
-  const contentLang = () => { const s = $('#content').value; return VI_CHARS.test(s) ? 'vi' : /[a-z]{2}/i.test(s) ? 'en' : 'vi'; };
-  let glang = 'auto';
-  try { const g = localStorage.getItem('lumreels.guidanceLang'); if (GLANGS.includes(g)) glang = g; } catch { /* bỏ qua */ }
-  function setGlang(g, focus) {
-    if (!GLANGS.includes(g)) return;
-    glang = g;
-    try { localStorage.setItem('lumreels.guidanceLang', g); } catch { /* bỏ qua */ }
-    document.querySelectorAll('.glang[data-glang]').forEach((b) => { const on = b.dataset.glang === g; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
-    paintGlang();
-  }
-  function paintGlang() {
-    // mẫu gói/nháp không có bản Anh (hasEn false); chưa chọn mẫu thì không báo "chưa dịch"
-    const missing = picks.filter((x) => !x.hasEn).map((x) => shortId(x));
-    $('#glangMiss').hidden = !missing.length;
-    const lang = contentLang();
-    const want = glang === 'auto' ? lang : glang;
-    const ids = missing.join(', ');
-    let msg;
-    if (glang === 'auto') msg = t('glang.hint.auto', { lang: t('glang.name.' + lang) });
-    else msg = t('glang.hint.fixed', { lang: t('glang.name.' + glang), text: t('glang.name.' + lang) });
-    if (want === 'en' && missing.length) msg += ' ' + t('glang.hint.missing', { ids, n: missing.length });
-    $('#glangHint').textContent = msg;
-  }
-  document.querySelectorAll('.glang[data-glang]').forEach((b) => b.addEventListener('click', () => setGlang(b.dataset.glang)));
-  document.querySelector('.glangs').addEventListener('keydown', (e) => {
-    const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-    if (!(e.key in keys)) return;
-    e.preventDefault();
-    const i = GLANGS.indexOf(glang);
-    setGlang(GLANGS[(i + keys[e.key] + GLANGS.length) % GLANGS.length], true);
-  });
-  $('#content').addEventListener('input', () => paintGlang());
+
 
   let templates = [];
   let templatesState = 'loading'; // loading | ok | error
-  // Mẫu đang chọn (theo thứ tự bấm). Chế độ thường: tối đa 1. "Chọn nhiều mẫu": tối đa MAX_PICK, mỗi mẫu 1 job.
+  // Picked templates (in click order). Normal mode: 1 at most. "Pick several": up to MAX_PICK, one job each.
   const MAX_PICK = 12;
   let picks = [];
   let multi = false;
   const one = () => (picks.length === 1 ? picks[0] : null);
   const pickIndex = (id) => picks.findIndex((x) => x.id === id);
   let cat = '';
-  let srcFilter = ''; // '' | 'local' | 'pack' (chip "Của tôi" / "Cộng đồng")
+  let srcFilter = ''; // '' | 'local' | 'pack' (the "Mine" / "Community" chips)
+  let sortBy = 'default'; // default | best | new | name | category | difficulty
+  let bestIntent = ''; // no free-text intent input anymore: "Best match" sort falls back to SORTS.best
+  // Sources the user chose to hide (Built-in = the WhynotFree templates, local = Mine, pack = Community).
+  // no source-hiding anymore: every template group is always listed  try { sortBy = localStorage.getItem('lumreels-tpl-sort') || 'default'; } catch { /* ignore */ }
   let pollTimer = null;
   const JOB_PAGE = 6;
   let showAll = false;
   let allJobsCount = 0;
 
-  // ---------- bản mới ----------
+  // ---------- what's new ----------
   let update = null;
   function renderUpdate() {
     const box = $('#update-banner');
@@ -138,7 +117,7 @@
     if (!box || !u) return;
     const tx = box.querySelector('.ub-text');
     tx.textContent = '';
-    // u.changes[0] là tiêu đề commit (dữ liệu git), giữ nguyên
+    // u.changes[0] is the commit subject (git data); keep it as is
     tx.append(t('update.text', { n: u.behind, first: u.changes && u.changes[0] ? u.changes[0] : '' }));
     const c = document.createElement('code'); c.textContent = 'npm start';
     tx.append(c, t('update.after'));
@@ -151,15 +130,15 @@
     const box = $('#update-banner');
     if (!box || !u.ok || !u.behind) return;
     const key = 'lumreels-hide-update-' + (u.upstream || '') + '-' + u.behind;
-    try { if (localStorage.getItem(key)) return; } catch { /* bỏ qua */ }
+    try { if (localStorage.getItem(key)) return; } catch { /* ignore */ }
     update = u;
     renderUpdate();
     box.hidden = false;
-    box.querySelector('.ub-close').onclick = () => { box.hidden = true; try { localStorage.setItem(key, '1'); } catch { /* bỏ qua */ } };
+    box.querySelector('.ub-close').onclick = () => { box.hidden = true; try { localStorage.setItem(key, '1'); } catch { /* ignore */ } };
   }
   setTimeout(checkVersion, 1500);
 
-  // ---------- mẫu ----------
+  // ---------- templates ----------
   async function loadTemplates() {
     templatesState = 'loading'; renderGrid();
     try {
@@ -171,7 +150,7 @@
     renderGrid();
   }
 
-  // Mã hiện trên thẻ: mẫu gốc "045"; mẫu gói chỉ hiện slug (mã đầy đủ nằm trong aria-label / title).
+  // Code shown on the card: built-in templates show "045"; pack templates show only the slug (the full code lives in aria-label / title).
   const shortId = (x) => (srcOf(x) === 'builtin' ? x.id : String(x.id).split('/').pop());
   const PLAY_SVG = 'M8 5v14l11-7z';
   function playIcon() {
@@ -188,7 +167,7 @@
         'aria-label': t('tpl.aria', { id: x.id, name: loc(x, 'name'), ready: x.hasGuidance, order: multi && k >= 0 ? k + 1 : 0 }) + ' · ' + srcLabel(x) },
     });
     if (multi && k >= 0) card.append(h('span', { class: 'order', text: k + 1, attrs: { 'aria-hidden': 'true' } }));
-    // x.thumb do server ghép từ id/slug đã kiểm (/thumbs/045.webp, /pack-thumbs/<gói>/template-<slug>.webp, /poster/…)
+    // x.thumb is assembled by the server from a validated id/slug (/thumbs/045.webp, /pack-thumbs/<pack>/template-<slug>.webp, /poster/…)
     card.append(x.thumb ? h('img', { class: 'thumb', attrs: { src: x.thumb, alt: '', loading: 'lazy', decoding: 'async', width: 540, height: 960 } })
       : h('div', { class: 'thumb ph', text: t('tpl.noThumb') }));
     card.append(h('span', { class: 'badge' + (x.hasGuidance ? ' ready' : ''), text: t(x.hasGuidance ? 'tpl.ready' : 'tpl.noGuide') }));
@@ -200,9 +179,47 @@
     card.append(h('div', { class: 'meta' },
       h('div', { class: 'id' }, srcBadge(x), h('span', { text: `${shortId(x)} · ${catName(x.category)}` }),
         x.hasEn ? h('span', { class: 'en-tag', text: 'EN', attrs: { title: t('glang.cardEn'), 'aria-label': t('glang.cardEn') } }) : false),
-      h('div', { class: 't', text: loc(x, 'name') })));
+      h('div', { class: 't', text: loc(x, 'name') }),
+      techTags(x)));
     if (srcOf(x) !== 'builtin') card.title = x.id;
     return card;
+  }
+  // Sorting for the template grid. "new" surfaces newly added templates first (highest numeric id).
+  const numId = (x) => { const m = String(x.id).match(/^(\d+)/); return m ? Number(m[1]) : -1; };
+  const SRC_RANK = { builtin: 0, local: 1, pack: 2 };
+  const SORTS = {
+    source: (a, b) => SRC_RANK[groupOf(a)] - SRC_RANK[groupOf(b)] || numId(a) - numId(b),
+    new: (a, b) => numId(b) - numId(a) || String(b.id).localeCompare(String(a.id)),
+    name: (a, b) => loc(a, 'name').localeCompare(loc(b, 'name'), undefined, { sensitivity: 'base' }),
+    category: (a, b) => String(a.category).localeCompare(String(b.category)) || numId(a) - numId(b),
+    difficulty: (a, b) => (Number(b.difficulty) || 0) - (Number(a.difficulty) || 0) || numId(b) - numId(a),
+  };
+  // "Best for" ranking: intent words (with a few synonym groups) scored against category, name/genre and blurb.
+  const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  const BEST_SYNONYMS = [
+    [/stor(?:y|ies|ytelling)|narrative|tale/, ['story', 'narrative', 'tale']],
+    [/faceless/, ['faceless']],
+    [/\bads?\b|advertis|commercial|promo|launch|marketing/, ['ad', 'advertising', 'commercial', 'promo', 'launch']],
+    [/review|unboxing/, ['review', 'unboxing']],
+    [/explain|tutorial|how to|guide|educat/, ['explain', 'explainer', 'tutorial', 'guide', 'education']],
+    [/news|finance|money/, ['news', 'finance', 'money']],
+    [/podcast|interview|dialogue|conversation/, ['podcast', 'interview', 'dialogue', 'conversation']],
+    [/music|visual/, ['music', 'visual']],
+    [/viet ?nam/, ['vietnam', 'vietnamese']],
+    [/social|tiktok|reels?|shorts?/, ['social', 'tiktok', 'reels', 'shorts']],
+  ];
+  function intentWords(q) {
+    const f = fold(q);
+    const set = new Set(f.split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+    for (const [re, add] of BEST_SYNONYMS) if (re.test(f)) for (const w of add) set.add(w);
+    return [...set];
+  }
+  function bestScore(x, toks) {
+    const cat = fold(x.category).replace(/[^a-z0-9]/g, ''), mid = fold(`${x.nameEn || ''} ${x.name || ''} ${x.genreEn || ''} ${x.genre || ''}`), low = fold(`${x.blurbEn || ''} ${x.blurb || ''}`);
+    let sc = 0;
+    for (const tk of toks) { if (cat.includes(tk)) sc += 4; if (mid.includes(tk)) sc += 2; if (low.includes(tk)) sc += 1; }
+    if (x.narration && toks.some((tk) => ['story', 'narrative', 'tale', 'podcast'].includes(tk))) sc += 1;
+    return sc;
   }
   function renderGrid() {
     const grid = $('#grid');
@@ -212,8 +229,11 @@
     }
     const q = $('#q').value.trim().toLowerCase();
     const readyOnly = $('#readyOnly').checked;
-    const list = templates.filter((x) => (!cat || x.category === cat) && (!srcFilter || srcOf(x) === srcFilter) && (!readyOnly || x.hasGuidance) &&
+    const list = templates.filter((x) => (!cat || x.category === cat) && (!srcFilter || groupOf(x) === srcFilter) && (!readyOnly || x.hasGuidance) &&
       (!q || `${x.name} ${x.nameEn || ''} ${x.genre} ${x.genreEn || ''} ${x.blurb} ${x.blurbEn || ''}`.toLowerCase().includes(q) || String(x.id).includes(q)));
+    const toks = intentWords(bestIntent);
+    if (sortBy === 'best' && toks.length) list.sort((a, b) => bestScore(b, toks) - bestScore(a, toks) || numId(b) - numId(a));
+    else if (SORTS[sortBy]) list.sort(SORTS[sortBy]);
     const ready = templates.filter((x) => x.hasGuidance).length;
     $('#tplCount').textContent = t('pick.count', { ready, total: templates.length });
     if (!list.length) {
@@ -228,7 +248,7 @@
     if (focusId) [...grid.querySelectorAll('.tpl')].find((el) => el.dataset.id === focusId)?.focus({ preventScroll: true });
   }
 
-  // Báo nhẹ (tự ẩn), vd chọn quá 12 mẫu.
+  // Lightweight toast (hides itself), e.g. when picking more than 12 templates.
   let noteTimer = null;
   function note(msg) {
     const el = $('#pickNote');
@@ -254,7 +274,7 @@
   function setMulti(on) {
     multi = on;
     $('#multiPick').checked = on;
-    if (!on) picks = picks.slice(0, 1); // tắt: quay về chọn 1, giữ mẫu đầu tiên
+    if (!on) picks = picks.slice(0, 1); // switched off: back to a single pick, keep the first template
     note('');
     picksChanged();
   }
@@ -279,6 +299,7 @@
       const x = picks[0];
       box.className = 'picked';
       const info = h('div', {}, h('div', { class: 't' }, srcBadge(x), ` ${shortId(x)} · ${loc(x, 'name')}`), h('div', { class: 'd', text: locBlurb(x) }));
+      const tech = techTags(x); if (tech) info.append(tech);
       if (srcOf(x) !== 'builtin') info.append(h('div', { class: 'd lock', text: t('pack.lockedNote') }));
       box.replaceChildren(...(x.thumb ? [h('img', { attrs: { src: x.thumb, alt: '' } })] : []), info);
       return;
@@ -330,7 +351,7 @@
     hint.textContent = many ? t('rw.hintMany', { n: picks.length }) : t('rw.hint');
   }
 
-  // ---------- thời lượng ----------
+  // ---------- duration ----------
   function updateDur() {
     const r = parseDur($('#duration').value);
     $('#duration').setAttribute('aria-invalid', r.error ? 'true' : 'false');
@@ -346,11 +367,11 @@
     updateGo();
   }
 
-  // ---------- viết lại kịch bản ----------
+  // ---------- script rewriting ----------
   let rwBusy = false;
-  let rwResult = null; // bản AI vừa viết, chưa dùng
-  let rwUndo = null;   // nội dung trước khi bấm "Dùng bản này"
-  let rwView = null;   // hàm vẽ lại ô kết quả (đổi ngôn ngữ thì gọi lại)
+  let rwResult = null; // the version the AI just wrote, not applied yet
+  let rwUndo = null;   // the content from before "Use this version" was pressed
+  let rwView = null;   // repaints the result box (called again on a language change)
   function rwShow(cls, html) { const b = $('#rwBox'); b.className = 'rw ' + cls; b.innerHTML = html; b.hidden = !html; }
   function rwSet(fn) { rwView = fn; if (fn) fn(); else rwShow('', ''); }
   async function rewrite() {
@@ -367,12 +388,12 @@
     try {
       const r = await fetch('/api/rewrite', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-        body: JSON.stringify({ templateId: selected.id, content: $('#content').value, durationS: dur, guidanceLang: glang }),
+        body: JSON.stringify({ templateId: selected.id, content: $('#content').value, durationS: dur, guidanceLang: 'en' }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || t('err.status', { s: r.status }));
       rwResult = j;
-      const eng = j.engine === 'api' ? (j.usage?.provider || 'FreeLLMAPI') : 'OpenCode';
+      const eng = j.engine === 'api' ? (j.usage?.provider || 'API') : 'OpenCode';
       const cost = j.usage?.costUSD != null ? ` · ≈ $${Number(j.usage.costUSD).toFixed(3)}` : j.engine === 'api' && j.usage ? t('rw.costUnknown') : '';
       rwSet(() => rwShow('', `<div class="rw-h"><span>${esc(t('rw.title', { id: j.templateId, d: fmtDur(j.durationS) }))}</span><span class="eng">${esc(eng)}${esc(cost)}</span></div>
         <pre id="rwScript">${esc(j.script)}</pre>
@@ -396,7 +417,7 @@
       rwUndo = $('#content').value;
       $('#content').value = rwResult.script.slice(0, 4000);
       rwResult = null;
-      appliedStory = null; // nội dung đã đổi: bỏ ràng buộc story cũ
+      appliedStory = null; // the content changed: drop the old story binding
       rwSet(() => rwShow('', `<div class="rw-h"><span>${esc(t('rw.replaced'))}</span></div><div class="rw-a"><button type="button" data-rw="undo">${esc(t('rw.undo'))}</button><button type="button" data-rw="close">${esc(t('rw.close'))}</button></div>`));
     } else if (a === 'undo' && rwUndo !== null) {
       $('#content').value = rwUndo; rwUndo = null;
@@ -405,10 +426,10 @@
     updateGo();
   });
 
-  // ---------- kịch bản gửi từ Script Studio (/script) ----------
-  let stUndo = null;   // nội dung trước khi nhận kịch bản từ Script Studio
+  // ---------- script sent from Script Studio (/script) ----------
+  let stUndo = null;   // the content from before the Script Studio script arrived
   let stView = null;
-  let appliedStory = null; // {story, content}: chỉ gửi kèm job khi ô nội dung vẫn đúng bản này
+  let appliedStory = null; // {story, content}: only sent with a job while the script box still holds this exact version
   function stShow(cls, html) { const b = $('#storyBox'); b.className = 'rw ' + cls; b.innerHTML = html; b.hidden = !html; }
   function stSet(fn) { stView = fn; if (fn) fn(); else stShow('', ''); }
   $('#storyBox').addEventListener('click', (e) => {
@@ -425,9 +446,16 @@
     $('#formErr').textContent = '';
     const btn = $('#go');
     if (!picks.length) return;
+    // Soft gate: building with OpenCode while OpenCode is missing asks for the install first (an API provider can still build).
+    const engineNow = $('#mode').value === 'auto' ? cfg.autoResolves : $('#mode').value;
+    if (engineNow === 'opencode' && preq && !preq.items.find((i) => i.id === 'opencode')?.ok) {
+      $('#formErr').textContent = t('preq.needOpencode');
+      $('#prereqWrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     btn.disabled = true; btn.classList.add('busy'); btn.querySelector('span').textContent = t('go.sending');
     const batch = picks.length > 1;
-    const common = { content: $('#content').value, durationS: durS(), aspect: ratio, mode: $('#mode').value, model: $('#model').value, runAt: runAtValue(), audio: window.LumAudio?.value(), guidanceLang: glang, ...(appliedStory && $('#content').value === appliedStory.content ? { story: appliedStory.story } : {}) };
+    const common = { content: $('#content').value, durationS: durS(), aspect: ratio, mode: $('#mode').value, model: $('#model').value, opencodeModel: $('#ocModel')?.value || undefined, runAt: runAtValue(), audio: window.LumAudio?.value(), guidanceLang: 'en', ...(appliedStory && $('#content').value === appliedStory.content ? { story: appliedStory.story } : {}) };
     try {
       const r = await fetch(batch ? '/api/jobs/batch' : '/api/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -436,7 +464,7 @@
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || t('form.jobErr'));
       const created = batch ? j.jobs : [j];
-      if (created.length > JOB_PAGE) showAll = true; // cả lô đều hiện trong danh sách
+      if (created.length > JOB_PAGE) showAll = true; // the whole batch shows in the list
       await loadJobs();
       document.getElementById('job-' + created[0].id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (e) {
@@ -450,7 +478,7 @@
   async function loadJobs() {
     let jobs = [];
     try { jobs = await (await fetch('/api/jobs')).json(); } catch { return; }
-    // log chi tiết cho job đang chạy
+    // detailed log for the running job
     allJobsCount = jobs.length;
     const detailed = await Promise.all(jobs.slice(0, showAll ? 60 : JOB_PAGE).map(async (j) =>
       (RUNNING.includes(j.status) || j.status === 'error' || j.status === 'waiting_agent')
@@ -467,7 +495,7 @@
       box.innerHTML = `<div class="no-jobs">${t('jobs.empty')}</div>`;
       return;
     }
-    // giữ video đang phát, không vẽ lại job không đổi (chữ ký có ngôn ngữ: đổi VI/EN thì vẽ lại chữ)
+    // keep the playing video, do not repaint unchanged jobs (the signature includes the language: a VI/EN switch repaints the text)
     const prev = new Map([...box.querySelectorAll('.job')].map((el) => [el.id, el.dataset.sig]));
     const rows = jobs.map((j) => {
       const sig = `${j.status}|${j.updatedAt}|${I.lang}`;
@@ -480,7 +508,7 @@
       if (!h) frag.push(document.getElementById('job-' + j.id));
       else {
         const d = document.createElement('div'); d.innerHTML = h.html.trim(); const el = d.firstChild; el.dataset.sig = h.sig;
-        // tên mẫu có thể là chữ của gói (L9): chỉ textContent
+        // the template name may be pack text (L9): textContent only
         const tt = el.querySelector('.tt'); if (tt) tt.textContent = t('job.tpl', { id: j.templateId, name: j.templateTitle || '' }) + (j.templateSource && j.templateSource !== 'builtin' ? ' · ' + t('src.' + (j.templateSource === 'local' ? 'local' : 'pack')) : '');
         frag.push(el);
       }
@@ -511,7 +539,8 @@
       <div class="media" style="aspect-ratio:${ar.replace(':', ' / ')}">${media}</div>
       <div>
         <div class="head"><span class="st ${j.status} ${running ? 'run' : ''}">${esc(status(j.status))}</span>
-          <span class="tt"></span></div>
+          <span class="tt"></span>
+          ${running ? '' : `<button type="button" class="job-del" data-del="${j.id}" aria-label="${esc(t('job.deleteAria', { id: j.id }))}" title="${esc(t('job.delete'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button>`}</div>
         <div class="jid">${j.id} · ${fmtDur(j.durationS)} · ${ar} · ${esc(modeLabel(j.engine || j.mode) || j.mode)}${j.model && j.model.alias && (j.engine || j.mode) !== 'manual' ? ' · ' + esc(j.model.alias) : ''} ${out ? '· ' + out : ''}</div>
         ${j.status === 'scheduled' ? `<div class="cost">${esc(t('job.at', { t: fmtTime(j.runAt) }))}</div>` : ''}
         ${j.usage ? `<div class="cost">${esc(t(j.usage.costUSD == null ? 'job.apiNoCost' : 'job.api', { i: (j.usage.inputTokens / 1000).toFixed(1), o: (j.usage.outputTokens / 1000).toFixed(1), c: Number(j.usage.costUSD || 0).toFixed(3) }))}${j.usage.provider ? ' · ' + esc(j.usage.provider) : ''}</div>` : ''}
@@ -539,7 +568,7 @@
     loadJobs();
   }
 
-  // ---------- sự kiện ----------
+  // ---------- events ----------
   $('#grid').addEventListener('click', (e) => {
     const play = e.target.closest('[data-play]');
     if (play) { e.stopPropagation(); openViewer(play.dataset.play); return; }
@@ -557,6 +586,8 @@
   });
   $('#q').addEventListener('input', renderGrid);
   $('#readyOnly').addEventListener('change', renderGrid);
+  $('#tplSort').value = sortBy;
+  $('#tplSort').addEventListener('change', (e) => { sortBy = e.target.value; try { localStorage.setItem('lumreels-tpl-sort', sortBy); } catch { /* ignore */ } renderGrid(); });
   function setChip(c) {
     cat = c.dataset.cat || '';
     srcFilter = c.dataset.src || '';
@@ -564,7 +595,7 @@
     renderGrid();
   }
   document.querySelectorAll('.filters .chip').forEach((c) => c.addEventListener('click', () => setChip(c)));
-  // packs-panel.js: cài/gỡ gói xong → tải lại lưới; "Xem trong lưới" → bật chip nguồn
+  // packs-panel.js: after installing/removing a pack → reload the grid; "Show in grid" → turn on the source chip
   window.addEventListener('lumreels:packs', (e) => {
     const show = e.detail?.show;
     if (show) { const c = document.querySelector(`.filters .chip[data-src="${show === 'local' ? 'local' : 'pack'}"]`); if (c) setChip(c); }
@@ -580,6 +611,22 @@
   $('#vClose').addEventListener('click', closeViewer);
   $('#viewer').addEventListener('cancel', (e) => { e.preventDefault(); closeViewer(); });
   $('#jobs').addEventListener('click', (e) => { const b = e.target.closest('[data-render]'); if (b) { b.disabled = true; rerender(b.dataset.render); } });
+  $('#jobs').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del]');
+    if (!b) return;
+    const id = b.dataset.del;
+    if (!confirm(t('job.deleteConfirm', { id }))) return;
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/jobs/' + encodeURIComponent(id), { method: 'DELETE' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      loadJobs();
+    } catch (err) {
+      alert(err.message);
+      b.disabled = false;
+    }
+  });
 
   function updateWhen() {
     const v = $('#runAt').value;
@@ -602,12 +649,12 @@
     }[m] + (cfg.outputDir ? t('mode.hintExport') : '');
   };
   $('#mode').addEventListener('change', modeHint);
-  // Model: tự chọn = Opus cho mẫu 3D/shader, Sonnet cho mẫu 2D (rẻ hơn, đủ tốt cho DOM/SVG/Canvas)
+  // Model: auto = Opus for 3D/shader templates, Sonnet for 2D ones (cheaper, good enough for DOM/SVG/Canvas)
   const MODEL_NAME = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
   const heavy = (x) => (x?.technique || []).some((y) => /three|webgl|shader/i.test(y));
-  // Nhà cung cấp không phải Anthropic-compatible thì dùng model riêng của nó: ô Opus/Sonnet/Haiku không có tác dụng.
+  // A provider that is not Anthropic-compatible uses its own models: the Opus/Sonnet/Haiku box has no effect.
   const providerNote = () => (cfg.apiOfficial === false
-    ? t('model.providerNote', { p: cfg.apiProviderLabel || cfg.apiProvider || 'FreeLLMAPI' }) : '');
+    ? t('model.providerNote', { p: cfg.apiProviderLabel || cfg.apiProvider || 'API' }) : '');
   function modelHint() {
     if (picks.length > 1) return modelHintMany();
     const selected = one();
@@ -619,7 +666,7 @@
     const warn = m === 'haiku' && rec === 'opus' ? t('model.haikuWarn') : m !== 'auto' && rec && m !== rec ? t('model.override', { m: MODEL_NAME[m] }) : '';
     $('#modelHint').textContent = recTxt + warn + t('model.agentNote') + providerNote();
   }
-  // Nhiều mẫu: "3 mẫu 2D → Sonnet, 1 mẫu 3D/shader → Opus" (mỗi job tự chọn theo mẫu của nó).
+  // Several templates: "3 2D templates → Sonnet, 1 3D/shader template → Opus" (each job picks for its own template).
   function modelHintMany() {
     const m = $('#model').value;
     const nHeavy = picks.filter(heavy).length, nLight = picks.length - nHeavy;
@@ -640,18 +687,160 @@
       if (first) $('#mode').value = c.defaultMode;
       $('#mode').querySelector('[value=opencode]').disabled = !c.opencodeAvailable;
       $('#mode').querySelector('[value=api]').disabled = !c.apiAvailable;
-      // nhãn ô API theo nhà cung cấp đang chọn (Kiểm tra máy → Nhà cung cấp AI)
-      $('#mode').querySelector('[value=api]').textContent = 'API · ' + (c.apiProviderLabel || c.apiProvider || 'FreeLLMAPI');
+      // API field label follows the selected provider (System check → AI provider)
+      $('#mode').querySelector('[value=api]').textContent = 'API · ' + (c.apiProviderLabel || c.apiProvider || 'API');
       if ($('#mode').selectedOptions[0]?.disabled) $('#mode').value = 'auto';
       modeHint();
       modelHint();
     }).catch(() => {});
   }
   loadConfig(true);
-  // doctor-panel.js: khoá vừa lưu/xoá → bật/tắt lại ô "Claude API"; vừa tạo job "Video đầu tiên" → nạp lại danh sách
+
+  // ---------- OpenCode model: read from OpenCode itself, selectable, written as the default in opencode.json ----------
+  let ocInfo = null;
+  const OC_KEY = 'lumreels.ocModel';
+  const ocStored = () => { try { return localStorage.getItem(OC_KEY) || ''; } catch { return ''; } };
+  function hintOpencode() {
+    const sel = $('#ocModel'), h = $('#ocModelHint'), b = $('#ocSetDefault');
+    if (!sel || !h) return;
+    b.disabled = !sel.value;
+    if (!ocInfo) { h.textContent = ''; return; }
+    if (!ocInfo.installed) { h.textContent = t('ocModel.notInstalled'); return; }
+    if (!ocInfo.models.length) { h.textContent = t('ocModel.noModels'); return; }
+    h.textContent = (ocInfo.default ? t('ocModel.current', { m: ocInfo.default }) : t('ocModel.unknown'))
+      + (ocInfo.envModel ? t('ocModel.env', { m: ocInfo.envModel }) : '') + ' ' + t('ocModel.how');
+  }
+  function renderOpencode() {
+    const sel = $('#ocModel');
+    if (!sel || !ocInfo) return;
+    const keep = sel.value || ocStored();
+    sel.replaceChildren();
+    const follow = document.createElement('option');
+    follow.value = '';
+    follow.textContent = ocInfo.default ? t('ocModel.follow', { m: ocInfo.default }) : t('ocModel.followPlain');
+    sel.appendChild(follow);
+    const byProv = new Map();
+    for (const id of ocInfo.models) {
+      const i = id.indexOf('/'), prov = i < 0 ? id : id.slice(0, i);
+      if (!byProv.has(prov)) byProv.set(prov, []);
+      byProv.get(prov).push(id);
+    }
+    for (const [prov, ids] of byProv) {
+      const g = document.createElement('optgroup');
+      g.label = prov;
+      for (const id of ids) {
+        const o = document.createElement('option');
+        o.value = id;
+        o.textContent = id.slice(prov.length + 1);
+        g.appendChild(o);
+      }
+      sel.appendChild(g);
+    }
+    if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+    hintOpencode();
+  }
+  function loadOpencode() {
+    return fetch('/api/opencode').then((r) => r.json()).then((d) => { ocInfo = d; renderOpencode(); }).catch(() => {});
+  }
+  $('#ocModel')?.addEventListener('change', () => {
+    try { localStorage.setItem(OC_KEY, $('#ocModel').value); } catch { /* ignore */ }
+    hintOpencode();
+  });
+  $('#ocSetDefault')?.addEventListener('click', async () => {
+    const model = $('#ocModel').value;
+    if (!model) return;
+    const b = $('#ocSetDefault');
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/opencode/default', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'error');
+      ocInfo = { ...ocInfo, default: d.model };
+      renderOpencode();
+      $('#ocModelHint').textContent = t('ocModel.saved', { m: d.model, f: String(d.file).split(/[\\/]/).pop() });
+    } catch (e) {
+      $('#ocModelHint').textContent = e.message;
+    } finally {
+      b.disabled = !$('#ocModel').value;
+    }
+  });
+  loadOpencode();
+  window.addEventListener('focus', () => { if (ocInfo) loadOpencode(); });
+
+  // ---------- prerequisites: opencode + English voices, installed right inside the app ----------
+  let preq = null;
+  let preqTimer = null;
+  async function loadPrereq() {
+    clearTimeout(preqTimer);
+    try { preq = await (await fetch('/api/prereqs')).json(); } catch { return; }
+    renderPrereq();
+    if (preq.install?.running) preqTimer = setTimeout(loadPrereq, 1500);
+  }
+  function renderPrereq() {
+    const wrap = $('#prereqWrap');
+    const list = $('#prereqList');
+    if (!wrap || !list || !preq) return;
+    const missing = preq.items.filter((i) => !i.ok);
+    const inst = preq.install || {};
+    wrap.hidden = !missing.length && !inst.running;
+    $('#prereqBadge').textContent = missing.length ? t('preq.missing', { n: missing.length }) : t('preq.ok');
+    list.replaceChildren(...preq.items.map((it) => {
+      const li = document.createElement('li');
+      li.className = 'prereq-row' + (it.ok ? ' ok' : '');
+      const dot = document.createElement('span');
+      dot.className = 'prereq-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const txt = document.createElement('div');
+      txt.className = 'prereq-txt';
+      const b = document.createElement('b');
+      b.textContent = t(it.id === 'opencode' ? 'preq.opencode' : 'preq.voices');
+      const s = document.createElement('span');
+      s.textContent = it.id === 'opencode'
+        ? (it.ok ? t('preq.opencodeOk', { v: it.value || '' }) : t('preq.opencodeMiss'))
+        : (it.ok ? t('preq.voicesOk') : t('preq.voicesMiss', { list: (it.missing || []).join(', ') }));
+      txt.append(b, s);
+      li.append(dot, txt);
+      if (!it.ok) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mini';
+        btn.dataset.preq = it.id;
+        btn.disabled = !!inst.running;
+        btn.textContent = t(it.id === 'opencode' ? 'preq.installOpen' : 'preq.installVoices');
+        li.append(btn);
+      }
+      return li;
+    }));
+    const box = $('#prereqRun');
+    box.hidden = !inst.started;
+    if (inst.started) {
+      const log = $('#prereqLog');
+      log.textContent = (inst.log || []).join('\n');
+      log.scrollTop = log.scrollHeight;
+      $('#prereqTime').textContent = inst.running ? inst.elapsedS + 's' : (inst.ok ? t('preq.installed') : t('preq.failed', { code: inst.code }));
+    }
+  }
+  $('#prereqList')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-preq]');
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      const r = await fetch('/api/prereqs/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: btn.dataset.preq }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      preq = j;
+      renderPrereq();
+      preqTimer = setTimeout(loadPrereq, 1500);
+    } catch (err) {
+      $('#formErr').textContent = err.message;
+      btn.disabled = false;
+    }
+  });
+  loadPrereq();
+  // doctor-panel.js: a key was just saved/removed → re-enable the "Claude API" box; a "First video" job was just created → reload the list
   window.addEventListener('lumreels:config', () => loadConfig(false));
   window.addEventListener('lumreels:jobs-reload', () => loadJobs());
-  // "Sửa nội dung trước" của thẻ Video đầu tiên: điền sẵn form (mẫu, nội dung, thời lượng, khung)
+  // The "Edit the content first" link on the First video card: prefill the form (template, script, duration, frame)
   window.addEventListener('lumreels:prefill', (e) => {
     const d = e.detail || {};
     if (multi) setMulti(false);
@@ -663,11 +852,11 @@
     $('#content').scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 
-  // Đổi VI/EN: vẽ lại mọi chữ do JS sinh (chữ tĩnh trong HTML đã được i18n.js đổi).
+  // Language switch: repaint every string JS generated (static HTML text is handled by i18n.js).
   window.addEventListener('lumreels:lang', () => {
     renderGrid();
     renderPicked();
-    updateDur(); // gọi luôn updateGo
+    updateDur(); // also calls updateGo
     updateWhen();
     modeHint();
     modelHint();
@@ -676,11 +865,11 @@
     paintGlang();
     if (rwView) rwView();
     if (viewing) $('#vDesc').textContent = viewerDesc(viewing);
-    note(''); // báo nhẹ tự ẩn: bỏ luôn cho khỏi lẫn ngôn ngữ
+    note(''); // the toast hides itself: clear it so languages never mix
     loadJobs();
   });
 
-  // learn-panel.js vừa lưu 1 mẫu "Của tôi" → nạp lại danh sách, lọc Của tôi, chọn luôn mẫu đó
+  // learn-panel.js just saved a "Mine" template → reload the list, filter to Mine and pick that template
   window.addEventListener('lumreels:templates', async (e) => {
     await loadTemplates();
     const ref = e.detail?.pick;
@@ -692,14 +881,14 @@
     document.querySelector(`#grid .tpl[data-id="${CSS.escape(ref)}"]`)?.scrollIntoView({ block: 'nearest' });
   });
 
-  // ---------- kịch bản gửi từ Script Studio (/script): điền ô Nội dung + kèm story khi dựng ----------
+  // ---------- script sent from Script Studio (/script): fill the Script box + attach the story when building ----------
   function applyPendingStory() {
     let pending = null;
     try {
       const raw = localStorage.getItem('lumreels.pendingStory');
       localStorage.removeItem('lumreels.pendingStory');
       if (raw) pending = JSON.parse(raw);
-    } catch { /* bỏ qua */ }
+    } catch { /* ignore */ }
     if (!pending?.story?.scenes?.length || typeof pending.content !== 'string') return;
     const content = pending.content.slice(0, 4000);
     stUndo = $('#content').value;
@@ -715,9 +904,7 @@
   }
 
   updateDur();
-  setRatio(ratio);
-  setGlang(glang);
-  loadTemplates();
+  setRatio(ratio);  loadTemplates();
   loadJobs();
   applyPendingStory();
 })();

@@ -1,5 +1,5 @@
-// Môi trường Python riêng của LumReels Edit: đường dẫn venv, biến môi trường khi gọi Python,
-// và hàm chạy `lumedit` (CLI Python) theo giao thức dòng: "@progress {...}" và dòng cuối "@result {...}".
+// LumReels Edit's private Python environment: venv paths, environment when calling Python,
+// and the function running `lumedit` (the Python CLI) on a line protocol: "@progress {...}" and a final "@result {...}" line.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -7,12 +7,12 @@ import { fileURLToPath } from 'node:url';
 
 export const EDIT = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.dirname(EDIT);
-export const PACK = path.join(EDIT, 'askeditor'); // mã AskEditor đã chép vào (MIT)
+export const PACK = path.join(EDIT, 'askeditor'); // AskEditor code vendored here (MIT)
 export const VENV = path.join(EDIT, '.venv');
 export const LUMEDIT = path.join(EDIT, 'py', 'lumedit.py');
 export const WHISPER_MODEL = process.env.LUMEDIT_WHISPER || 'large-v3';
 
-/** Python trong venv riêng (không bao giờ là Python hệ thống). */
+/** Python in the private venv (never the system Python). */
 export function venvPython() {
   const win = path.join(VENV, 'Scripts', 'python.exe');
   const nix = path.join(VENV, 'bin', 'python');
@@ -21,21 +21,21 @@ export function venvPython() {
 
 export const READY_MARK = path.join(VENV, '.lumedit-ready.json');
 /**
- * Đã cài đủ chưa: python trong venv + dấu READY của setup + các file nó ghi nhận (model whisper, model mặt/người,
- * font) vẫn còn. Trả {ready, missing[]}. Gói Python được setup kiểm bằng import trước khi ghi dấu.
+ * Fully installed: venv python + setup's READY marker + the files it recorded (whisper model, face/person models,
+ * fonts) still present. Returns {ready, missing[]}. Python packages are import-checked by setup before the marker is written.
  */
 export function setupStatus() {
   const missing = [];
-  if (!fs.existsSync(venvPython())) missing.push('môi trường Python edit/.venv');
+  if (!fs.existsSync(venvPython())) missing.push('the edit/.venv Python environment');
   let mark = null;
-  try { mark = JSON.parse(fs.readFileSync(READY_MARK, 'utf8')); } catch { /* chưa có */ }
-  if (!mark) missing.push('dấu cài xong (chạy lại setup)');
+  try { mark = JSON.parse(fs.readFileSync(READY_MARK, 'utf8')); } catch { /* none yet */ }
+  if (!mark) missing.push('the install-complete marker (run setup again)');
   else for (const f of mark.files || []) if (!fs.existsSync(f)) missing.push(path.basename(path.dirname(f)) + '/' + path.basename(f));
   return { ready: missing.length === 0, missing };
 }
 export function venvReady() { return setupStatus().ready; }
 
-/** Thư mục chứa thư viện CUDA của wheel nvidia-* trong venv (Linux cần LD_LIBRARY_PATH trước khi Python chạy). */
+/** Folder holding the CUDA libraries from nvidia-* wheels in the venv (Linux needs LD_LIBRARY_PATH before Python runs). */
 function cudaLibDirs() {
   if (process.platform !== 'linux') return [];
   const lib = path.join(VENV, 'lib');
@@ -52,14 +52,14 @@ function cudaLibDirs() {
   return out;
 }
 
-/** Biến môi trường cho mọi tiến trình Python của Edit. */
+/** Environment for every Edit Python process. */
 export function pyEnv(extra = {}) {
   const env = { ...process.env };
   delete env.ANTHROPIC_API_KEY;
   const libs = cudaLibDirs();
   return {
     ...env,
-    PYTHONUTF8: '1', // Windows: mặc định cp1252 làm vỡ chữ Việt
+    PYTHONUTF8: '1', // Windows: cp1252 by default breaks non-ASCII text
     PYTHONIOENCODING: 'utf-8',
     PYTHONPATH: PACK + (env.PYTHONPATH ? path.delimiter + env.PYTHONPATH : ''),
     FX_LANG: env.FX_LANG || 'vi',
@@ -75,17 +75,17 @@ export function pyEnv(extra = {}) {
 }
 
 /**
- * Chạy `python -X utf8 edit/py/lumedit.py <args>`. onProgress nhận object của mỗi dòng "@progress". env: biến thêm (vd FX_VCODEC_ARGS).
- * Trả {ok, result, code, log}. result = JSON của dòng "@result" cuối cùng.
+ * Runs `python -X utf8 edit/py/lumedit.py <args>`. onProgress receives each "@progress" line's object. env: extra variables (e.g. FX_VCODEC_ARGS).
+ * Returns {ok, result, code, log}. result = JSON of the last "@result" line.
  */
 export function runLumedit(args, { onProgress, onLine, env = {}, timeoutMs = 3 * 60 * 60 * 1000, signal = null } = {}) {
   return new Promise((resolve) => {
-    if (!venvReady()) return resolve({ ok: false, code: 3, error: 'Chưa cài môi trường Edit: chạy node edit/setup.mjs', log: '' });
+    if (!venvReady()) return resolve({ ok: false, code: 3, error: 'Edit environment is not installed: run node edit/setup.mjs', log: '' });
     const p = spawn(venvPython(), ['-X', 'utf8', LUMEDIT, ...args], { cwd: PACK, env: pyEnv(env), windowsHide: true });
     let log = ''; let buf = ''; let result = null;
-    const timer = setTimeout(() => { log += '\n[lumedit] quá thời gian, dừng\n'; p.kill(); }, timeoutMs);
-    // signal (AbortSignal, tuỳ chọn — cắt clip dài: nút Dừng): huỷ → dừng tiến trình Python
-    const stop = () => { log += '\n[lumedit] đã huỷ\n'; p.kill(); };
+    const timer = setTimeout(() => { log += '\n[lumedit] timed out, stopping\n'; p.kill(); }, timeoutMs);
+    // signal (AbortSignal, optional — long-clip cutting: the Stop button): cancel → stop the Python process
+    const stop = () => { log += '\n[lumedit] cancelled\n'; p.kill(); };
     if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
     const feed = (d) => {
       const s = d.toString();
@@ -93,8 +93,8 @@ export function runLumedit(args, { onProgress, onLine, env = {}, timeoutMs = 3 *
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1);
-        if (line.startsWith('@progress ')) { try { onProgress?.(JSON.parse(line.slice(10))); } catch { /* bỏ qua */ } }
-        else if (line.startsWith('@result ')) { try { result = JSON.parse(line.slice(8)); } catch { /* bỏ qua */ } }
+        if (line.startsWith('@progress ')) { try { onProgress?.(JSON.parse(line.slice(10))); } catch { /* ignore */ } }
+        else if (line.startsWith('@result ')) { try { result = JSON.parse(line.slice(8)); } catch { /* ignore */ } }
         else if (line.trim()) onLine?.(line);
       }
     };
@@ -104,14 +104,14 @@ export function runLumedit(args, { onProgress, onLine, env = {}, timeoutMs = 3 *
     p.on('close', (code) => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', stop);
-      if (buf.startsWith('@result ')) { try { result = JSON.parse(buf.slice(8)); } catch { /* bỏ qua */ } }
+      if (buf.startsWith('@result ')) { try { result = JSON.parse(buf.slice(8)); } catch { /* ignore */ } }
       const ok = code === 0 && result?.ok === true;
       resolve({ ok, code, result, log, error: ok ? undefined : (result?.error || log.trim().split(/\r?\n/).slice(-6).join('\n')) });
     });
   });
 }
 
-/** Tổng dung lượng 1 thư mục (byte), đi theo cây thư mục, bỏ symlink. */
+/** Total size of a folder (bytes), walking the tree, skipping symlinks. */
 export function dirSize(dir) {
   let total = 0;
   if (!fs.existsSync(dir)) return 0;
@@ -124,7 +124,7 @@ export function dirSize(dir) {
       const f = path.join(d, e.name);
       if (e.isSymbolicLink()) continue;
       if (e.isDirectory()) stack.push(f);
-      else { try { total += fs.statSync(f).size; } catch { /* bỏ qua */ } }
+      else { try { total += fs.statSync(f).size; } catch { /* ignore */ } }
     }
   }
   return total;

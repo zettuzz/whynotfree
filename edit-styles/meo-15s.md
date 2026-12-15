@@ -26,38 +26,38 @@
   }
 }
 ---
-# Mẹo nhanh 15 giây
+# 15-second tip
 
-Cho MỘT mẹo duy nhất ("cách chặn trừ tiền ngầm trong app", "mẹo gấp áo 3 giây"). Bản ra 12–20 giây, không hơn. Hook là câu nêu lợi ích của mẹo (≤ 2 giây), body là cách làm, end là kết quả. Không có phần giới thiệu, không có phần kêu gọi follow.
+For ONE tip only ("how to stop hidden app charges", "the 3-second shirt fold"). Output is 12–20 seconds, no longer. The hook states the tip's benefit (≤ 2 seconds), the body shows how, the end shows the result. No intro, no follow call.
 
-## Cắt
-- Cắt gắt nhất trong các kiểu. Bỏ câu chào, câu dẫn, câu nói lại, từ đệm, câu kêu gọi follow/like.
-- Clip có nhiều mẹo: chỉ giữ mẹo hay nhất hoặc mẹo người dùng dặn. Bỏ phần còn lại.
-- Mỗi câu cách làm giữ phần động từ + đối tượng, bỏ câu giải thích thêm nếu tổng vượt 20 giây.
-- Không bỏ con số, tên nút, phủ định.
-- Câu móc: câu nêu lợi ích ngắn nhất. Ghi vào notes `HOOK: [i]–[j]`. Khi engine có `hook.pullToFront`, code đưa câu này lên đầu (không lặp lại chỗ cũ). Trước đó: bỏ mọi chữ đứng trước câu móc mà không mang ý.
-- Người dùng chạy với `--target 15` để code chọn đoạn. Bản ra vẫn trên 20 giây thì bỏ thêm câu giải thích.
+## Cutting
+- Cut hardest of all styles. Drop greetings, lead-ins, retakes, filler words, follow/like calls.
+- Clip with several tips: keep only the best one or the one the user asked for. Drop the rest.
+- Each how-to sentence keeps verb + object, drop extra explanations if the total goes over 20 seconds.
+- Never drop numbers, button names, negation.
+- Hook sentence: the shortest benefit line. Record it in notes as `HOOK: [i]–[j]`. When the engine has `hook.pullToFront`, the code moves it to the front (not repeated in place). Until then: drop every word before the hook sentence that carries no meaning.
+- The user runs with `--target 15` so the code picks the segment. If the output is still over 20 seconds, drop more explanation sentences.
 
-## Phụ đề
-- 1–2 chữ một lần, chữ hoa kiểu truyện tranh (Bangers, 128 px), dưới giữa khung, nảy mạnh.
-- Chữ nhấn xanh lục neon #00FF87: con số, động từ chính của mẹo. Khoảng 1 chữ mỗi 4 giây.
-- 0–2 giây đầu: chữ móc to (≤ 24 ký tự) nằm cao trên khung (engine sẽ làm qua `hook.text`).
+## Captions
+- 1–2 words at a time, comic-style uppercase (Bangers, 128 px), lower mid-frame, popping hard.
+- Highlights in neon green #00FF87: numbers, the main verb of the tip. About 1 word every 4 seconds.
+- First 0–2 seconds: big hook text (≤ 24 characters) high in the frame (the engine will do this via `hook.text`).
 
 ## Zoom
-- Punch 1,25× ngắn (0,5 giây) ở mỗi động từ thao tác và con số. 20–35 lần mỗi phút (tức 5–9 cú cho clip 15 giây), cách nhau ≥ 1,5 giây.
+- Short 1.25× punch (0.5 s) on every action verb and number. 20–35 times per minute (i.e. 5–9 for a 15-second clip), ≥ 1.5 seconds apart.
 
-## Đồ hoạ
-- Chữ móc 0–2 giây: tạm dùng 1 `title_card` ở chữ đầu tiên được giữ, `kicker` "MẸO 15 GIÂY", `title` = lợi ích của mẹo ≤ 28 ký tự, `until` = hết câu móc. Khi engine có `hook.text` thì bỏ thẻ này.
-- Câu kết quả cuối: 1 `sticker` ≤ 16 ký tự lấy từ lời ("XONG!", "HẾT BỊ TRỪ TIỀN"). Không bịa kết quả.
+## Graphics
+- Hook text 0–2 seconds: for now use 1 `title_card` on the first kept word, `kicker` "MẸO 15 GIÂY" (15-SECOND TIP), `title` = the tip's benefit ≤ 28 characters, `until` = end of the hook sentence. Once the engine has `hook.text`, drop this card.
+- Final result sentence: 1 `sticker` ≤ 16 characters taken from the narration ("XONG!" (DONE!), "HẾT BỊ TRỪ TIỀN" (NO MORE CHARGES)). Never invent a result.
 
-## Tiếng động
-- Code tự gắn "bubble" vào mỗi zoom, "zap" khi thẻ móc vào, "stamp" khi sticker dập.
-- Mày thêm "success" ở chữ cuối (1 cái).
+## Sound effects
+- The code attaches "bubble" to every zoom, "zap" when the hook card enters, "stamp" when the sticker stamps.
+- You add "success" on the last word (1).
 
-## Nhạc
-- "playful" (marimba, 112 BPM) −20 dB, ngắt nhanh khi hết clip (fade 0,6 giây).
+## Music
+- "playful" (marimba, 112 BPM) at −20 dB, cutting off quickly at the end (0.6-second fade).
 
-## Tự kiểm
-- Tổng thời lượng giữ ≤ 20 giây (ước bằng mốc giây chữ đầu và chữ cuối được giữ trừ phần bỏ).
-- Đúng một mẹo, có cách làm đủ để người xem làm theo được.
-- Câu móc nằm trong 2 giây đầu.
+## Self-check
+- Total kept duration ≤ 20 seconds (estimate from the second marks of the first and last kept words minus what was dropped).
+- Exactly one tip, with enough how-to for viewers to follow it.
+- The hook sentence is within the first 2 seconds.

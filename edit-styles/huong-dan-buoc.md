@@ -23,41 +23,41 @@
   }
 }
 ---
-# Hướng dẫn từng bước
+# Step-by-step tutorial
 
-Cho tutorial: cài app, nấu món, mở tài khoản, chỉnh cài đặt. Người xem làm theo, nên phải biết đang ở bước mấy và còn bao nhiêu bước. Mở bằng kết quả sẽ đạt ("3 bước để…"), giữa là từng bước theo thứ tự, cuối là kết quả hoặc lưu ý.
+For tutorials: installing an app, cooking, opening an account, changing a setting. Viewers follow along, so they must always know which step they are on and how many are left. Opens with the result ("3 steps to…"), then each step in order, and ends with the result or a tip.
 
-## Cắt
-- Bỏ câu nói lại (giữ lần sau cùng), câu nói về buổi quay, từ đệm.
-- Giữ đủ mọi bước, kể cả bước ngắn. Thiếu một bước là người xem làm sai.
-- Giữ tên nút, tên menu, con số (nhiệt độ, phút, số tiền) nguyên văn.
-- Khoảng lặng lúc người nói đang thao tác dưới 0,4 giây để nguyên cho người xem kịp nhìn.
+## Cutting
+- Drop retakes (keep the last one), lines about the recording session, filler words.
+- Keep every step, even short ones. One missing step makes viewers do it wrong.
+- Keep button names, menu names and numbers (temperature, minutes, amounts) verbatim.
+- Silences under 0.4 seconds while the speaker is doing something are left alone so viewers can follow.
 
-## Phụ đề
-- 3–4 chữ một lần ở dưới khung, chữ thường (Space Grotesk 700, 70 px).
-- Hiện kiểu gõ từng chữ cái như đang gõ máy (engine sẽ làm; trước đó hiện kiểu trượt lên).
-- Chữ nhấn xanh #5EA2FF: tên nút/menu ("Cài đặt", "Lưu"), con số, chữ "không" trong lời cảnh báo. Khoảng 1 chữ mỗi 10 giây.
+## Captions
+- 3–4 words at a time low in the frame, regular case (Space Grotesk 700, 70 px).
+- Shown as letters typed one by one like a typewriter (the engine will do this; until then it slides up).
+- Highlights in blue #5EA2FF: button/menu names ("Settings", "Save"), numbers, the word "not" in warnings. About 1 word every 10 seconds.
 
 ## Zoom
-- Push nhẹ 1,06× khi người nói chỉ vào màn hình hoặc vật đang làm. 2–5 lần mỗi phút, cách nhau ≥ 7 giây. Không punch.
+- Gentle 1.06× push when the speaker points at the screen or the object being worked on. 2–5 times per minute, ≥ 7 seconds apart. No punch.
 
-## Đồ hoạ
-- Mỗi bước 1 `title_card` ở chữ người nói bắt đầu bước ("bước một", "đầu tiên", "tiếp theo", "sau đó"):
-  - `kicker`: "BƯỚC 1", "BƯỚC 2"… đúng thứ tự,
-  - `title`: việc phải làm ≤ 28 ký tự, bắt đầu bằng động từ ("Mở app, vào Cài đặt").
-- Người nói không đánh số bước thì mày vẫn đánh số theo thứ tự xuất hiện.
-- Bước có thông số (nhiệt độ, thời gian, liều lượng): `counter` hoặc `spec_table` ở chữ của số đó.
-- Cuối clip 1 `checklist` các bước đã làm, `ok: true`, mỗi ý ≤ 30 ký tự. Người nói tóm lại thì bám chữ đó; không tóm thì rải `word` đều trên câu cuối, cách ≥ 0,4 giây.
-- Khi engine có thanh tiến độ bước (`stepTracker`), các bước tick dần ở góc trên suốt clip; checklist cuối vẫn giữ.
+## Graphics
+- Each step gets 1 `title_card` at the words where the speaker starts the step ("step one", "first", "next", "after that"):
+  - `kicker`: "BƯỚC 1", "BƯỚC 2"… (STEP 1, STEP 2) in the right order,
+  - `title`: the task ≤ 28 characters, starting with a verb ("Open the app, go to Settings").
+- If the speaker does not number the steps, you still number them in order of appearance.
+- Steps with values (temperature, time, dosage): `counter` or `spec_table` on the words of that number.
+- At the end of the clip, 1 `checklist` of the steps done, `ok: true`, each entry ≤ 30 characters. If the speaker summarises, follow their words; if not, spread `word` evenly over the last sentence, ≥ 0.4 seconds apart.
+- When the engine has a step progress bar (`stepTracker`), steps tick along in the top corner for the whole clip; the final checklist stays.
 
-## Tiếng động
-- Code tự gắn "click" khi thẻ bước vào, "tick" mỗi ý checklist.
-- Mày thêm "success" ở câu kết quả cuối (chỉ 1 cái).
+## Sound effects
+- The code attaches "click" when a step card enters, "tick" for each checklist entry.
+- You add "success" on the final result sentence (just 1).
 
-## Nhạc
-- "chill" (lofi) −26 dB, thấp để không lấn lời chỉ dẫn.
+## Music
+- "chill" (lofi) at −26 dB, low so it does not cover the instructions.
 
-## Tự kiểm
-- Số thẻ BƯỚC bằng số bước người nói làm, đúng thứ tự, không nhảy số.
-- Tên nút/menu trên thẻ đúng chính tả như trên màn hình (theo tên riêng người dùng khai).
-- Checklist cuối cùng số ý với số bước.
+## Self-check
+- The number of STEP cards equals the steps the speaker does, in order, no skipped numbers.
+- Button/menu names on cards are spelled exactly as on screen (per the proper names the user declared).
+- The final checklist matches the number of steps.

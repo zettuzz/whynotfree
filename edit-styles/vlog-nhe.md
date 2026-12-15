@@ -20,35 +20,35 @@
   "music": { "gainDb": -19, "duckDb": 8, "fadeOut": 3.0, "default": "chill" }
 }
 ---
-# Vlog nhẹ nhàng
+# Chill vlog
 
-Cho vlog đời thường, đi cà phê, dọn nhà, một ngày làm việc. Chill, không vội, người xem ở lại vì không khí. Giữ cảnh và tiếng xung quanh, chỉ cắt chỗ hỏng thật sự. Khi chọn đoạn: hook là khoảnh khắc đẹp hoặc câu nói tự nhiên dễ thương, end là câu kết nhẹ.
+For everyday vlogs: coffee runs, tidying up, a day at work. Chill and unhurried; viewers stay for the mood. Keep the scenery and ambient sound, cut only real mistakes. When picking the segment: the hook is a nice moment or a charming natural line, the end is a soft closing line.
 
-## Cắt
-- Ít cắt. Chỉ bỏ câu nói lại rõ ràng (giữ lần sau cùng) và câu nói về buổi quay ("quay lại nhé").
-- KHÔNG bỏ từ đệm, tiếng cười, "ừm" khi đang nghĩ: đó là chất tự nhiên của vlog. Kiểu này tắt cắt từ đệm tự động.
-- Khoảng lặng dưới 1,5 giây để nguyên (tiếng mưa, tiếng pha cà phê). Dài hơn code rút còn khoảng 0,8 giây.
-- Không bỏ câu nào chỉ vì nó không có thông tin.
+## Cutting
+- Cut little. Only drop clear retakes (keep the last one) and lines about the recording session ("quay lại nhé" (let's redo)).
+- Do NOT drop filler words, laughter or "ừm" (um) while thinking: that is the natural texture of a vlog. This style turns automatic filler cutting off.
+- Silences under 1.5 seconds are left alone (rain, coffee brewing). Longer ones are trimmed to about 0.8 seconds by the code.
+- Do not drop any sentence just because it carries no information.
 
-## Phụ đề
-- 4–5 chữ một lần, chữ viết tay nhỏ (Patrick Hand, 60 px), màu kem #FFFDF7, viền mảnh, sát dưới khung.
-- Hiện mờ dần vào và mờ dần ra, chậm (engine sẽ làm; trước đó hiện kiểu trượt lên).
-- Rất ít chữ nhấn (khoảng 1 chữ mỗi 30 giây), màu đào #F5C6A5: tên món, tên chỗ, cảm xúc ("thích", "mệt").
-- Không viết hoa cả câu. Giữ nguyên cách nói ("hong", "nè") nếu máy nghe đúng.
+## Captions
+- 4–5 words at a time, small handwriting font (Patrick Hand, 60 px), cream #FFFDF7, thin outline, close to the bottom of the frame.
+- Fades in and out slowly (the engine will do this; until then it slides up).
+- Very few highlights (about 1 word every 30 seconds), peach #F5C6A5: food names, place names, feelings ("thích" (like), "mệt" (tired)).
+- Do not capitalise whole sentences. Keep the speaker's phrasing ("hong", "nè" — Vietnamese colloquial "no", "hey") if the ASR got it right.
 
 ## Zoom
-- Gần như không. Tối đa 1–2 lần đẩy rất chậm (1,03×, 6 giây) mỗi phút, ở cảnh đẹp hoặc câu cảm xúc. Không punch.
+- Almost none. At most 1–2 very slow pushes (1.03×, 6 seconds) per minute, on a beautiful shot or an emotional line. No punch.
 
-## Đồ hoạ
-- Không dùng.
+## Graphics
+- None.
 
-## Tiếng động
-- Tối đa 2 cái, rất nhẹ: "sparkle" ở khoảnh khắc dễ thương, "chime" ở câu kết. Không có cũng được.
+## Sound effects
+- At most 2, very soft: "sparkle" on a cute moment, "chime" on the closing line. None is fine too.
 
-## Nhạc
-- "chill" (lofi, tiếng đĩa than) −19 dB, nổi hơn các kiểu khác vì là một phần không khí. Hạ nhẹ khi nói (8 dB).
+## Music
+- "chill" (lofi, vinyl crackle) at −19 dB, louder than other styles because it is part of the mood. Duck it slightly while speaking (8 dB).
 
-## Tự kiểm
-- Clip nghe vẫn tự nhiên, không có cú nhảy hình liên tục.
-- Không mất tiếng cười hay câu cảm thán.
-- Số zoom ≤ 2 mỗi phút.
+## Self-check
+- The clip still sounds natural, no constant jump cuts.
+- No laughter or exclamations lost.
+- Zoom count ≤ 2 per minute.

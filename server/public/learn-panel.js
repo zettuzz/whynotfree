@@ -1,7 +1,7 @@
-// "Tạo mẫu từ video" (THIET-KE gói mẫu §4.1, §5.4): hộp tải video tham khảo → xác nhận quyền → theo dõi tiến độ
-// → xem nháp (bản dựng thử cạnh video gốc, bảng số, điểm lệch, guidance sửa tay) → Lưu thành mẫu "Của tôi" hoặc Bỏ.
-// Tự chứa: tự nạp learn-panel.css, tự gắn nút "Tạo mẫu" cạnh ô tìm mẫu. Chữ qua window.I18N (khoá lp.*).
-// Mọi chuỗi từ server/người dùng/AI chỉ đi vào textContent (L9), không vào innerHTML.
+// "Create a template from a video" (THIET-KE template pack §4.1, §5.4): reference video upload dialog → confirm rights → watch progress
+// → preview the draft (test build beside the original video, metrics table, deviation scores, hand-editable guidance) → Save as a "Mine" template or Discard.
+// Self-contained: loads learn-panel.css itself, attaches a "Create template" button next to the template search box. Text via window.I18N (lp.* keys).
+// Every string from the server/user/AI only goes into textContent (L9), never innerHTML.
 // API: /api/drafts (packs/drafts-http.mjs).
 (() => {
   const t = (k, v) => window.I18N.t(k, v);
@@ -19,7 +19,7 @@
   };
   const STEP_KEYS = ['measuring', 'writing', 'testing', 'comparing', 'revising'];
 
-  /** Tạo phần tử: h('div.cls', {attr}, ...con). Chuỗi con → textNode (không bao giờ là HTML). */
+  /** Creates an element: h('div.cls', {attr}, ...children). String children → textNode (never HTML). */
   function h(tag, attrs = {}, ...kids) {
     const [name, ...cls] = tag.split('.');
     const el = document.createElement(name);
@@ -27,7 +27,7 @@
     for (const [k, v] of Object.entries(attrs || {})) {
       if (v === undefined || v === null || v === false) continue;
       if (k === 'on') for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
-      else if (k === 'html') el.innerHTML = v; // chỉ dùng cho icon tĩnh trong file này
+      else if (k === 'html') el.innerHTML = v; // only used for static icons in this file
       else if (k in el && typeof v !== 'string') el[k] = v;
       else el.setAttribute(k, v === true ? '' : v);
     }
@@ -35,20 +35,20 @@
     return el;
   }
   const fmtS = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-  // unknown = có bước dùng nhà cung cấp chưa nhập giá → "không rõ" (kèm phần đã biết giá nếu có)
+  // unknown = a step used a provider with no price entered → "unknown" (plus the known part if any)
   const usd = (n, unknown) => (unknown ? (Number(n) > 0 ? `≥ $${Number(n).toFixed(2)} · ` : '') + t('lp.costUnknown') : `$${(Number(n) || 0).toFixed(2)}`);
   const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 32).replace(/-+$/, '');
 
-  // ---------- trạng thái ----------
+  // ---------- state ----------
   let info = { drafts: [], limits: { maxBytes: 200 * 1024 * 1024, minS: 4, maxS: 180, segS: 8, ext: ['.mp4', '.mov', '.webm', '.m4v'], consent: '' }, engine: 'opencode' };
   let view = 'list'; // list | form | draft
-  let cur = null; // nháp đang xem (draftView từ server)
+  let cur = null; // draft being viewed (draftView from the server)
   let pollTimer = null;
   const F = { file: null, url: '', dur: null, from: 0, name: '', note: '', category: '', consent: false, skipTest: false, err: '', sending: false, pct: 0 };
   const E = { text: null, dirty: false, lint: null, saving: false, name: '', slug: '', slugTouched: false, err: '', busy: false };
 
-  // ---------- nút mở + hộp ----------
+  // ---------- open button + dialog ----------
   const openBtn = h('button.lp-open', { type: 'button', on: { click: () => open() } });
   const dlg = h('dialog.lp', { 'aria-labelledby': 'lpTitle' });
   const live = h('div.sr', { role: 'status', 'aria-live': 'polite' });
@@ -71,7 +71,7 @@
     render();
   }
   async function loadList() {
-    try { const r = await fetch('/api/drafts'); if (r.ok) info = await r.json(); } catch { /* giữ dữ liệu cũ */ }
+    try { const r = await fetch('/api/drafts'); if (r.ok) info = await r.json(); } catch { /* keep old data */ }
   }
   async function openDraft(id) {
     try {
@@ -95,7 +95,7 @@
     }
   }
 
-  // ---------- vẽ ----------
+  // ---------- drawing ----------
   function head(title, backTo) {
     return h('div.lp-head', {},
       backTo ? h('button.lp-icon', { type: 'button', 'aria-label': t('lp.back'), html: IC.back, on: { click: backTo } }) : null,
@@ -127,7 +127,7 @@
     ];
   }
 
-  // ---- form tải video ----
+  // ---- video upload form ----
   function pickFile(file) {
     F.err = '';
     if (F.url) URL.revokeObjectURL(F.url);
@@ -216,7 +216,7 @@
     if (F.note.trim()) fd.append('note', F.note.trim());
     if (F.category) fd.append('category', F.category);
     if (F.skipTest) fd.append('skipTest', '1');
-    fd.append('video', F.file, F.file.name); // file gửi sau cùng: server kiểm consent/kind trước khi nhận file
+    fd.append('video', F.file, F.file.name); // file last: the server checks consent/kind before accepting the file
     F.sending = true; F.pct = 0; F.err = ''; render();
     const x = new XMLHttpRequest();
     x.open('POST', '/api/drafts');
@@ -224,7 +224,7 @@
     x.onload = () => {
       F.sending = false;
       let j = {};
-      try { j = JSON.parse(x.responseText); } catch { /* bỏ qua */ }
+      try { j = JSON.parse(x.responseText); } catch { /* ignore */ }
       if (x.status !== 202) { F.err = srv(j.error) || t('lp.err.upload'); return render(); }
       if (F.url) URL.revokeObjectURL(F.url);
       Object.assign(F, { file: null, url: '', dur: null, from: 0, name: '', note: '', category: '', consent: false, skipTest: false });
@@ -235,7 +235,7 @@
     x.send(fd);
   }
 
-  // ---- nháp: tiến độ / xem / lưu ----
+  // ---- draft: progress / view / save ----
   function stepsBox(d) {
     const order = d.stepOrder || STEP_KEYS;
     const idx = order.indexOf(d.status);
@@ -289,7 +289,7 @@
     out.push(stepsBox(d));
     if (d.status === 'error') out.push(h('p.lp-err', { role: 'alert' }, srv(d.error) || t('lp.err.run')));
     if (busy) return out;
-    // ---- xem nháp ----
+    // ---- draft preview ----
     out.push(h('div.lp-media', {},
       h('figure', {}, h('figcaption', {}, t('lp.refVideo')),
         d.links.ref ? h('video', { src: d.links.ref + `#t=${d.segment.from},${d.segment.from + d.segment.dur}`, controls: true, muted: true, playsInline: true, preload: 'metadata', loop: true }) : h('div.lp-ph', {}, t('lp.noRef'))),
@@ -308,7 +308,7 @@
       out.push(h('details.lp-self', {}, h('summary', {}, t('lp.selfH', { ok, n: d.review.selfCheck.length })),
         h('ul', {}, d.review.selfCheck.map((x) => h('li.' + (x.ok ? 'ok' : 'bad'), {}, h('span', { 'aria-hidden': 'true' }, x.ok ? '✓ ' : '✗ '), h('span.sr', {}, t(x.ok ? 'lp.yes' : 'lp.no') + ': '), x.q)))));
     }
-    // guidance sửa tay
+    // hand-edited guidance
     const lint = E.lint || d.lint || { errors: [], warnings: [] };
     out.push(h('div.lp-field.lp-guide', {},
       h('label', { for: 'lpGuide' }, t('lp.guideH'), h('span.lp-opt', {}, t('lp.guideHint'))),
@@ -318,7 +318,7 @@
       h('div.lp-actions', {},
         h('button.lp-ghost', { type: 'button', disabled: !E.dirty || E.busy, on: { click: saveText } }, t('lp.saveText')),
         E.dirty ? h('span.lp-dim', {}, t('lp.unsaved')) : null)));
-    // lưu thành mẫu
+    // save as a template
     const canSave = d.status === 'ready' && !E.dirty && !E.busy && !(lint.errors?.length) && E.name.trim() && /^[a-z][a-z0-9-]{1,31}$/.test(E.slug);
     out.push(h('div.lp-save', {},
       h('h3', {}, t('lp.saveH')),
@@ -380,7 +380,7 @@
     E.busy = false; render();
   }
 
-  // ---------- khởi động ----------
+  // ---------- boot ----------
   paintButton();
   mountButton();
   window.addEventListener('lumreels:lang', () => { paintButton(); if (dlg.open) render(); });

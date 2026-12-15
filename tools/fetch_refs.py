@@ -1,19 +1,19 @@
-"""Tải/lấy video tham chiếu của mẫu và tách khung hình để viết guidance.
+"""Fetch/download a template's reference video and extract frames for writing guidance.
 
-Video tham chiếu là tài liệu RIÊNG trên máy mày: thư mục templates/ref/ và templates/private/
-nằm trong .gitignore, không đưa lên repo. Chỉ dùng video mày tự quay/tự dựng hoặc có quyền dùng.
+The reference video is PRIVATE material on your machine: templates/ref/ and templates/private/
+are in .gitignore, never pushed to the repo. Only use videos you shot/made yourself or have the right to use.
 
-Nguồn danh sách: templates/private/refs.json (mặc định) — mảng các mục
-    {"id": "106", "file": "D:/quay/mau-106.mp4"}          # file trên máy
-    {"id": "107", "url": "https://..."}                    # link (tải bằng yt-dlp)
-(file cũ templates/private/manifest.source.json dạng {"id", "youtube"} vẫn đọc được).
+Source list: templates/private/refs.json (default) — an array of entries
+    {"id": "106", "file": "D:/quay/mau-106.mp4"}          # local file
+    {"id": "107", "url": "https://..."}                    # link (downloaded with yt-dlp)
+(the old templates/private/manifest.source.json with {"id", "youtube"} is still read).
 
-Mỗi mẫu ra: templates/ref/<id>/video.mp4, frames/f_01..16.jpg (2 khung/giây),
-sheet.jpg (lưới 4x4 đọc trái→phải, trên→dưới), audio.m4a, info.json.
-Chạy lại an toàn: mẫu đã có sheet.jpg thì bỏ qua.
-Dùng:
+Per template it writes: templates/ref/<id>/video.mp4, frames/f_01..16.jpg (2 frames/second),
+sheet.jpg (4x4 grid, read left→right, top→bottom), audio.m4a, info.json.
+Safe to re-run: templates that already have sheet.jpg are skipped.
+Usage:
     python tools/fetch_refs.py [id ...]
-    python tools/fetch_refs.py --file <video.mp4> <id>     # 1 video trên máy, không cần refs.json
+    python tools/fetch_refs.py --file <video.mp4> <id>     # 1 local video, no refs.json needed
 """
 import json, shutil, subprocess, sys
 from pathlib import Path
@@ -57,7 +57,7 @@ def main():
     args = sys.argv[1:]
     if args[:1] == ["--file"]:
         if len(args) != 3:
-            sys.exit("Dùng: python tools/fetch_refs.py --file <video.mp4> <id>")
+            sys.exit("Usage: python tools/fetch_refs.py --file <video.mp4> <id>")
         src, rid = Path(args[1]), args[2].zfill(3)
         d = REF / rid
         (d / "frames").mkdir(parents=True, exist_ok=True)
@@ -66,7 +66,7 @@ def main():
         return
     items = load_items()
     if not items:
-        sys.exit("Chưa có danh sách: tạo templates/private/refs.json hoặc dùng --file <video> <id>")
+        sys.exit("No source list yet: create templates/private/refs.json or use --file <video> <id>")
     only = set(a.zfill(3) for a in args)
     ok, fail = 0, []
     for it in items:
@@ -88,7 +88,7 @@ def main():
                     fail.append((it["id"], "download: " + r.stderr.strip()[-200:]))
                     continue
             else:
-                fail.append((it["id"], "thiếu file/url"))
+                fail.append((it["id"], "missing file/url"))
                 continue
         if extract(d, vid):
             ok += 1

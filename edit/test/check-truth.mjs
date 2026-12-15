@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// So EDL với đáp án của clip tổng hợp (make-synth.mjs): câu trọn phải nằm trọn trong đoạn giữ,
-// câu nói dở phải bị bỏ hết.   node edit/test/check-truth.mjs <edits/<id>/edl.json> <synth.truth.json>
+// Compare the EDL against the ground truth of the synthesized clip (make-synth.mjs): complete
+// sentences must fall entirely inside kept segments, unfinished sentences must be dropped entirely.
+//   node edit/test/check-truth.mjs <edits/<id>/edl.json> <synth.truth.json>
 import fs from 'node:fs';
 const [edlFile, truthFile] = process.argv.slice(2);
 const edl = JSON.parse(fs.readFileSync(edlFile, 'utf8'));
@@ -12,11 +13,11 @@ for (const l of truth) {
   if (l.partial) {
     const k = kept(l.start, l.end);
     const ok = k < 0.05; bad += !ok;
-    console.log(`${ok ? 'PASS' : 'FAIL'} câu nói dở ${l.start}–${l.end} s bị bỏ (còn giữ ${k.toFixed(2)} s)`);
+    console.log(`${ok ? 'PASS' : 'FAIL'} unfinished sentence ${l.start}–${l.end} s dropped (still kept ${k.toFixed(2)} s)`);
   } else {
     const ok = covered(l.start, l.end); bad += !ok;
-    console.log(`${ok ? 'PASS' : 'FAIL'} giữ trọn ${l.start}–${l.end} s "${l.text}"`);
+    console.log(`${ok ? 'PASS' : 'FAIL'} fully kept ${l.start}–${l.end} s "${l.text}"`);
   }
 }
-console.log(bad ? `${bad} lỗi` : 'tất cả PASS');
+console.log(bad ? `${bad} failures` : 'all PASS');
 process.exit(bad ? 1 : 0);

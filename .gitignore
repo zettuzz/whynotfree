@@ -54,3 +54,6 @@ edits/
 longs/
 # kho cảnh b-roll của người dùng (edit/broll.mjs)
 broll-lib/
+
+# local test scenes and one-off scripts
+scratch/

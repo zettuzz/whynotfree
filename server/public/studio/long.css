@@ -1,10 +1,10 @@
-/* Tab "Cắt clip dài" (studio/long.js). Dùng lại token/nút của create.css; trang 1 cột, rộng tối đa 1080px. */
+/* Tab "Cut long video" (studio/long.js). Reuses create.css tokens/buttons; single-column page, max 1080px wide. */
 .lg .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .lg .ic .fill { fill: currentColor; stroke: none; }
 .lg-shell { max-width: 1080px; margin: 0 auto; }
 .lg-shell [hidden] { display: none !important; }
-.lg h1 { font: 800 30px/1.1 var(--cond); letter-spacing: .01em; text-transform: uppercase; margin: 8px 0 6px; overflow-wrap: anywhere; }
-.lg h2 { font: 700 20px/1.2 var(--cond); margin: 0; }
+.lg h1 { font: 600 26px/1.15 var(--sans); letter-spacing: -.03em; margin: 8px 0 6px; overflow-wrap: anywhere; }
+.lg h2 { font: 600 17px/1.2 var(--sans); letter-spacing: -.02em; margin: 0; }
 .lg-card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin: 0 0 14px; min-width: 0; }
 .lg-card > h2 { margin-bottom: 12px; }
 .lg-warn { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 14px; margin: 0 0 14px; }
@@ -17,21 +17,21 @@
 .lg input.ed-in, .lg select.ed-in { min-height: 44px; font-size: 14px; min-width: 0; }
 .lg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .lg-file { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
-/* chọn nguồn */
+/* source picker */
 .lg-seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); margin-bottom: 14px; }
 .lg-segb { flex: 1 1 0; min-width: 0; min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--ink-3); font: 600 14px/1.15 var(--sans); cursor: pointer; padding: 4px 6px; }
 .lg-segb.on { background: var(--panel-2); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
-.lg-segb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lg-segb:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .lg-yt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; font-size: 13px; color: var(--ink-2); }
 .lg-yt-t:empty { display: none; }
-/* tuỳ chọn */
+/* options */
 .lg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .lg-len { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-3); }
 .lg-len input { width: 0; flex: 1 1 0; }
 .lg-ratios { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .lg-ratios .ratio { min-height: 44px; flex-direction: row; gap: 6px; }
 .lg-ratios .ratio i { width: calc(var(--w) / max(var(--w), var(--h)) * 16px); height: calc(var(--h) / max(var(--w), var(--h)) * 16px); }
-.lg-ratios .ratio.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.lg-ratios .ratio.on { border-color: var(--ink); color: var(--ink); background: var(--fill-soft); }
 .lg .ed-check { align-items: flex-start; padding-top: 10px; min-height: 44px; line-height: 1.4; }
 .lg .ed-check input { margin-top: 1px; }
 .lg-lib { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 16px 12px; }
@@ -42,7 +42,7 @@
 .lg-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 16px; margin: 4px 0 8px; }
 .lg-go .err { margin: 0; flex: 1 1 200px; }
 .lg-go .err:empty { display: none; }
-/* danh sách hồ sơ */
+/* project list */
 .lg-list { display: flex; flex-direction: column; gap: 8px; }
 .lg-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 56px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); color: var(--ink); text-decoration: none; min-width: 0; }
 .lg-item:hover { border-color: var(--line-2); background: var(--panel); }
@@ -50,7 +50,7 @@
 .lg-item b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-item .s { font-size: 12.5px; color: var(--ink-3); }
 .lg-item .st { flex: none; }
-/* một hồ sơ */
+/* one project */
 .lg-head { margin-bottom: 12px; }
 .lg-backb { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; color: var(--ink-2); padding: 0 6px 0 0; }
 .lg-backb .ic { width: 16px; height: 16px; }
@@ -59,7 +59,7 @@
 .lg-stages li { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-3); }
 .lg-stages .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px/1 var(--mono); font-style: normal; background: var(--panel-2); color: var(--ink-3); }
 .lg-stages li.on { color: var(--ink); font-weight: 600; }
-.lg-stages li.on .n { background: var(--accent); color: var(--accent-ink); }
+.lg-stages li.on .n { background: var(--ink); color: var(--on-ink); }
 .lg-stages li.done .n { background: var(--ok-soft); color: var(--ok); }
 .lg-stages small { font-size: 12px; color: var(--ink-3); }
 .lg-note { margin: 10px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
@@ -74,17 +74,17 @@
 .lg-usage:empty { display: none; }
 .lg-player { position: sticky; top: 64px; z-index: 3; margin: 0 0 12px; display: flex; justify-content: center; background: #000; border-radius: 12px; overflow: hidden; }
 .lg-player video { display: block; width: 100%; max-height: 40vh; background: #000; }
-/* thẻ ứng viên */
+/* candidate card */
 .lg-cands { display: flex; flex-direction: column; gap: 12px; }
 .lg-c { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; padding: 14px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--line); min-width: 0; }
-.lg-c.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.lg-c.on { border-color: color-mix(in srgb, var(--ink) 45%, var(--line)); }
 .lg-th { position: relative; align-self: start; aspect-ratio: 16 / 9; border: 0; border-radius: 10px; background: #000 center / cover no-repeat; cursor: pointer; display: grid; place-items: center; color: #fff; padding: 0; }
 .lg-th .ic { width: 34px; height: 34px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); opacity: .9; }
 .lg-th .d { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.72); border-radius: 6px; padding: 2px 6px; font-size: 11.5px; }
-.lg-th:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lg-th:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .lg-cb { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .lg-ct { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12.5px; color: var(--ink-3); }
-.lg-score { min-width: 34px; height: 26px; padding: 0 8px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 14px; }
+.lg-score { min-width: 34px; height: 26px; padding: 0 8px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--ink); color: var(--on-ink); font-weight: 800; font-size: 14px; }
 .lg-c h3 { margin: 0; font: 700 18px/1.25 var(--sans); overflow-wrap: anywhere; }
 .lg-hook { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink); font-style: italic; overflow-wrap: anywhere; }
 .lg-why { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
@@ -101,13 +101,13 @@
 .lg-nudge .ib { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--ink-2); display: inline-grid; place-items: center; cursor: pointer; }
 .lg-nudge .ib:disabled { opacity: .4; cursor: default; }
 .lg-nudge .ib .ic { width: 16px; height: 16px; }
-.lg-treat summary, .lg-words summary, .lg-add summary, .lg-log summary { cursor: pointer; font-size: 13px; line-height: 20px; color: var(--ink-3); min-height: 44px; padding: 12px 0; box-sizing: border-box; display: list-item; } /* list-item: giữ mũi tên mở/đóng */
+.lg-treat summary, .lg-words summary, .lg-add summary, .lg-log summary { cursor: pointer; font-size: 13px; line-height: 20px; color: var(--ink-3); min-height: 44px; padding: 12px 0; box-sizing: border-box; display: list-item; } /* list-item: keeps the open/close arrow */
 .lg-tgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
 .lg-tf { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .lg-wtext { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; max-height: 260px; overflow-y: auto; padding: 4px; border-radius: 10px; background: var(--bg); }
 .lg-s { display: flex; gap: 10px; text-align: left; border: 0; background: none; color: var(--ink-3); font-size: 13.5px; line-height: 1.45; padding: 6px 8px; border-radius: 8px; cursor: pointer; min-height: 32px; }
 .lg-s .mono { flex: none; font-size: 11.5px; padding-top: 2px; color: var(--ink-4); }
-.lg-s.in { color: var(--ink); background: var(--accent-soft); }
+.lg-s.in { color: var(--ink); background: var(--fill-soft); }
 .lg-s:hover { background: var(--panel-2); }
 .lg-reel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 4px; }
 .lg-reel .cr-bar { flex: 1 1 120px; }
@@ -141,25 +141,25 @@
   .lg-player { top: 0; }
   .lg-segb { font-size: 13px; }
 }
-/* 3 tab trên cùng ở màn hẹp: 1 hàng 3 ô thay vì 3 hàng */
+/* 3 top tabs on a narrow screen: 1 row of 3 instead of 3 rows */
 @media (max-width: 767px) {
   .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px 8px 0; }
   .tab { min-height: 48px; padding: 4px 6px; font-size: 14px; line-height: 1.1; white-space: normal; border-radius: 12px; }
   .tab .new { display: none; }
 }
-/* dải câu: bấm câu để nghe, Đầu/Cuối dời mép */
+/* sentence strip: click a sentence to hear it, Start/End move the edges */
 .lg-wtext .lg-hint { margin: 2px 6px 4px; }
 .lg-sr { display: flex; align-items: flex-start; gap: 4px; border-radius: 8px; }
 .lg-sr .lg-s { flex: 1; min-width: 0; }
-.lg-sr.in { background: var(--accent-soft); }
+.lg-sr.in { background: var(--fill-soft); }
 .lg-sr.in .lg-s { color: var(--ink); background: none; }
-.lg-sr.first { box-shadow: inset 0 2px 0 var(--accent); }
-.lg-sr.last { box-shadow: inset 0 -2px 0 var(--accent); }
-.lg-sr.first.last { box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.lg-sr.first { box-shadow: inset 0 2px 0 var(--ink); }
+.lg-sr.last { box-shadow: inset 0 -2px 0 var(--ink); }
+.lg-sr.first.last { box-shadow: inset 0 2px 0 var(--ink), inset 0 -2px 0 var(--ink); }
 .lg-sb { flex: none; min-width: 44px; min-height: 44px; margin-top: 2px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--ink-3); font: 600 11.5px/1 var(--sans); cursor: pointer; }
-.lg-sb:hover:not(:disabled) { color: var(--ink); border-color: var(--accent); }
+.lg-sb:hover:not(:disabled) { color: var(--ink); border-color: var(--ink); }
 .lg-sb:disabled { opacity: .3; cursor: default; }
-/* sửa sau QA: chữ số trong ô số không xám như chữ gợi ý; nút nhỏ ≥ 44 px; lỗi dưới ô; trạng thái "một phần" */
+/* post-QA fixes: digits in number fields are not greyed like placeholder text; small buttons ≥ 44 px; errors under the field; "partial" status */
 .lg input[type="number"].ed-in { color: var(--ink); }
 .lg .btn.sm, .lg .btn, .lg-delc { min-height: 44px; }
 .lg-s { min-height: 44px; align-items: flex-start; }
@@ -169,7 +169,7 @@
 .lg-warn { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; line-height: 1.45; }
 .lg-tmorebox { display: contents; }
 .lg-tmore { display: none; }
-/* màn rộng: thứ tự như cũ — đã chọn · kiểu chung · Dựng · Tự dựng N · Tìm thêm */
+/* wide screen: order as before — picked · shared style · Build · Auto-build N · Find more */
 .lg-allsty { order: 1; } .lg-tools > .btn.pri { order: 2; } .lg-topw, .lg-tmorebox > .btn { order: 3; }
 @media (max-width: 767px) {
   .lg-tools { padding: 8px 0; max-height: none; }

@@ -1,4 +1,4 @@
-// Nhạc nền cơ bản tự tổng hợp: vòng 4 hợp âm + bass + trống đơn giản + 1 giai điệu ngắn theo seed.
+// Basic self-synthesized background music: 4-chord loop + bass + simple drums + a short seeded melody.
 //   node engine/audio/music.mjs <style> [--dur 8] [--seed 1] [-o file.wav]     node engine/audio/music.mjs --list
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import {
   rng, midiHz, ns, mixInto, clamp,
 } from './dsp.mjs';
 
-// ---------- nhạc cụ (trả mono Float32Array) ----------
+// ---------- instruments (return a mono Float32Array) ----------
 const ep = (m, dur) => { // electric piano FM
   const d = dur + 0.6;
   const a = fm(d, midiHz(m), 1, (t) => 1.6 * Math.exp(-t / 0.25), envADSR(0.004, 0.6, 0.35, 0.5, dur));
@@ -52,16 +52,16 @@ const clap = (r) => {
 const hat = (r, open = false) => filt(noise(open ? 0.3 : 0.06, r, (t) => Math.exp(-t / (open ? 0.09 : 0.018))), 'hp', 7000);
 const tom = (r, m = 41, tau = 0.3) => softclip(Float32Array.from(osc(0.9, (t) => midiHz(m) * (1 + 0.6 * Math.exp(-t / 0.04)), { amp: envAD(0.002, tau) }),
   (x, i) => x + (i < 2400 ? (r() * 2 - 1) * 0.4 * Math.exp(-i / 400) : 0)), 1.6);
-const chip = (r, kind) => { // trống 8-bit
+const chip = (r, kind) => { // 8-bit drums
   if (kind === 'k') return osc(0.15, (t) => 40 + 160 * Math.exp(-t / 0.02), { wave: 'tri', amp: envAD(0.001, 0.06) });
   const d = kind === 's' ? 0.14 : 0.04, out = new Float32Array(ns(d)); let v = 0;
   for (let i = 0; i < out.length; i++) { if (i % (kind === 's' ? 6 : 2) === 0) v = r() < 0.5 ? -1 : 1; out[i] = v * Math.exp(-i / SR / (kind === 's' ? 0.05 : 0.012)); }
   return out;
 };
 
-// ---------- giai điệu theo seed ----------
+// ---------- seeded melody ----------
 const PENTA_MAJ = [0, 2, 4, 7, 9], PENTA_MIN = [0, 3, 5, 7, 10];
-/** Sinh motif 8 phách (step phách/nốt), lặp lại; nốt đầu mỗi hợp âm bám nốt trong hợp âm. */
+/** Generates an 8-beat motif (step = beats/note), repeated; the first note of each chord sticks to a chord tone. */
 function melody(ctx, { scale, base, step = 0.5, density = 0.5, play, maxLen = 1 }) {
   const r = ctx.r, steps = Math.round(8 / step), motif = [];
   let idx = scale.length + Math.floor(r() * 3);
@@ -77,9 +77,9 @@ function melody(ctx, { scale, base, step = 0.5, density = 0.5, play, maxLen = 1 
     let i = motif[k % steps];
     if (i == null) continue;
     const loop = Math.floor(k / steps);
-    if (loop % 2 === 1 && k % steps >= steps - 2) i += 1; // lần lặp thứ 2 đổi đuôi câu
+    if (loop % 2 === 1 && k % steps >= steps - 2) i += 1; // second repetition changes the phrase ending
     let m = pitch(i);
-    if ((b % ctx.chordBeats) === 0) { // kéo về nốt gần nhất trong hợp âm
+    if ((b % ctx.chordBeats) === 0) { // pull to the nearest chord tone
       const pcs = ctx.chordAt(b).map((x) => x % 12);
       for (let dd = 0; dd < 6; dd++) { if (pcs.includes((m + dd) % 12)) { m += dd; break; } if (pcs.includes((((m - dd) % 12) + 12) % 12)) { m -= dd; break; } }
     }
@@ -88,7 +88,7 @@ function melody(ctx, { scale, base, step = 0.5, density = 0.5, play, maxLen = 1 
   }
 }
 
-// ---------- 8 kiểu ----------
+// ---------- 8 styles ----------
 const C = (root, ...iv) => iv.map((x) => root + x);
 const STYLES = {
   chill: { desc: 'lofi ấm, chậm, có tiếng đĩa than (78 BPM)', descEn: 'warm lofi, slow, vinyl crackle (78 BPM)', bpm: 78, chordBeats: 2, swing: 0.12, lp: 5200,
@@ -106,7 +106,7 @@ const STYLES = {
         x.add(hat(x.r), b, 0.12, 0.3); x.add(hat(x.r), b + 0.5, 0.08, 0.3);
       }
       melody(x, { scale: PENTA_MAJ, base: 72, step: 0.5, density: 0.3, maxLen: 1.5, play: (m, b, d) => x.add(ep(m, d), b, 0.14, 0.1, 0.4) });
-      // tiếng đĩa than lách tách
+      // vinyl crackle
       const crk = new Float32Array(ns(x.dur)); for (let i = 0; i < crk.length; i++) if (x.r() < 0.0004) crk[i] = (x.r() * 2 - 1);
       x.add(filt(crk, 'bp', 2500, 0.7), 0, 0.5, 0);
     } },
@@ -133,7 +133,7 @@ const STYLES = {
       x.add(osc(x.dur + 1, (t) => midiHz(26) * (1 + 0.002 * Math.sin(t * 1.3)), { amp: (t) => Math.min(1, t / 1.5) }), 0, 0.18);
       for (let b = 0; b < x.nBeats; b += x.chordBeats) {
         x.chordAt(b).forEach((m, i) => x.add(pad(m, x.chordBeats * x.beat, { cut: 700, att: 0.8 }), b, 0.09, i - 1, 0.4));
-        x.add(tone(x.chordAt(b)[0] + 13, x.beat * 3, 'sine', { a: 1, s: 1 }), b, 0.03, 0.4, 0.5); // nửa cung gợn
+        x.add(tone(x.chordAt(b)[0] + 13, x.beat * 3, 'sine', { a: 1, s: 1 }), b, 0.03, 0.4, 0.5); // semitone shimmer
       }
       for (let b = 0; b < x.nBeats; b++) {
         x.add(filt(kick(1.3), 'lp', 200), b, 0.45); x.add(filt(kick(1), 'lp', 200), b + 0.3, 0.3);
@@ -216,10 +216,10 @@ const STYLES = {
 export const MUSIC_STYLES = Object.keys(STYLES);
 export const MUSIC_LIST = MUSIC_STYLES.map((s) => ({ name: s, desc: STYLES[s].desc, descEn: STYLES[s].descEn || STYLES[s].desc }));
 
-/** Tổng hợp nhạc nền → [L, R] dài đúng `dur` giây, RMS ≈ −16 dBFS, đỉnh ≤ −1 dBFS, fade vào/ra. */
+/** Synthesizes background music → [L, R] exactly `dur` seconds, RMS ≈ −16 dBFS, peak ≤ −1 dBFS, fade in/out. */
 export function synthMusic(style, dur = 8, seed = 1) {
   const S = STYLES[style];
-  if (!S) throw new Error(`style nhạc "${style}" không có. Có: ${MUSIC_STYLES.join(', ')}`);
+  if (!S) throw new Error(`music style "${style}" does not exist. Available: ${MUSIC_STYLES.join(', ')}`);
   const beat = 60 / S.bpm, full = dur + 3, n = ns(full);
   const L = new Float32Array(n), R = new Float32Array(n), send = new Float32Array(n);
   const x = {

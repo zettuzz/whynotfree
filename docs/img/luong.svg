@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" font-family="Be Vietnam Pro, Segoe UI, sans-serif">
-  <title>Luồng LumReels: agent → MCP/CLI/REST → LumReels → MP4 → thư mục Drive</title>
+  <title>LumReels flow: agent → MCP/CLI/REST → LumReels → MP4 → Drive folder</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0 0 10 5 0 10z" fill="#5b5b55"/>
     </marker>
   </defs>
   <rect width="1200" height="520" fill="#faf9f5"/>
-  <text x="40" y="52" font-size="28" font-weight="700" fill="#1a1a18">LumReels — ai gọi vào, video đi đâu</text>
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1a1a18">LumReels — who calls in, where the video goes</text>
 
-  <!-- cột 1: agent -->
+  <!-- column 1: agent -->
   <g>
     <rect x="40" y="100" width="230" height="110" rx="16" fill="#fff" stroke="#d9d6cc" stroke-width="2"/>
     <text x="155" y="145" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a18">Claude</text>
@@ -17,11 +17,11 @@
     <text x="155" y="285" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a18">ChatGPT / Codex</text>
     <text x="155" y="315" text-anchor="middle" font-size="15" fill="#55534c">Codex CLI · script</text>
     <rect x="40" y="380" width="230" height="90" rx="16" fill="#fff" stroke="#d9d6cc" stroke-width="2"/>
-    <text x="155" y="420" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a18">Mày (trình duyệt)</text>
+    <text x="155" y="420" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a18">You (browser)</text>
     <text x="155" y="448" text-anchor="middle" font-size="15" fill="#55534c">127.0.0.1:4400</text>
   </g>
 
-  <!-- cột 2: cổng vào -->
+  <!-- column 2: gateway -->
   <g>
     <rect x="350" y="100" width="200" height="70" rx="12" fill="#fff1e8" stroke="#ff6b2c" stroke-width="2"/>
     <text x="450" y="132" text-anchor="middle" font-size="19" font-weight="700" fill="#1a1a18">MCP</text>
@@ -34,28 +34,28 @@
     <text x="450" y="426" text-anchor="middle" font-size="14" fill="#55534c">/api/jobs</text>
   </g>
 
-  <!-- cột 3: app -->
+  <!-- column 3: app -->
   <g>
     <rect x="630" y="100" width="260" height="340" rx="18" fill="#1a1a18"/>
     <text x="760" y="140" text-anchor="middle" font-size="22" font-weight="800" fill="#fff">LumReels</text>
-    <text x="660" y="185" font-size="15" fill="#d9d6cc">1. Mẫu + guidance</text>
-    <text x="660" y="220" font-size="15" fill="#d9d6cc">2. AI viết cảnh HTML</text>
-    <text x="660" y="255" font-size="15" fill="#d9d6cc">3. Hẹn giờ (nếu có)</text>
-    <text x="660" y="290" font-size="15" fill="#d9d6cc">4. Preview 16 khung</text>
-    <text x="660" y="325" font-size="15" fill="#d9d6cc">5. Kiểm chữ, font</text>
+    <text x="660" y="185" font-size="15" fill="#d9d6cc">1. Template + guidance</text>
+    <text x="660" y="220" font-size="15" fill="#d9d6cc">2. AI writes the HTML scene</text>
+    <text x="660" y="255" font-size="15" fill="#d9d6cc">3. Scheduled (if any)</text>
+    <text x="660" y="290" font-size="15" fill="#d9d6cc">4. Preview 16 frames</text>
+    <text x="660" y="325" font-size="15" fill="#d9d6cc">5. Text and font checks</text>
     <text x="660" y="360" font-size="15" fill="#d9d6cc">6. Render MP4</text>
     <text x="660" y="410" font-size="13" fill="#9a978d">jobs/&lt;id&gt;/out.mp4</text>
   </g>
 
-  <!-- cột 4: đầu ra -->
+  <!-- column 4: output -->
   <g>
     <rect x="970" y="150" width="190" height="90" rx="14" fill="#fff" stroke="#d9d6cc" stroke-width="2"/>
     <text x="1065" y="190" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a18">MP4 9:16</text>
     <text x="1065" y="218" text-anchor="middle" font-size="14" fill="#55534c">1080×1920 · 30fps</text>
     <rect x="970" y="300" width="190" height="100" rx="14" fill="#e9f7ef" stroke="#2e9e5b" stroke-width="2"/>
     <text x="1065" y="338" text-anchor="middle" font-size="18" font-weight="700" fill="#1a1a18">OUTPUT_DIR</text>
-    <text x="1065" y="364" text-anchor="middle" font-size="14" fill="#55534c">thư mục Google Drive</text>
-    <text x="1065" y="385" text-anchor="middle" font-size="14" fill="#55534c">tự đồng bộ lên mây</text>
+    <text x="1065" y="364" text-anchor="middle" font-size="14" fill="#55534c">Google Drive folder</text>
+    <text x="1065" y="385" text-anchor="middle" font-size="14" fill="#55534c">syncs to the cloud automatically</text>
   </g>
 
   <g stroke="#5b5b55" stroke-width="2.5" fill="none" marker-end="url(#a)">
@@ -69,5 +69,5 @@
     <path d="M890 195 H965"/>
     <path d="M1065 240 V295"/>
   </g>
-  <text x="40" y="505" font-size="14" fill="#55534c">Mọi cổng dùng chung một lõi (generator/jobs.mjs). Server chỉ nghe 127.0.0.1 — không ai ngoài máy này gọi được.</text>
+  <text x="40" y="505" font-size="14" fill="#55534c">Every gateway shares one core (generator/jobs.mjs). The server only listens on 127.0.0.1 — nothing outside this machine can call it.</text>
 </svg>

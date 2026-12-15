@@ -1,87 +1,87 @@
-# Thiết kế: cắt clip dài thành nhiều reels
+# Design: cutting a long clip into multiple reels
 
-Trạng thái: bản thiết kế, chưa code. Ngày 2026-12-07. Người làm theo: coder (Opus).
-Đề của founder: "Tool tự xem clip → cắt ra thành các đoạn reels + edit thêm nếu gốc chưa sẵn."
+Status: design document, not implemented yet. Date 2026-12-07. Implementer: coder (Opus).
+Founder's brief: "A tool that watches the clip by itself → cuts it into reel segments + edits more if the source isn't ready."
 
-## 0. Kết luận ngắn
+## 0. Short conclusion
 
-- Thêm một loại hồ sơ mới **"long"** (`longs/<id>/`) đứng TRƯỚC pipeline Edit hiện có. Long chỉ làm 3 việc: quét clip dài một lần, chọn ứng viên, xếp hàng dựng. Mỗi reel ra là **một edit bình thường** (`edits/<id>/`) nên Studio, sửa bằng lời, chỉnh tay dùng lại nguyên.
-- Không đưa clip 2–3 giờ qua `ingest → proxy 1080p → analyze` hiện tại (proxy PCM 1080p cho 3 giờ cỡ chục GB, dò mặt mọi khung ~28 phút, whisper không có tiến độ và không resume). Thay bằng **bản xem trước nhẹ 540p** dùng chung cho chép lời, quét hình và màn duyệt.
-- Mỗi ứng viên được cắt ra thành một file nguồn ngắn (có đệm 1 s hai đầu) rồi chạy `editVideo` như thường, kèm 2 tham số mới: `keepRange` (bỏ chữ ngoài ranh giới bằng cơ chế `exclude` sẵn có) và `treat` (quy tắc "edit thêm nếu gốc chưa sẵn").
-- MVP chạy 1 reel một lúc (khoá toàn máy sẵn có). Số đo thật trong log: 1 edit 35 s mất khoảng 2–2,5 phút, vậy 10 reels khoảng 25–35 phút.
+- Add a new record type **"long"** (`longs/<id>/`) that sits BEFORE the existing Edit pipeline. Long only does 3 things: scan the long clip once, pick candidates, queue builds. Each resulting reel is **a normal edit** (`edits/<id>/`) so Studio, edit-in-words and manual edits work unchanged.
+- Do not push a 2–3 hour clip through the current `ingest → proxy 1080p → analyze` (a 1080p PCM proxy for 3 hours is tens of GB, face detection on every frame ~28 minutes, whisper has no progress and no resume). Replace it with a **light 540p preview** shared by transcription, visual scan and the review screen.
+- Each candidate is cut into a short source file (1 s padding on both ends) and then `editVideo` runs as usual, with 2 new parameters: `keepRange` (drops text outside the boundaries with the existing `exclude` mechanism) and `treat` (the "edit more if the source isn't ready" rules).
+- MVP runs 1 reel at a time (existing machine-wide lock). Real measurements in the log: a 35 s edit takes about 2–2.5 minutes, so 10 reels is about 25–35 minutes.
 
-## 1. Hiện trạng và chỗ vướng (dẫn file:dòng)
+## 1. Current state and pain points (file:line references)
 
-| Việc | Hiện tại | Vướng với clip dài |
+| Task | Current | Pain with long clips |
 |---|---|---|
-| Giới hạn độ dài | `edit/jobs.mjs:94` chặn > 30 phút | Giữ nguyên cho edit thường; long có đường riêng |
-| Upload | `edit/http.mjs:38` 2 GB, cần trống 5× (`:41`) | File 5–20 GB: cần nhập theo đường dẫn (đã có JSON `{path}` ở `http.mjs:239`) |
-| Proxy | `edit/ingest.mjs:293–320` CFR 30, cạnh ngắn 1080, tiếng PCM | 3 giờ: rất nặng đĩa và thời gian, không cần cho việc chọn đoạn |
-| Chép lời | `edit/askeditor/fx/core/words.py:283` đọc CẢ tiếng vào RAM, 1 lượt, `language=LANG` cố định (`:256`), không tiến độ | 3 giờ: không resume, không tiến độ; ngôn ngữ lấy từ `FX_LANG` mặc định `vi` (`edit/env.mjs:66`) |
-| Dò mặt | `face.py:207` chạy MỌI khung, chỉ giữ mặt to nhất | Đo thật: 1 050 khung mất ~5,4 s (~195 khung/s) → 3 giờ ≈ 28 phút; không biết có mấy người |
-| Người nói | `speakers.py` (ai đang nói khi 2 người trong hình) và `shots.py` (cảnh cắt) CÓ trong gói nhưng `lumedit.py:137–153` không dùng: reframe chỉ bám mặt to nhất | Podcast 2 người khung rộng sẽ bám sai người |
-| Chọn đoạn | `edit/graphics.mjs:138` `selectSegments`: 1 lượt LLM, in `[i]chữ` cho cả clip | 3 giờ ≈ 30–36 nghìn chữ, kèm chỉ số thì quá dài cho 1 lượt, CLI timeout 6 phút (`planner.mjs:17`) |
-| LLM | Edit chỉ gọi Claude Code CLI (`planner.mjs:146`), chưa dùng `generator/llm.mjs` | Đề yêu cầu "CLI hoặc API" |
-| Ngôn ngữ | `planner.mjs`, `pipeline.mjs`, `jobs.mjs` không có tham số ngôn ngữ; prompt ghi cứng "tiếng Việt" | Clip tiếng Anh cần truyền `lang` xuyên suốt |
-| Giữ nguyên | `pipeline.mjs:182` `keepWhole` (nhập từ reel): không cắt, phụ đề tắt, không zoom | Đúng khuôn cho "gốc đã edit sẵn", chỉ cần tổng quát hoá |
-| Hàng chờ | `jobs.mjs:160` khoá toàn máy, 1 edit một lúc; `:47` tự dọn job chết | Dùng lại nguyên cho dựng hàng loạt |
+| Length limit | `edit/jobs.mjs:94` rejects > 30 minutes | Kept for normal edits; long has its own path |
+| Upload | `edit/http.mjs:38` 2 GB, needs 5× free space (`:41`) | 5–20 GB files: need import by path (JSON `{path}` already exists at `http.mjs:239`) |
+| Proxy | `edit/ingest.mjs:293–320` CFR 30, short edge 1080, PCM audio | 3 hours: very heavy on disk and time, not needed for segment selection |
+| Transcription | `edit/askeditor/fx/core/words.py:283` reads ALL audio into RAM, one pass, fixed `language=LANG` (`:256`), no progress | 3 hours: no resume, no progress; language comes from `FX_LANG`, default `vi` (`edit/env.mjs:66`) |
+| Face detection | `face.py:207` runs on EVERY frame, keeps only the largest face | Measured: 1,050 frames took ~5.4 s (~195 frames/s) → 3 hours ≈ 28 minutes; no idea how many people are in frame |
+| Speaker | `speakers.py` (who is talking when 2 people are in frame) and `shots.py` (cuts) EXIST in the package but `lumedit.py:137–153` does not use them: reframe only follows the largest face | A 2-person podcast in a wide frame will follow the wrong person |
+| Segment selection | `edit/graphics.mjs:138` `selectSegments`: 1 LLM pass, prints `[i]text` for the whole clip | 3 hours ≈ 30–36 thousand words, with indices too long for 1 pass, CLI timeout 6 minutes (`planner.mjs:17`) |
+| LLM | Edit only calls the Claude Code CLI (`planner.mjs:146`), does not use `generator/llm.mjs` yet | The brief requires "CLI or API" |
+| Language | `planner.mjs`, `pipeline.mjs`, `jobs.mjs` have no language parameter; the prompt hardcodes "Vietnamese" | English clips need `lang` passed through |
+| Keep whole | `pipeline.mjs:182` `keepWhole` (imported from a reel): no cutting, captions off, no zoom | The right shape for "already-edited source", just needs generalising |
+| Queue | `jobs.mjs:160` machine-wide lock, 1 edit at a time; `:47` cleans up dead jobs | Reused as-is for batch builds |
 
-## 2. Phương án
+## 2. Options
 
-**Đề xuất (A): long đứng ngoài, mỗi reel là một edit thường từ file nguồn ngắn.**
-Ưu: pipeline 9 bước không đổi cấu trúc; mọi tính năng Studio dùng được ngay; hỏng 1 reel không ảnh hưởng reel khác; xoá long không làm hỏng reel. Nhược: mỗi reel mã hoá thêm 1 lần (file nguồn ngắn CRF 14, mất chất lượng không đáng kể) và ở MVP chép lời lại 20–60 s (đo thật 16–27 s mỗi reel, khoảng 12–18% thời gian 1 reel).
+**Proposal (A): long sits outside, each reel is a normal edit from a short source file.**
+Pros: the 9-step pipeline keeps its structure; every Studio feature works immediately; one broken reel does not affect the others; deleting the long does not break its reels. Cons: each reel is encoded once more (short source CRF 14, negligible quality loss) and in the MVP it re-transcribes 20–60 s (measured 16–27 s per reel, about 12–18% of a reel's time).
 
-**Thay thế (B): cho pipeline Edit nhận `range` trên nguồn dài** (proxy cắt thẳng từ nguồn, EDL giữ giây nguồn gốc). Ưu: không mã hoá thêm, không chép lời lại. Nhược: phá bất biến "proxy cùng trục thời gian với nguồn" (`ingest.mjs:3`), đụng `makeProxy`, dựng lại proxy khi sửa (`cleanupEdit` xoá proxy), `lumedit` cache theo file proxy. Rủi ro hồi quy cao trên luồng đang chạy tốt. Không chọn.
+**Alternative (B): let the Edit pipeline take a `range` on the long source** (proxy cut straight from the source, EDL keeps original seconds). Pros: no extra encoding, no re-transcription. Cons: breaks the invariant "proxy shares the source's time axis" (`ingest.mjs:3`), touches `makeProxy`, rebuilds the proxy on revision (`cleanupEdit` deletes it), `lumedit` caches by proxy file. High regression risk on a working flow. Not chosen.
 
-Tái dùng chép lời (không chép lại cho từng reel) vẫn làm được trong A, ở giai đoạn 2: ghi sẵn cache chữ cạnh proxy của reel (mục 7.3).
+Reusing the transcript (instead of re-transcribing per reel) is still possible in A, in phase 2: pre-seed the word cache next to the reel's proxy (section 7.3).
 
-## 3. Luồng dữ liệu
+## 3. Data flow
 
 ```
-nguồn dài (đường dẫn hoặc upload)
-  └─ S1 nạp: ffprobe, chữ ký nhanh (cỡ + mtime + băm 1 MB đầu/cuối)                    → source.json
-  └─ S2 bản xem trước: 540p (cạnh ngắn), CFR 30, H.264 CRF 28, GOP 2 s, AAC 96k, faststart → preview.mp4
-        + tiếng 16 kHz mono s16le thô                                                    → audio.pcm (xoá sau S3)
-  └─ S3 chép lời theo khối ~5 phút (cắt khối ở chỗ lặng), tự nhận ngôn ngữ              → words/part-NNN.json → transcript.json
-  └─ S4 quét hình trên preview.mp4 ở 5 khung/s: tối đa 4 mặt/khung, cảnh cắt, viền đen   → visual.json
-  └─ S5 chọn ứng viên: tách câu → chia khúc → LLM từng khúc → khử trùng → LLM xếp hạng   → candidates.json
-  └─ (người duyệt: chỉnh vào/ra, chọn/bỏ, kiểu, ghi đè cách xử lý)
-  └─ S6 dựng: mỗi ứng viên đã chọn → cắt file nguồn ngắn → createEdit + runEditJob        → edits/<id>/ (edit thường)
+long source (path or upload)
+  └─ S1 ingest: ffprobe, quick signature (size + mtime + hash of first/last 1 MB)       → source.json
+  └─ S2 preview: 540p (short edge), CFR 30, H.264 CRF 28, GOP 2 s, AAC 96k, faststart → preview.mp4
+        + 16 kHz mono s16le raw audio                                                    → audio.pcm (deleted after S3)
+  └─ S3 transcribe in ~5-minute blocks (split blocks at silences), auto language detection → words/part-NNN.json → transcript.json
+  └─ S4 visual scan on preview.mp4 at 5 frames/s: up to 4 faces/frame, cuts, black bars   → visual.json
+  └─ S5 pick candidates: split sentences → chunk → LLM per chunk → dedupe → LLM ranking  → candidates.json
+  └─ (user reviews: adjust in/out, pick/drop, style, override treatment)
+  └─ S6 build: each selected candidate → cut short source file → createEdit + runEditJob  → edits/<id>/ (normal edit)
 ```
 
-S2 không cần khoá. S3 chạy dưới khoá toàn máy `withLock` (whisper large-v3 chiếm phần lớn 8 GB VRAM của máy; không chạy chung với edit đang dựng). S4 chạy song song S3 (CPU). Mỗi bước ghi `stages.<tên>.done` vào `long.json`; chạy lại thì bỏ qua bước đã xong.
+S2 needs no lock. S3 runs under the machine-wide `withLock` (whisper large-v3 takes most of the machine's 8 GB VRAM; it must not run alongside a building edit). S4 runs in parallel with S3 (CPU). Each step writes `stages.<name>.done` into `long.json`; re-running skips finished steps.
 
-## 4. Module và file
+## 4. Modules and files
 
-### Mới
-| File | Nhiệm vụ |
+### New
+| File | Job |
 |---|---|
-| `edit/long.mjs` | Hồ sơ long: `createLong`, `runLongScan`, `findCandidates`, `patchCandidate`, `addCandidate`, `buildReels`, `cancelBuild`, `longView`, `listLongs`, `deleteLong`, `markStaleLongs`. Ghi `long.json` kiểu atomic như `writeJob` (`jobs.mjs:33`). |
-| `edit/long-scan.mjs` | S1–S4: `probeLong`, `makePreview`, `extractPcm`, gọi `lumedit scan`, gộp `transcript.json`. |
-| `edit/long-select.mjs` | S5: `toSentences`, `chunkSentences`, `buildMapPrompt`, `checkMap`, `dedupe`, `buildRankPrompt`, `snapEdges`. Hàm thuần, test không cần LLM. |
-| `edit/long-treat.mjs` | `decideTreat(source, visualWindow, override)` và `applyTreat(edl, treat, ing, range)`. |
-| `edit/llm-text.mjs` | `callText(prompt, {log})`: chọn API (`createLLM().message`, `generator/llm.mjs:337`) khi `llmReady()`, không thì Claude Code CLI (`callClaude`). Trả `{text, usage, costUSD}`. Dùng luật chọn engine như `generator/rewrite.mjs:90`. |
-| `edit/long-http.mjs` | REST `/api/longs…` và file tĩnh `/longs/<id>/…` (có Range, như `server.mjs:101`). |
-| `server/public/studio/long.js` (+ CSS, khoá i18n) | Tab "Cắt clip dài": nhập → tiến độ → duyệt → dựng. |
-| `edit/test/long-*.test.mjs` | Test hàm thuần (tách câu, chia khúc, khử trùng, bắt mép, quy tắc xử lý). |
+| `edit/long.mjs` | Long record: `createLong`, `runLongScan`, `findCandidates`, `patchCandidate`, `addCandidate`, `buildReels`, `cancelBuild`, `longView`, `listLongs`, `deleteLong`, `markStaleLongs`. Writes `long.json` atomically like `writeJob` (`jobs.mjs:33`). |
+| `edit/long-scan.mjs` | S1–S4: `probeLong`, `makePreview`, `extractPcm`, calls `lumedit scan`, merges `transcript.json`. |
+| `edit/long-select.mjs` | S5: `toSentences`, `chunkSentences`, `buildMapPrompt`, `checkMap`, `dedupe`, `buildRankPrompt`, `snapEdges`. Pure functions, testable without an LLM. |
+| `edit/long-treat.mjs` | `decideTreat(source, visualWindow, override)` and `applyTreat(edl, treat, ing, range)`. |
+| `edit/llm-text.mjs` | `callText(prompt, {log})`: uses the API (`createLLM().message`, `generator/llm.mjs:337`) when `llmReady()`, otherwise the Claude Code CLI (`callClaude`). Returns `{text, usage, costUSD}`. Uses the same engine-selection rules as `generator/rewrite.mjs:90`. |
+| `edit/long-http.mjs` | REST `/api/longs…` and static files `/longs/<id>/…` (with Range, like `server.mjs:101`). |
+| `server/public/studio/long.js` (+ CSS, i18n keys) | "Cut long clip" tab: input → progress → review → build. |
+| `edit/test/long-*.test.mjs` | Tests for pure functions (sentence splitting, chunking, dedupe, edge snapping, treatment rules). |
 
-### Sửa (nhỏ, có điểm chạm rõ)
-| File | Sửa |
+### Modified (small, with clear touch points)
+| File | Change |
 |---|---|
-| `edit/py/lumedit.py` | Lệnh mới `scan` (S3 + S4). Giai đoạn 2: `seed-words`, `textscan`. Không đổi lệnh cũ. |
-| `edit/pipeline.mjs` | `editVideoIn`: nhận `opts.keepRange`, `opts.treat`, `opts.lang`; lưu vào `state`; `buildEdl` gọi `applyTreat` ngay sau chỗ `keepWhole` (`:276`). `treat.cut === 'keep'` và `captions === 'off'` thì bỏ bước LLM như nhánh `keepAll` (`:107`). |
-| `edit/jobs.mjs` | `createEdit` nhận `long: {id, cand}`, `keepRange`, `treat`, `lang`; `runEditJob` truyền xuống. `editView` trả `long` để Studio có link "↩ Clip dài". |
-| `edit/env.mjs` | `runLumedit(args, {env})` đã nhận `env`; thêm `FX_LANG` theo job ở mọi chỗ pipeline gọi (analyze, render, hear). Cách ít đụng nhất: pipeline giữ `const pyLang = {FX_LANG: lang}` và truyền vào `env` của từng lần gọi. |
-| `edit/http.mjs` | Lỗi "> 30 phút" (`jobs.mjs:94`) đổi câu: gợi ý sang tab Cắt clip dài. Gắn `handleLong` cạnh `handleEdit`. |
-| `mcp/server.mjs`, `cli.mjs` | Tool và lệnh mới (mục 9). |
-| `server/public/index.html` | Thêm tab `data-tab="long"`. |
+| `edit/py/lumedit.py` | New `scan` command (S3 + S4). Phase 2: `seed-words`, `textscan`. Existing commands unchanged. |
+| `edit/pipeline.mjs` | `editVideoIn`: accept `opts.keepRange`, `opts.treat`, `opts.lang`; save them in `state`; `buildEdl` calls `applyTreat` right after `keepWhole` (`:276`). With `treat.cut === 'keep'` and `captions === 'off'`, skip the LLM step like the `keepAll` branch (`:107`). |
+| `edit/jobs.mjs` | `createEdit` accepts `long: {id, cand}`, `keepRange`, `treat`, `lang`; `runEditJob` passes them down. `editView` returns `long` so Studio can show a "↩ Long clip" link. |
+| `edit/env.mjs` | `runLumedit(args, {env})` already accepts `env`; add per-job `FX_LANG` at every pipeline call site (analyze, render, hear). Least invasive: the pipeline keeps `const pyLang = {FX_LANG: lang}` and passes it into the `env` of each call. |
+| `edit/http.mjs` | The "> 30 minutes" error (`jobs.mjs:94`) gets a new sentence: suggest the Cut long clip tab. Mount `handleLong` next to `handleEdit`. |
+| `mcp/server.mjs`, `cli.mjs` | New tool and commands (section 9). |
+| `server/public/index.html` | Add a `data-tab="long"` tab. |
 | `.gitignore` | `longs/`. |
 
-## 5. Quét clip dài (S2–S4)
+## 5. Scanning the long clip (S2–S4)
 
-### 5.1 Bản xem trước
-`ffmpeg -i <nguồn> -vf "scale=-2:'min(540,ih)',fps=30,format=yuv420p" (ngang) | "scale='min(540,iw)':-2,…" (dọc) -c:v h264 (NVENC nếu có, `edit/encoder.mjs`) -crf/-cq 28 -g 60 -c:a aac -b:a 96k -movflags +faststart preview.mp4`, cùng lúc xuất thêm `-map 0:a:0 -ac 1 -ar 16000 -f s16le audio.pcm`. HDR: dùng lại chuỗi tonemap của `ingest.mjs:304`. Trục thời gian: như proxy (t = PTS nguồn − start_time).
-Dung lượng ước tính: ~0,3 GB/giờ preview + 115 MB/giờ pcm. Tốc độ: CHƯA XÁC MINH (phụ thuộc giải mã nguồn; kỳ vọng 10–20× thời gian thật với 1080p H.264).
+### 5.1 Preview
+`ffmpeg -i <source> -vf "scale=-2:'min(540,ih)',fps=30,format=yuv420p" (landscape) | "scale='min(540,iw)':-2,…" (portrait) -c:v h264 (NVENC if available, `edit/encoder.mjs`) -crf/-cq 28 -g 60 -c:a aac -b:a 96k -movflags +faststart preview.mp4`, at the same time also output `-map 0:a:0 -ac 1 -ar 16000 -f s16le audio.pcm`. HDR: reuse the tonemap chain from `ingest.mjs:304`. Time axis: like the proxy (t = source PTS − start_time).
+Estimated size: ~0.3 GB/hour of preview + 115 MB/hour of pcm. Speed: NOT VERIFIED YET (depends on source decoding; expect 10–20× real time for 1080p H.264).
 
 ### 5.2 `lumedit scan`
 ```
@@ -91,10 +91,10 @@ python lumedit.py scan <preview.mp4> --pcm audio.pcm --out-dir <longs/id> --lang
   @progress {"step":"visual","pct":40}
   @result  {"ok":true,"lang":"vi","words":31240,"blocks":36,"seconds":{...},"device":"cuda float16"}
 ```
-- **Ngôn ngữ**: `--lang auto` → nghe 3 mẫu 30 s (đầu, 1/3, 2/3) bằng `detect_language` của faster-whisper, lấy đa số; chỉ nhận `vi`/`en`, khác thì báo lỗi rõ. Sau đó đặt `words.LANG` cho cả tiến trình (prompt, câu bịa, từ đệm theo ngôn ngữ đã có trong `words.py:44`).
-- **Chép lời theo khối**: `np.memmap` file pcm (không nạp cả vào RAM), khối danh nghĩa 300 s, mép khối dời tới chỗ năng lượng thấp nhất trong ±10 s. Mỗi khối gọi `words._hear(engine, samples)` (`words.py:278`), cộng offset, ghi `words/part-NNN.json`. Khối đã có file thì bỏ qua (resume). Không làm "nghe lần hai" ở đây: việc đó pipeline của từng reel tự làm trên đoạn ngắn.
-- **Quét hình** (5 khung/s qua `ffmpeg -vf fps=5` đọc ống): mediapipe FaceDetector lấy tối đa 4 mặt/khung; chênh lệch khung liên tiếp để tìm cảnh cắt (ý tưởng của `shots.py`, ở 5 khung/s); `cropdetect` lấy mẫu để biết viền đen/khung dọc lồng trong ngang.
-Tốc độ whisper cho clip dài: CHƯA XÁC MINH. Log hiện có chỉ đo clip 35 s (16–27 s, gồm cả nạp model). Cần spike S1 (mục 12).
+- **Language**: `--lang auto` → listen to 3 30 s samples (start, 1/3, 2/3) with faster-whisper's `detect_language`, take the majority; only accept `vi`/`en`, anything else gives a clear error. Then set `words.LANG` for the whole process (prompt, hallucinated sentences, filler words per language already in `words.py:44`).
+- **Transcribe in blocks**: `np.memmap` the pcm file (never loads it all into RAM), nominal 300 s blocks, block edges moved to the lowest energy within ±10 s. Each block calls `words._hear(engine, samples)` (`words.py:278`), adds the offset, writes `words/part-NNN.json`. Blocks whose file exists are skipped (resume). No "second listen" here: each reel's pipeline does that itself on the short segment.
+- **Visual scan** (5 frames/s via `ffmpeg -vf fps=5` through a pipe): mediapipe FaceDetector takes up to 4 faces/frame; consecutive frame difference finds cuts (the `shots.py` idea, at 5 frames/s); `cropdetect` is sampled to find black bars / a portrait frame letterboxed inside a landscape one.
+Whisper speed for long clips: NOT VERIFIED YET. The existing log only measured a 35 s clip (16–27 s, including model load). Needs spike S1 (section 12).
 
 ### 5.3 `transcript.json`
 ```json
@@ -102,7 +102,8 @@ Tốc độ whisper cho clip dài: CHƯA XÁC MINH. Log hiện có chỉ đo cli
   "words": [ { "i": 0, "w": "Xin", "s": 12.34, "e": 12.52, "p": 0.98 } ],
   "sentences": [ { "id": 0, "from": 0, "to": 11, "s": 12.34, "e": 16.90, "pauseAfter": 0.62, "text": "Xin chào…" } ] }
 ```
-Tách câu (`toSentences`, code, không LLM): kết câu khi chữ có dấu `. ? !`, hoặc lặng sau ≥ 0,6 s, hoặc đủ 28 chữ thì ngắt ở chỗ lặng dài nhất gần đó.
+(Sample values stay in Vietnamese: the transcript follows the spoken language.)
+Sentence splitting (`toSentences`, code, no LLM): end a sentence when a word ends with `. ? !`, or after a silence ≥ 0.6 s, or at 28 words break at the nearest longest silence.
 
 ### 5.4 `visual.json`
 ```json
@@ -112,34 +113,34 @@ Tách câu (`toSentences`, code, không LLM): kết câu khi chữ có dấu `. 
   "sourceCaptions": { "value": null, "score": null, "by": null, "band": null } }
 ```
 
-## 6. Chọn ứng viên (S5)
+## 6. Picking candidates (S5)
 
-### 6.1 Chiến lược cho transcript rất dài
-1. **Câu, không phải chữ.** LLM đọc dòng `S412 (1:02:05) nội dung câu` và trả về **id câu đầu/cuối**. Ranh giới vì thế luôn trùng mép câu; không bao giờ cụt chữ do LLM.
-2. **Chia khúc** (`chunkSentences`): ~10 phút lời nói mỗi khúc, chồng 60 s, mép khúc ở chỗ lặng dài nhất. Clip ≤ 12 phút: 1 khúc.
-3. **Map** (mỗi khúc 1 lượt, chạy song song tối đa 3): trả tối đa 4 ứng viên/khúc. Đầu vào có lời dặn người dùng, tên riêng, độ dài min/max, ngôn ngữ nội dung, phần "Chọn đoạn" của thẻ kiểu (`style.guide` đoạn đầu, như `graphics.mjs:79`). Kết quả lưu `llm/map-NN.json`; khúc đã có file thì không gọi lại.
-4. **Kiểm bằng code** (`checkMap`, khuôn 2 vòng báo lỗi như `selectSegments`): id hợp lệ, thời lượng NÓI (`speechSeconds`, `graphics.mjs:50`) trong [min, max × 1,25], câu mở không phải câu hỏi của người dẫn nếu thẻ kiểu cấm.
-5. **Khử trùng** (`dedupe`, code): hai ứng viên chồng thời gian IoU > 0,5 giữ điểm cao hơn; chồng 0,2–0,5 thì giữ cả hai nhưng đánh dấu `overlaps`; trùng nội dung ở vùng chồng khúc cũng rơi vào luật này.
-6. **Rank** (1 lượt): đưa toàn văn các ứng viên còn lại (≤ 40) → điểm chung 0–100 đã cân giữa các khúc, loại ý lặp, đa dạng chủ đề, viết lại tiêu đề và câu mở theo ngôn ngữ nội dung. Trả về N theo `params.count`, phần còn lại giữ ở `items` với `picked: false` để người dùng lấy thêm không tốn token.
-7. **Bắt mép** (`snapEdges`, code): `start` = đầu chữ đầu − 0,10 s, `end` = cuối chữ cuối + 0,22 s (hằng số `LEAD`/`TAIL` của `planner.mjs:299`). Ghi `edges.in.pause`, `edges.out.pause`; lặng trước < 0,15 s hoặc sau < 0,25 s thì gắn cờ `tight` để UI cảnh báo. Việc cắt chính xác ở chỗ ngắt giọng thật do `compileEdl` của reel làm (theo đường bao âm, đã có).
+### 6.1 Strategy for very long transcripts
+1. **Sentences, not words.** The LLM reads lines `S412 (1:02:05) sentence content` and returns **first/last sentence ids**. Boundaries therefore always snap to sentence edges; the LLM can never cut words.
+2. **Chunking** (`chunkSentences`): ~10 minutes of speech per chunk, 60 s overlap, chunk edges at the longest silence. Clips ≤ 12 minutes: 1 chunk.
+3. **Map** (1 pass per chunk, up to 3 in parallel): return at most 4 candidates/chunk. Input includes the user instruction, proper names, min/max duration, content language, and the "Select segment" part of the style card (`style.guide` first paragraph, like `graphics.mjs:79`). Results are stored in `llm/map-NN.json`; chunks with a file are not called again.
+4. **Code check** (`checkMap`, same 2-round error loop as `selectSegments`): valid ids, SPEECH duration (`speechSeconds`, `graphics.mjs:50`) within [min, max × 1.25], opening sentence is not a presenter question if the style card forbids it.
+5. **Dedupe** (`dedupe`, code): two candidates overlapping in time with IoU > 0.5 keep the higher score; overlap 0.2–0.5 keeps both but flags `overlaps`; identical content in the chunk-overlap region follows the same rule.
+6. **Rank** (1 pass): full text of the remaining candidates (≤ 40) → a shared 0–100 score balanced across chunks, repeats dropped, topic diversity, titles and opening lines rewritten in the content language. Returns N per `params.count`, the rest stay in `items` with `picked: false` so the user can take more without spending tokens.
+7. **Snap edges** (`snapEdges`, code): `start` = first word start − 0.10 s, `end` = last word end + 0.22 s (`LEAD`/`TAIL` constants from `planner.mjs:299`). Records `edges.in.pause`, `edges.out.pause`; a silence < 0.15 s before or < 0.25 s after gets the `tight` flag so the UI can warn. Exact cutting at the real breath is done by the reel's `compileEdl` (via the audio envelope, already existing).
 
-Prompt map yêu cầu JSON:
+The map prompt asks for JSON:
 ```json
 { "candidates": [ { "from": 412, "to": 431, "hook": 412, "title": "…", "why": "…", "topic": "…",
     "scores": { "hook": 9, "standalone": 8, "payoff": 8, "emotion": 7 } } ] }
 ```
-Tiêu chí ghi trong prompt: 3 giây đầu là nhận định mạnh/câu gây tò mò của chính người nói; nghe riêng vẫn hiểu (không "như tôi vừa nói", không đại từ treo); có chốt; không phải quảng cáo kênh, chào hỏi, đọc bình luận.
+Criteria written in the prompt: the first 3 seconds are a strong claim / curiosity line from the speaker themselves; understandable on its own (no "as I just said", no dangling pronouns); has a payoff; not a channel ad, greeting or comment reading.
 
-### 6.2 Token ước tính (CHƯA XÁC MINH, cần đếm thật ở spike S1)
-Tiếng Việt nói ~170–200 âm tiết/phút, khoảng 1,5–2 token/âm tiết → **~20–25 nghìn token/giờ** lời chép, cộng ~4 token/câu cho id và giờ.
+### 6.2 Estimated tokens (NOT VERIFIED, needs real counting in spike S1)
+Vietnamese speech is ~170–200 syllables/minute, about 1.5–2 tokens/syllable → **~20–25 thousand tokens/hour** of transcript, plus ~4 tokens/sentence for ids and times.
 
-| Clip | Lượt gọi | Token vào | Token ra |
+| Clip | Calls | Input tokens | Output tokens |
 |---|---|---|---|
-| 30 phút | 3 map + 1 rank | ~25 nghìn | ~5 nghìn |
-| 1 giờ | 7 map + 1 rank | ~50 nghìn | ~8 nghìn |
-| 3 giờ | 20 map + 1 rank | ~130 nghìn | ~20 nghìn |
+| 30 minutes | 3 map + 1 rank | ~25 thousand | ~5 thousand |
+| 1 hour | 7 map + 1 rank | ~50 thousand | ~8 thousand |
+| 3 hours | 20 map + 1 rank | ~130 thousand | ~20 thousand |
 
-Tiếng Anh khoảng một nửa. Dựng từng reel vẫn tốn như 1 edit thường (đề xuất cắt + đồ hoạ, 1–3 lượt). `candidates.json.usage` ghi số thật; qua CLI lấy `total_cost_usd` (`planner.mjs:168`), qua API dùng `createLLM().cost()` (trả null khi không rõ giá, không đoán).
+English is about half. Building each reel still costs like a normal edit (segment selection + graphics, 1–3 passes). `candidates.json.usage` records real numbers; via CLI take `total_cost_usd` (`planner.mjs:168`), via API use `createLLM().cost()` (returns null when the price is unknown, never guesses).
 
 ### 6.3 `candidates.json`
 ```json
@@ -148,7 +149,7 @@ Tiếng Anh khoảng một nửa. Dựng từng reel vẫn tốn như 1 edit th�
   "usage": { "calls": 21, "inputTokens": 128400, "outputTokens": 19800, "costUSD": null },
   "items": [ {
     "id": "c07", "rank": 1, "score": 86, "scores": { "hook": 9, "standalone": 8, "payoff": 8, "emotion": 7 },
-    "title": "Đừng mua nhà trước 30 tuổi", "hook": "Câu mở nguyên văn…", "why": "…", "topic": "…",
+    "title": "Don't buy a house before you turn 30", "hook": "Opening line verbatim…", "why": "…", "topic": "…",
     "sent": [412, 431], "words": [5120, 5388],
     "start": 3725.42, "end": 3771.90, "seconds": 46.5, "speechSeconds": 41.2,
     "edges": { "in": { "pause": 0.62, "tight": false }, "out": { "pause": 0.48, "tight": false } },
@@ -156,44 +157,44 @@ Tiếng Anh khoảng một nửa. Dựng từng reel vẫn tốn như 1 edit th�
     "visual": { "layout": "two", "faces": 2, "faceShare": 0.93, "faceHeight": 0.21, "shotsPerMin": 0,
                 "captions": { "value": false, "score": 0.08, "by": "source" } },
     "treat": { "reframe": "face", "captions": "on", "graphics": "on", "zoom": "on", "cut": "tidy",
-               "why": ["ngang 16:9 → 9:16 bám mặt", "chưa có phụ đề"] },
+               "why": ["landscape 16:9 → 9:16 follow face", "no captions yet"] },
     "override": {}, "style": null, "picked": true,
     "reel": { "editId": null, "status": null }
   } ] }
 ```
-`origin`: `llm` hoặc `manual` (người dùng tự quét chọn câu). `style: null` = dùng kiểu chung. `treat` = máy quyết; `override` = người dùng ghi đè từng trường; giá trị dùng khi dựng = `{...treat, ...override}`.
+`origin`: `llm` or `manual` (the user picked sentences by hand). `style: null` = use the shared style. `treat` = machine decision; `override` = user overrides per field; the value used when building = `{...treat, ...override}`.
 
-## 7. "Edit thêm nếu gốc chưa sẵn"
+## 7. "Edit more if the source isn't ready"
 
-### 7.1 Bảng quyết định (`decideTreat`), tính cho từng ứng viên trên cửa sổ [start, end] của `visual.json`
+### 7.1 Decision table (`decideTreat`), computed per candidate on the [start, end] window of `visual.json`
 
-| Điều kiện (xét từ trên xuống) | reframe | captions | graphics | zoom | cut |
+| Condition (checked top to bottom) | reframe | captions | graphics | zoom | cut |
 |---|---|---|---|---|---|
-| Gốc đã có phụ đề cháy hình, tỉ lệ đã đúng khung ra | none | off | off | off | keep |
-| Gốc đã có phụ đề cháy hình, tỉ lệ khác khung ra | fill | off | off | off | keep |
-| Tỉ lệ đã đúng khung ra, chưa phụ đề | none | on | on | on | tidy |
-| Không có mặt (`faceShare < 0,2`) hoặc mặt nhỏ (`faceHeight < 0,12`: quay màn hình + webcam góc) | fill | on | on | off | tidy |
-| 1 người, hoặc nhiều máy quay mỗi cảnh 1 người | face | on | on | on | tidy |
-| 2+ người cùng khung rộng | face (MVP, kèm cờ `multi`) → speaker (giai đoạn 3) | on | on | on | tidy |
+| Source already has burned-in captions, aspect already matches the output frame | none | off | off | off | keep |
+| Source already has burned-in captions, aspect differs from the output frame | fill | off | off | off | keep |
+| Aspect already matches the output frame, no captions | none | on | on | on | tidy |
+| No face (`faceShare < 0.2`) or small face (`faceHeight < 0.12`: screen recording + corner webcam) | fill | on | on | off | tidy |
+| 1 person, or multiple cameras with 1 person per shot | face | on | on | on | tidy |
+| 2+ people in a wide frame | face (MVP, with `multi` flag) → speaker (phase 3) | on | on | on | tidy |
 
-- `keep` = chỉ cắt đúng vào/ra + chuẩn âm −14 LUFS, không cắt ngập ngừng bên trong (cắt trong sẽ làm phụ đề cháy hình nhảy), không LLM.
-- `fill` = cả hình đặt trên nền mờ của chính nó, đã có trong `framing.plan` (`mode="fill"`) và EDL (`edl.schema.json:238`). Dùng khi cắt theo mặt sẽ xén mất phụ đề hoặc nội dung màn hình.
-- Zoom tắt khi có phụ đề cháy hình (zoom xén chữ) và khi không có mặt.
-- Cờ `multi`: UI hiện "2 người trong khung, máy bám mặt to nhất" để người dùng xem lại hoặc đổi sang `fill`.
+- `keep` = only cut the in/out points + loudness normalisation −14 LUFS, no inner hesitation cuts (inner cuts make burned-in captions jump), no LLM.
+- `fill` = the whole image on a blurred background of itself, already in `framing.plan` (`mode="fill"`) and the EDL (`edl.schema.json:238`). Used when following the face would crop the captions or on-screen content.
+- Zoom is off with burned-in captions (zoom crops text) and when there is no face.
+- `multi` flag: the UI shows "2 people in frame, following the largest face" so the user can review or switch to `fill`.
 
-### 7.2 Phát hiện "đã có phụ đề cháy hình"
+### 7.2 Detecting "already has burned-in captions"
 
-Đề xuất theo giai đoạn:
-- **MVP: mức nguồn, người dùng xác nhận.** Ô chọn khi nhập: "Clip gốc đã có phụ đề trên hình? Chưa / Có rồi". Với 1 clip dài, phụ đề cháy hình gần như luôn đồng nhất cả clip, nên 1 câu hỏi đúng hơn 1 bộ dò chưa hiệu chỉnh. Mọi ứng viên thừa hưởng (`captions.by = "user"`), ghi đè được từng đoạn ở màn duyệt (có khung hình để nhìn).
-- **Giai đoạn 2: máy tự nhìn (`lumedit textscan`), chạy tại máy, không gửi khung hình ra ngoài.** Dò VÙNG CHỮ (text detection, không cần đọc chữ nên không phụ thuộc tiếng Việt) bằng model DBNet ONNX qua `onnxruntime` (đã có trong venv), 1 khung/s trong cửa sổ ứng viên. Coi là phụ đề khi: có hộp chữ ở cùng một dải ngang (tâm dọc lệch ≤ 6% chiều cao) trong ≥ 50% khung có tiếng nói, bề rộng hộp đổi theo thời gian, và vắng ở khung lặng. Hộp chữ đứng yên ≥ 90% khung = logo/tiêu đề cố định, không phải phụ đề (ghi lại vị trí để phụ đề của mình né, giai đoạn 3). Điểm 0–1; ≥ 0,6 = có, ≤ 0,3 = không, giữa thì hỏi LLM nhìn (dưới).
-- **Thay thế / bổ trợ: cho LLM nhìn 1 ảnh ghép 3 khung của ứng viên** (qua API có `vision`, `generator/llm.mjs:305`). Rẻ (~0,5–1 nghìn token/ảnh) và trả lời được cả "đã edit đẹp chưa", nhưng: khung hình rời máy, nhà cung cấp `vision: false` không dùng được, và đường Claude Code CLI với ảnh CHƯA XÁC MINH (`callClaude` đang tắt hết tool). Vì vậy chỉ dùng cho vùng điểm lưng chừng và chỉ khi engine hỗ trợ.
+Phased proposal:
+- **MVP: source level, confirmed by the user.** Choice at input: "Does the source clip already have captions on screen? No / Yes". With one long clip, burned-in captions are almost always uniform across the clip, so one question beats an uncalibrated detector. Every candidate inherits it (`captions.by = "user"`), and each segment can override it in the review screen (where the frame is visible).
+- **Phase 2: machine looks (`lumedit textscan`), runs locally, sends no frames out.** Text-region detection (text detection, no OCR needed so no Vietnamese dependency) with a DBNet ONNX model via `onnxruntime` (already in the venv), 1 frame/s in the candidate window. Treated as captions when: a text box in the same horizontal band (vertical centre offset ≤ 6% of the height) in ≥ 50% of frames with speech, box width changes over time, and absent in silent frames. A text box that stays still for ≥ 90% of frames = fixed logo/title, not captions (record its position so our own captions avoid it, phase 3). Score 0–1; ≥ 0.6 = yes, ≤ 0.3 = no, in between ask the LLM to look (below).
+- **Alternative / supplement: let the LLM look at a 3-frame montage of the candidate** (through a `vision` API, `generator/llm.mjs:305`). Cheap (~0.5–1 thousand tokens/image) and it can also answer "is it already nicely edited", but: frames leave the machine, providers with `vision: false` cannot be used, and the Claude Code CLI path with images is NOT VERIFIED YET (`callClaude` currently disables all tools). So only use it for the uncertain score band and only when the engine supports it.
 
-"Đã dọc đẹp" không cần dò riêng: tỉ lệ đúng khung + có phụ đề → hàng 1 của bảng (chỉ cắt + chuẩn âm, không chồng phụ đề).
+"Already nicely edited" needs no separate detector: correct aspect + captions → row 1 of the table (only cut + loudness normalisation, no caption overlay).
 
-### 7.3 Vào pipeline thế nào (đoạn mấu chốt)
+### 7.3 How it enters the pipeline (key part)
 ```js
 // edit/long-treat.mjs
-/** treat: {reframe:'face'|'fill'|'none', captions:'on'|'off', graphics, zoom, cut:'tidy'|'keep'}; range: {start,end} giây trên file nguồn ngắn */
+/** treat: {reframe:'face'|'fill'|'none', captions:'on'|'off', graphics, zoom, cut:'tidy'|'keep'}; range: {start,end} seconds on the short source file */
 export function applyTreat(edl, treat, ing, range) {
   const e = { ...edl };
   if (treat.reframe) e.reframe = { mode: treat.reframe };
@@ -207,56 +208,56 @@ export function applyTreat(edl, treat, ing, range) {
   return e;
 }
 ```
-- `state.treat` và `state.keepRange` phải lưu trong `state.json` vì `buildEdl` chạy lại ở mỗi lần sửa bằng lời/chỉnh tay (như `state.keepAll` hiện nay).
-- `keepRange` (khi `cut: 'tidy'`): sau bước phân tích, mọi chữ có tâm ngoài `[start, end]` đưa vào `state.exclude`; `propose` và `compileEdl` đã hiểu `exclude` (`pipeline.mjs:117`, `:273`). Không gọi `selectSegments` (`target = null`).
-- Không dùng lại cờ `keepAll`: nó mang nghĩa "nhập từ reel" ở Studio (`jobs.mjs:309`).
-- **Tái dùng chép lời (giai đoạn 2)**: cache chữ hợp lệ khi khớp `version`, `model`, `bytes` của file (`words.py:153`). Lệnh `lumedit seed-words <proxy.mov> --from transcript.json --offset <t0> --end <t1>` ghi `<proxy>.words.json` đúng khuôn (chữ thô đã trừ offset) ngay sau bước nạp, trước `analyze`. `Clip.words` sẽ đọc cache, không chạy whisper. Dò mặt từng khung của reel vẫn chạy trên proxy ngắn (≈ 9 s cho 60 s, cần cho reframe mượt).
+- `state.treat` and `state.keepRange` must be stored in `state.json` because `buildEdl` re-runs on every edit-in-words/manual edit (like `state.keepAll` today).
+- `keepRange` (when `cut: 'tidy'`): after the analysis step, every word whose centre is outside `[start, end]` goes into `state.exclude`; `propose` and `compileEdl` already understand `exclude` (`pipeline.mjs:117`, `:273`). Do not call `selectSegments` (`target = null`).
+- Do not reuse the `keepAll` flag: in Studio it means "imported from a reel" (`jobs.mjs:309`).
+- **Reusing the transcript (phase 2)**: the word cache is valid when `version`, `model`, `bytes` of the file match (`words.py:153`). The command `lumedit seed-words <proxy.mov> --from transcript.json --offset <t0> --end <t1>` writes `<proxy>.words.json` in the right shape (raw words already offset-subtracted) right after the ingest step, before `analyze`. `Clip.words` will read the cache instead of running whisper. Per-frame face detection of the reel still runs on the short proxy (≈ 9 s for 60 s, needed for smooth reframing).
 
-### 7.4 Nhiều người nói (giai đoạn 3)
-Thêm `reframe.mode = "speaker"`: trong `lumedit.build` (`lumedit.py:150`) gọi `speakers.find/people/talk` rồi truyền `faces=` và `cuts=` vào `framing_mod.plan` (tham số đã có, `framing.py:370`). Khi `speakers` báo không phân biệt được thì rơi về mặt to nhất (hành vi gói đã mô tả). Cần thêm `"speaker"` vào enum của `edl.schema.json`. Phương án hình khác (xếp 2 người trên/dưới) là quyết định của founder (mục 13).
+### 7.4 Multiple speakers (phase 3)
+Add `reframe.mode = "speaker"`: in `lumedit.build` (`lumedit.py:150`) call `speakers.find/people/talk` then pass `faces=` and `cuts=` to `framing_mod.plan` (parameters already exist, `framing.py:370`). When `speakers` says it cannot tell them apart, fall back to the largest face (the behaviour the package already describes). Add `"speaker"` to the enum in `edl.schema.json`. Another visual option (stacking the 2 people top/bottom) is a founder decision (section 13).
 
-## 8. Màn duyệt
+## 8. Review screen
 
-Tab mới **"Cắt clip dài"** (`#long`, hồ sơ `#long/<id>`), 4 trạng thái trên cùng một trang:
-1. **Nhập**: kéo thả hoặc dán đường dẫn file trên máy (không chép file); ngôn ngữ (Tự nhận / Việt / Anh); độ dài reel (thanh kép min–max, mặc định 20–60 s); số reel muốn có (mặc định 12); kiểu edit chung (mặc định `podcast-trich-doan`); khung ra; "Clip gốc đã có phụ đề?"; lời dặn; tên riêng. Hiện ước tính thời gian và dung lượng trước khi bấm.
-2. **Đang quét**: thanh 4 bước (bản xem trước → chép lời → quét hình → chọn đoạn) với phần trăm; đóng tab được, mở lại vẫn thấy.
-3. **Duyệt**: trái là danh sách thẻ ứng viên (điểm, tiêu đề, câu mở, lý do, độ dài, huy hiệu cách xử lý, ô chọn); phải là trình phát `preview.mp4` chạy lặp đúng [vào, ra] (`#t=`) kèm dải câu quanh đoạn. Bấm vào mép câu để dời điểm vào/ra (bắt theo câu); phím `[` `]` nhích ±0,1 s (bắt theo chữ gần nhất, không cho cắt giữa chữ). Mỗi thẻ: đổi kiểu edit riêng, ghi đè Khung (Tự động / Bám mặt / Cả hình / Giữ nguyên) và Phụ đề (Tự động / Thêm / Không). "Thêm đoạn": quét chọn câu trong lời chép. "Tìm thêm": chạy lại rank/map với lời dặn mới, không quét lại.
-4. **Dựng**: hàng đợi từng reel (chờ / đang dựng + bước / xong + nút "Mở trong Studio" / lỗi + "Dựng lại"), nút "Dừng sau reel này".
+New tab **"Cut long clip"** (`#long`, record `#long/<id>`), 4 states on the same page:
+1. **Input**: drag-drop or paste a local file path (file not copied); language (Auto / Vietnamese / English); reel length (dual min–max slider, default 20–60 s); number of reels wanted (default 12); shared edit style (default `podcast-trich-doan`); output frame; "Does the source have captions?"; instructions; proper names. Shows the estimated time and size before you click.
+2. **Scanning**: a 4-step bar (preview → transcribe → visual scan → pick segments) with percentages; you can close the tab and reopen it and it is still there.
+3. **Review**: on the left the candidate cards (score, title, opening line, reason, length, treatment badges, checkbox); on the right the `preview.mp4` player looping exactly [in, out] (`#t=`) with the sentence strip around the segment. Click a sentence edge to move the in/out points (snaps to sentences); the `[` `]` keys nudge ±0.1 s (snap to the nearest word, never mid-word). Per card: change its own edit style, override Frame (Auto / Follow face / Whole image / Keep) and Captions (Auto / Add / None). "Add segment": select sentences from the transcript. "Find more": re-run rank/map with a new instruction, no re-scan.
+4. **Build**: per-reel queue (waiting / building + step / done + "Open in Studio" / failed + "Rebuild"), and a "Stop after this reel" button.
 
-Sửa điểm vào/ra đi qua `PATCH`, server chạy `snapEdges` và trả cờ cảnh báo; client không tự tính.
+In/out edits go through `PATCH`, the server runs `snapEdges` and returns warning flags; the client never computes them itself.
 
-## 9. Dựng hàng loạt (S6)
+## 9. Batch building (S6)
 
-- `buildReels(id, {ids})`: với từng ứng viên theo thứ tự `rank`:
-  1. Cắt nguồn: `ffmpeg -ss <start−1> -i <nguồn> -t <dur+2>` mã hoá lại H.264 CRF 14 (NVENC nếu có) + AAC 256k → `edits/<editId>/source.mp4`. Mã hoá lại để cắt đúng khung, không lệ thuộc keyframe.
-  2. `createEdit({video, style, ratio, content, names, long:{id,cand}, keepRange:{start:1, end:1+dur}, treat, lang, sourceName: "<tiêu đề> · <tên clip>"})`.
-  3. `await runEditJob(editId)` (tự chờ khoá toàn máy), ghi `reel.status`.
-- **Song song**: MVP = 1. Lý do: máy 8 GB VRAM (whisper + NVENC), bước nặng nhất là phụ đề HyperFrames (đo thật 36–100 s cho 35 s) ăn CPU; khoá hiện tại là toàn máy cho mọi tiến trình (server, CLI, MCP). Tách khoá GPU/CPU để chạy 2 luồng chỉ làm khi đã đo được lợi ích (giai đoạn 3).
-- **Resume**: `long.json.build` giữ `queue/current/done/failed`. Server khởi động gọi `markStaleLongs()` (như `markStaleEdits`): long đang `scanning`/`building` mà pid chết → `interrupted`. "Tiếp tục" chạy lại đúng bước dang dở: quét bỏ qua bước/khối đã xong; dựng bỏ qua reel `done`, reel dở thì `runEditJob` lại (edit đã có sẵn cơ chế "Dựng lại").
-- **Đĩa**: kiểm trước khi quét: trống ≥ 0,45 GB × số giờ + 2 GB. Kiểm trước khi dựng: trống ≥ số reel × 0,4 GB + 2 GB (đo thật: 1 edit sau dọn còn 100–130 MB, cộng file nguồn ngắn và đỉnh lúc đang dựng). Không đủ thì từ chối với con số cụ thể (mã 507 như `http.mjs:199`). `audio.pcm` xoá sau S3. Xoá long không xoá reel; có nút "Xoá bản xem trước" để lấy lại chỗ khi đã dựng xong (mất khả năng duyệt thêm).
-- **Huỷ**: `cancel` đặt cờ, dừng sau reel đang chạy (không giết giữa chừng).
+- `buildReels(id, {ids})`: for each candidate in `rank` order:
+  1. Cut the source: `ffmpeg -ss <start−1> -i <source> -t <dur+2>` re-encodes H.264 CRF 14 (NVENC if available) + AAC 256k → `edits/<editId>/source.mp4`. Re-encoded so the cut is frame-exact and does not depend on keyframes.
+  2. `createEdit({video, style, ratio, content, names, long:{id,cand}, keepRange:{start:1, end:1+dur}, treat, lang, sourceName: "<title> · <clip name>"})`.
+  3. `await runEditJob(editId)` (waits for the machine-wide lock itself), writes `reel.status`.
+- **Parallel**: MVP = 1. Reason: the machine has 8 GB VRAM (whisper + NVENC), the heaviest step is HyperFrames captions (measured 36–100 s for 35 s) and it is CPU-bound; the current lock is machine-wide for every process (server, CLI, MCP). Splitting the GPU/CPU locks to run 2 streams is only worth doing after measuring the benefit (phase 3).
+- **Resume**: `long.json.build` keeps `queue/current/done/failed`. On server start `markStaleLongs()` runs (like `markStaleEdits`): a long that is `scanning`/`building` with a dead pid → `interrupted`. "Continue" re-runs exactly the unfinished step: scanning skips finished steps/blocks; building skips `done` reels and re-runs a half-done reel with `runEditJob` (edits already have a "Rebuild" mechanism).
+- **Disk**: check before scanning: free ≥ 0.45 GB × hours + 2 GB. Before building: free ≥ reels × 0.4 GB + 2 GB (measured: 1 edit after cleanup is 100–130 MB, plus the short source file and the peak while building). Not enough → refuse with the specific numbers (code 507 like `http.mjs:199`). `audio.pcm` is deleted after S3. Deleting a long does not delete its reels; there is a "Delete preview" button to reclaim space after building (losing the ability to review more).
+- **Cancel**: `cancel` sets a flag, stops after the current reel (never kills mid-way).
 
-## 10. Tích hợp
+## 10. Integration
 
-### 10.1 Thư mục dữ liệu
+### 10.1 Data folder
 ```
 longs/<id>/            id: L<yymmddhhmmss>-<4 hex>
-  long.json            hồ sơ + tiến độ (mục 10.2)
-  source.json          ffprobe + chữ ký
-  preview.mp4          540p, dùng cho quét và màn duyệt
-  words/part-NNN.json  chép lời từng khối (resume)
-  transcript.json      chữ + câu
-  visual.json          mặt, cảnh cắt, khung nội dung
+  long.json            record + progress (section 10.2)
+  source.json          ffprobe + signature
+  preview.mp4          540p, used for scanning and the review screen
+  words/part-NNN.json  transcript per block (resume)
+  transcript.json      words + sentences
+  visual.json          faces, cuts, content box
   llm/map-NN.json, llm/rank.json
   candidates.json
   thumbs/<cid>.jpg
   log.txt
-edits/<editId>/        mỗi reel: edit thường + source.mp4; job.json có "long": {"id","cand"}
+edits/<editId>/        each reel: normal edit + source.mp4; job.json has "long": {"id","cand"}
 ```
 
 ### 10.2 `long.json`
 ```json
-{ "id": "L261207153012-ab12", "status": "scanning", "stage": "transcribe", "pct": 41, "note": "khối 15/36",
+{ "id": "L261207153012-ab12", "status": "scanning", "stage": "transcribe", "pct": 41, "note": "block 15/36",
   "source": { "file": "D:/video/podcast-42.mp4", "name": "podcast-42.mp4", "bytes": 8123456789, "sig": "…",
               "duration": 9423.1, "width": 1920, "height": 1080, "fps": 29.97, "uploaded": false },
   "lang": { "want": "auto", "detected": "vi", "prob": 0.97 },
@@ -269,135 +270,135 @@ edits/<editId>/        mỗi reel: edit thường + source.mp4; job.json có "lo
 ```
 `status`: `queued | scanning | ready | building | done | interrupted | error`.
 
-### 10.3 REST (cùng lớp chặn Origin như `/api/edits`)
-| Lệnh | Việc |
+### 10.3 REST (same Origin-blocking layer as `/api/edits`)
+| Command | What it does |
 |---|---|
-| `POST /api/longs` | multipart `video` hoặc JSON `{path}`; trường: `lang, minSec, maxSec, count, style, ratio, sourceCaptions, content, names` → 202 hồ sơ, bắt đầu quét |
-| `GET /api/longs`, `GET /api/longs/:id` | danh sách; hồ sơ + tiến độ + ứng viên + trạng thái từng reel |
-| `POST /api/longs/:id/resume` | chạy tiếp sau khi bị ngắt |
-| `POST /api/longs/:id/find` | `{count?, minSec?, maxSec?, instruction?}` chọn lại, không quét lại |
-| `POST /api/longs/:id/candidates` | `{start, end}` thêm đoạn tay → ứng viên đã bắt mép |
-| `PATCH /api/longs/:id/candidates/:cid` | `{start?, end?, picked?, style?, title?, override?}` → ứng viên mới + cảnh báo |
-| `POST /api/longs/:id/build` | `{ids?: [], top?: N, style?, ratio?}` → 202, vào hàng |
-| `POST /api/longs/:id/cancel` | dừng sau reel đang chạy |
-| `DELETE /api/longs/:id` | xoá hồ sơ long (409 nếu đang chạy); không xoá reel |
-| `GET /longs/:id/preview.mp4`, `/thumbs/*.jpg` | tĩnh, có Range |
+| `POST /api/longs` | multipart `video` or JSON `{path}`; fields: `lang, minSec, maxSec, count, style, ratio, sourceCaptions, content, names` → 202 record, scanning starts |
+| `GET /api/longs`, `GET /api/longs/:id` | list; record + progress + candidates + per-reel status |
+| `POST /api/longs/:id/resume` | continue after an interruption |
+| `POST /api/longs/:id/find` | `{count?, minSec?, maxSec?, instruction?}` re-pick, no re-scan |
+| `POST /api/longs/:id/candidates` | `{start, end}` add a manual segment → candidate with snapped edges |
+| `PATCH /api/longs/:id/candidates/:cid` | `{start?, end?, picked?, style?, title?, override?}` → updated candidate + warnings |
+| `POST /api/longs/:id/build` | `{ids?: [], top?: N, style?, ratio?}` → 202, queued |
+| `POST /api/longs/:id/cancel` | stop after the current reel |
+| `DELETE /api/longs/:id` | delete the long record (409 if running); does not delete reels |
+| `GET /longs/:id/preview.mp4`, `/thumbs/*.jpg` | static, with Range |
 
-Kiểm đầu vào: `id`/`cid` theo regex, `path` phải là file có đuôi trong `VIDEO_EXT`, `minSec` 10–120, `maxSec` 15–180 và > min, `count` 1–40; dài tối đa 4 giờ. Upload cho long: trần 20 GB, cần trống ≥ 1,3× (không phải 5×, vì không dựng proxy đầy đủ).
+Input checks: `id`/`cid` by regex, `path` must be a file with an extension in `VIDEO_EXT`, `minSec` 10–120, `maxSec` 15–180 and > min, `count` 1–40; at most 4 hours long. Upload for long: 20 GB cap, needs ≥ 1.3× free space (not 5×, since no full proxy is built).
 
 ### 10.4 CLI
 ```
 node cli.mjs long <video> [--lang auto|vi|en] [--count 12] [--min 20] [--max 60] [--style <id>] [--ratio 9:16] [--has-captions] [--content "…"] [--names "…"]
-node cli.mjs long-show <id>                 # bảng ứng viên: hạng, điểm, giờ, độ dài, tiêu đề, cách xử lý
+node cli.mjs long-show <id>                 # candidate table: rank, score, time, length, title, treatment
 node cli.mjs long-build <id> [--top 8 | --pick c07,c02] [--style <id>]
 node cli.mjs long-resume <id> · long-rm <id>
 ```
 
 ### 10.5 MCP
-- `cut_long_video` `{path, lang?, count?, minSec?, maxSec?, style?, ratio?, hasCaptions?, content?, names?}` → `{id}` (chạy nền).
-- `get_long` `{id}` → trạng thái, tiến độ, ứng viên (rút gọn: id, điểm, giờ, tiêu đề, câu mở, treat), reel đã dựng.
-- `build_reels` `{id, picks?: [{cand, start?, end?, style?, override?}], top?}` → danh sách `editId`; theo dõi bằng `get_edit` sẵn có.
+- `cut_long_video` `{path, lang?, count?, minSec?, maxSec?, style?, ratio?, hasCaptions?, content?, names?}` → `{id}` (runs in the background).
+- `get_long` `{id}` → status, progress, candidates (compact: id, score, time, title, opening line, treat), built reels.
+- `build_reels` `{id, picks?: [{cand, start?, end?, style?, override?}], top?}` → list of `editId`s; track them with the existing `get_edit`.
 
-## 11. Các bước triển khai
+## 11. Implementation steps
 
-Mỗi bước tự chạy được và có kiểm chứng riêng; không bước nào đổi hành vi edit thường.
+Each step runs on its own and has its own verification; no step changes normal edit behaviour.
 
-**Giai đoạn 0 — spike (nửa ngày, không vào sản phẩm)**
-- S1: quét 1 clip 60 phút thật: thời gian bản xem trước, whisper theo khối, quét hình; đếm token map/rank thật. Điền lại các ô CHƯA XÁC MINH.
-- S2: thử `seed-words` trên 1 đoạn 45 s: cache có được nhận, kết quả cắt có khớp bản chép lại không.
+**Phase 0 — spike (half a day, not shipped)**
+- S1: scan one real 60-minute clip: preview time, whisper per block, visual scan; count real map/rank tokens. Fill in the NOT VERIFIED cells.
+- S2: try `seed-words` on one 45 s segment: is the cache accepted, does the cut match a re-transcription.
 
-**Giai đoạn 1 — MVP (tiếng Việt, 1 người hoặc đa máy quay, người dùng khai phụ đề)**
-1. `lumedit scan` + `edit/long-scan.mjs` + `long.json` + CLI `long` chỉ tới `transcript.json`/`visual.json`. Xong khi: clip 60 phút quét hết, ngắt giữa chừng rồi `long-resume` chạy tiếp không chép lại khối đã xong.
-2. `edit/long-select.mjs` + `edit/llm-text.mjs` + `long-show`. Xong khi: test hàm thuần xanh; clip thật ra ≥ 10 ứng viên, 100% ranh giới trùng mép câu.
-3. `keepRange` + `treat` trong pipeline/jobs + `long-build`. Xong khi: reel dựng ra mở được trong Studio, sửa bằng lời vẫn giữ `treat`; test hồi quy edit thường không đổi.
-4. REST + tab UI (nhập, tiến độ, duyệt, dựng). 
-5. MCP + tài liệu (`README`, `docs/CHI-TIET.md`).
+**Phase 1 — MVP (Vietnamese, 1 person or multiple cameras, user declares captions)**
+1. `lumedit scan` + `edit/long-scan.mjs` + `long.json` + CLI `long` up to `transcript.json`/`visual.json`. Done when: a 60-minute clip scans completely, and after interrupting it midway `long-resume` continues without re-transcribing finished blocks.
+2. `edit/long-select.mjs` + `edit/llm-text.mjs` + `long-show`. Done when: pure-function tests are green; a real clip yields ≥ 10 candidates, 100% of boundaries snap to sentence edges.
+3. `keepRange` + `treat` in pipeline/jobs + `long-build`. Done when: a built reel opens in Studio, edit-in-words keeps `treat`; the normal-edit regression tests are unchanged.
+4. REST + UI tab (input, progress, review, build).
+5. MCP + docs (`README`, `docs/CHI-TIET.md`).
 
-**Giai đoạn 2 — tự nhìn và tiết kiệm**
-- `textscan` (tự phát hiện phụ đề cháy hình, theo từng ứng viên).
-- `seed-words` (không chép lời lại từng reel).
-- Tiếng Anh trọn luồng: truyền `lang` vào prompt cắt/đồ hoạ, định dạng số (`numbers.mjs` đang là kiểu Việt), kiểm 3 thẻ kiểu chính với clip Anh.
-- Kiểm mép sau dựng: nghe lại 1,5 s đầu và cuối `out.mp4` (`lumedit hear`), so 2 chữ đầu/cuối với ứng viên → `checks.edges`.
+**Phase 2 — machine looks and savings**
+- `textscan` (auto-detect burned-in captions, per candidate).
+- `seed-words` (no re-transcription per reel).
+- Full English flow: pass `lang` into the cut/graphics prompts, number formatting (`numbers.mjs` is Vietnamese-style today), test the 3 main style cards with an English clip.
+- Post-build edge check: re-listen to the first and last 1.5 s of `out.mp4` (`lumedit hear`), compare the first/last 2 words with the candidate → `checks.edges`.
 
-**Giai đoạn 3 — nhiều người, nhanh hơn**
-- `reframe: speaker` (mục 7.4). Phụ đề né logo/chữ cố định. Chạy 2 luồng nếu đo thấy lợi. LLM nhìn ảnh cho vùng lưng chừng.
+**Phase 3 — multiple people, faster**
+- `reframe: speaker` (section 7.4). Captions avoid logos/fixed text. Run 2 streams if measured worthwhile. LLM looks at images for the uncertain band.
 
-## 12. Rủi ro và cách thử
+## 12. Risks and how to test
 
-| Rủi ro | Mức | Giảm thiểu / quay lui |
+| Risk | Level | Mitigation / rollback |
 |---|---|---|
-| Whisper clip dài chậm hơn dự tính hoặc trôi mốc giờ | Cao (chưa đo) | Spike S1 trước khi code; khối 5 phút có tiến độ + resume; mốc giờ mỗi khối tính từ offset khối nên không cộng dồn sai số |
-| RAM khi đọc tiếng 3 giờ | Trung bình | `np.memmap` pcm, không dùng `video.read_audio` cho cả clip |
-| LLM chọn đoạn nhạt hoặc trùng ý | Trung bình | Điểm thành phần + lý do hiện ra cho người duyệt; rank chung; giữ ứng viên dự bị; "Tìm thêm" với lời dặn |
-| Cụt chữ ở mép | Trung bình | LLM chỉ trả id câu; đệm 1 s + `exclude` để `compileEdl` cắt theo đường bao âm; cờ `tight`; kiểm mép giai đoạn 2 |
-| Bám sai người khi 2 người cùng khung | Trung bình (MVP chấp nhận) | Cờ `multi` + nút đổi sang "Cả hình"; giai đoạn 3 làm `speaker` |
-| Khai sai "đã có phụ đề" → chồng phụ đề hoặc thiếu phụ đề | Thấp | Ghi đè từng đoạn có khung hình để nhìn; reel đã dựng bật/tắt phụ đề được trong Studio |
-| Đầy đĩa giữa lô | Trung bình | Kiểm trước theo công thức; dừng lô với lỗi rõ, reel đã xong giữ nguyên |
-| Tranh GPU với edit đang chạy | Trung bình | S3 chạy dưới `withLock`; dựng reel đã dùng khoá sẵn |
-| Lời chép chứa câu lệnh lừa LLM | Thấp | Kết quả LLM chỉ được dùng sau `checkMap` (id trong khoảng, số hợp lệ); tiêu đề hiển thị như chữ thường (không chèn HTML) |
-| Dữ liệu rời máy | Ghi nhận | Chỉ lời chép gửi tới nhà cung cấp AI đang chọn (như edit hiện nay); khung hình không rời máy ở MVP và giai đoạn 2 |
-| Hồi quy edit thường | Thấp | Tham số mới đều tuỳ chọn, mặc định tắt; chạy lại `edit/test` + 1 edit mẫu trước/sau |
+| Whisper is slower than expected on long clips, or time marks drift | High (not measured) | Spike S1 before coding; 5-minute blocks with progress + resume; each block's marks come from the block offset so errors do not accumulate |
+| RAM when reading 3 hours of audio | Medium | `np.memmap` the pcm, do not use `video.read_audio` for the whole clip |
+| LLM picks bland or repetitive segments | Medium | Component scores + reasons shown to the reviewer; shared ranking; keep backup candidates; "Find more" with an instruction |
+| Words clipped at edges | Medium | The LLM only returns sentence ids; 1 s padding + `exclude` so `compileEdl` cuts on the audio envelope; `tight` flag; edge check in phase 2 |
+| Following the wrong person when 2 people share the frame | Medium (accepted in MVP) | `multi` flag + a button to switch to "Whole image"; phase 3 adds `speaker` |
+| Wrong "has captions" declaration → doubled or missing captions | Low | Per-segment override with the frame visible; a built reel can toggle captions in Studio |
+| Disk full mid-batch | Medium | Pre-check by formula; stop the batch with a clear error, finished reels stay |
+| GPU contention with a running edit | Medium | S3 runs under `withLock`; reel building already uses the lock |
+| Transcript contains prompt-injection commands | Low | LLM output is only used after `checkMap` (ids in range, valid numbers); titles are displayed as plain text (no HTML) |
+| Data leaving the machine | Noted | Only the transcript goes to the selected AI provider (like edits today); frames never leave the machine in the MVP and phase 2 |
+| Normal-edit regression | Low | New parameters are all optional, off by default; run `edit/test` + 1 sample edit before/after |
 
-Quay lui: tính năng nằm sau tab và route riêng; gỡ = bỏ tab + route. Ba tham số mới của pipeline vô hại khi không truyền.
+Rollback: the feature sits behind its own tab and route; removing it = drop the tab + route. The three new pipeline parameters are harmless when not passed.
 
-**Clip thử (cần founder đưa file; repo hiện chỉ có clip 35 s):**
-1. Podcast Việt 2 người, ngang 1080p, 60–90 phút (khung rộng + đa máy quay).
-2. Livestream bán hàng dọc 2 giờ, ồn, chưa phụ đề.
-3. Video YouTube tiếng Anh 20 phút, đã có phụ đề cháy hình và b-roll.
-4. Quay màn hình hướng dẫn 45 phút có webcam góc.
-5. File nặng: 3 giờ, HEVC 4K hoặc MKV quay OBS (VFR).
+**Test clips (the founder must supply files; the repo only has a 35 s clip):**
+1. Vietnamese 2-person podcast, landscape 1080p, 60–90 minutes (wide shot + multiple cameras).
+2. 2-hour vertical sales livestream, noisy, no captions.
+3. 20-minute English YouTube video with burned-in captions and b-roll.
+4. 45-minute screen-recording tutorial with a corner webcam.
+5. Heavy file: 3 hours, HEVC 4K or OBS-recorded MKV (VFR).
 
-**Tiêu chí "xong" MVP:**
-- Clip 1 (60 phút) từ lúc nhập tới có ứng viên: không cần người can thiệp; ngắt 1 lần giữa chừng vẫn chạy tiếp được.
-- ≥ 10 ứng viên; người duyệt chấm ≥ 6/10 "đăng được sau khi chỉnh nhẹ"; 0 ứng viên trùng nhau > 50% thời gian.
-- 10/10 reel dựng xong mở được trong Studio; nghe đầu và cuối không cụt chữ ở ≥ 9/10.
-- Clip 3 khai "đã có phụ đề": reel ra không có lớp phụ đề của mình, âm lượng −14 LUFS ±1.
-- Clip 5: quét xong, RAM tiến trình Python < 4 GB, không đầy đĩa bất ngờ.
-- `edit/test` hiện có vẫn xanh.
+**MVP "done" criteria:**
+- Clip 1 (60 minutes) from input to candidates: no human intervention; interrupted once and still continues.
+- ≥ 10 candidates; a reviewer rates ≥ 6/10 "postable after light edits"; 0 candidates overlapping > 50% in time.
+- 10/10 built reels open in Studio; first and last words not clipped in ≥ 9/10.
+- Clip 3 declared "has captions": the reel has no caption layer of ours, loudness −14 LUFS ±1.
+- Clip 5: scan completes, Python process RAM < 4 GB, no surprise disk-full.
+- The existing `edit/test` stays green.
 
-## 13. Quyết định cần founder chốt
+## 13. Decisions the founder must make
 
-1. **Nguồn từ link YouTube**: MVP chỉ nhận file trên máy (người dùng tự tải). Có muốn dán link để tool tự tải không? (thêm phụ thuộc yt-dlp, rủi ro điều khoản nền tảng và bản quyền nội dung người khác).
-2. **Có chế độ tự động hoàn toàn không**: mặc định thiết kế là dừng ở màn duyệt. Thêm lựa chọn "tự dựng N đoạn điểm cao nhất, không cần duyệt" (tốn thời gian dựng cho đoạn có thể bị bỏ)?
-3. **Khung rộng 2 người**: giai đoạn 3 làm kiểu "cắt qua lại theo người đang nói" (đã có nền trong gói) hay kiểu "xếp 2 người trên/dưới" (phải viết thêm phần dựng hình)?
+1. **Source from a YouTube link**: the MVP only accepts local files (the user downloads them). Do you want paste-a-link auto-download? (adds a yt-dlp dependency, platform-terms and copyright risk for other people's content).
+2. **Do we want a fully automatic mode**: the design stops at the review screen by default. Add an "auto-build the N highest-scored segments, no review" option (spends build time on segments that might be dropped)?
+3. **2-person wide frame**: phase 3 "cut back and forth to the current speaker" (already supported in the package) or "stack the 2 people top/bottom" (needs more layout code)?
 
-## 14. Số đo thật (7/12/2026, máy RTX 3070 Ti + NVENC, Windows)
+## 14. Real measurements (2026-12-07, RTX 3070 Ti + NVENC machine, Windows)
 
-Clip thử 60,4 phút: ghép 6 lần `_final/27-thu-giong/drive/rog-astral.mp4` (4K 3840×2160, HDR, tiếng Việt, 1 người nói; 10,2 GB). Vì là 1 clip lặp 6 lần nên lời trùng nhau: dùng để đo tốc độ và thử khử trùng, không dùng để chấm chất lượng chọn đoạn.
+Test clip 60.4 minutes: 6 concatenations of `_final/27-thu-giong/drive/rog-astral.mp4` (4K 3840×2160, HDR, Vietnamese, 1 speaker; 10.2 GB). Since it is 1 clip repeated 6 times the narration repeats: use it to measure speed and try dedupe, not to judge selection quality.
 
-**Quét (S1–S4), clip 60,4 phút**
+**Scan (S1–S4), 60.4-minute clip**
 
-| Bước | Spike | Chạy thật trong sản phẩm |
+| Step | Spike | Real run in the product |
 |---|---|---|
-| Bản xem trước 540p + pcm 16 kHz (1 lượt ffmpeg, NVENC, tonemap HDR) | 186 s (~19× thời gian thật) | 204,6 s; preview 469 MB, pcm 116 MB |
-| Chép lời whisper large-v3 (cuda float16), 12 khối × 5 phút | 324 s (nạp model 7,4 s, ~25 s/khối); 12 744 chữ, nhận ra `vi` 0,996 | ngắt bằng cách giết tiến trình ở khối 11/12 → `long-resume`: chỉ chép khối còn lại + gộp, **34,6 s**; 11 khối đã xong không chép lại |
-| Quét hình 5 khung/s (chạy song song với chép lời) | 42,3 s; 18 110 khung, 10 098 có mặt, 265 cảnh cắt | 44,7 s |
-| Tách câu | — | 1 066 câu |
-| Chọn đoạn (map 7 khúc + 1 lượt xếp hạng) | — | **83,5 s**, 8 lượt AI, **91 969 token vào / 14 349 token ra** (Sonnet qua Claude Code CLI; CLI báo tương đương $0,49) → 18 ứng viên |
-| Tổng từ lúc nhập tới màn duyệt | — | ~10,5 phút (≈ 205 + 325 + 84 s) |
+| 540p preview + 16 kHz pcm (1 ffmpeg pass, NVENC, HDR tonemap) | 186 s (~19× real time) | 204.6 s; preview 469 MB, pcm 116 MB |
+| whisper large-v3 transcription (cuda float16), 12 blocks × 5 minutes | 324 s (model load 7.4 s, ~25 s/block); 12,744 words, detected `vi` 0.996 | killed the process at block 11/12 → `long-resume`: only the remaining block + merge, **34.6 s**; the 11 finished blocks were not re-transcribed |
+| Visual scan 5 frames/s (in parallel with transcription) | 42.3 s; 18,110 frames, 10,098 with faces, 265 cuts | 44.7 s |
+| Sentence splitting | — | 1,066 sentences |
+| Segment selection (map 7 chunks + 1 rank pass) | — | **83.5 s**, 8 AI calls, **91,969 input tokens / 14,349 output tokens** (Sonnet via Claude Code CLI; the CLI reports the equivalent of $0.49) → 18 candidates |
+| Total from input to review screen | — | ~10.5 minutes (≈ 205 + 325 + 84 s) |
 
-Bộ xếp hạng tự nhận ra lời lặp: các bản trùng bị hạ điểm và ghi lý do "Lặp ý với c14" (hạng 1 điểm 88, bản trùng 30–50). 100% ranh giới trùng mép câu (LLM chỉ trả id câu).
+The ranker noticed the repeated narration by itself: duplicates got lower scores and the reason "Repeats c14" (rank 1 scored 88, duplicates 30–50). 100% of boundaries snap to sentence edges (the LLM only returns sentence ids).
 
-**Dựng reel (S6)**, 9:16, kiểu `podcast-trich-doan`, khung "bám mặt":
+**Building reels (S6)**, 9:16, `podcast-trich-doan` style, "follow face" framing:
 
-| Reel | Đoạn | Dài bản ra | Cắt nguồn | Dựng (pipeline Edit) | Tổng |
+| Reel | Segment | Output length | Source cut | Build (Edit pipeline) | Total |
 |---|---|---|---|---|---|
-| c14 (hạng 1, 88 điểm) | 39:16–39:50 | 33,5 s | 6,2 s | 300,3 s (phân tích 60 s, LLM lập EDL 24 s, render nền 49 s, phụ đề 98,5 s, kiểm 25,8 s) | 306,5 s |
-| c19 (hạng 2, 82 điểm) | 58:19–59:04 | 43,8 s | 6,6 s | 450 s (chạy cùng lúc với quét clip khác nên chậm hơn) | 456,6 s |
+| c14 (rank 1, 88 points) | 39:16–39:50 | 33.5 s | 6.2 s | 300.3 s (analysis 60 s, LLM EDL 24 s, background render 49 s, captions 98.5 s, checks 25.8 s) | 306.5 s |
+| c19 (rank 2, 82 points) | 58:19–59:04 | 43.8 s | 6.6 s | 450 s (ran at the same time as scanning another clip, so slower) | 456.6 s |
 
-Ra `edits/261207212935-883f/out.mp4` và `edits/261207213442-1262/out.mp4` (1080×1920), mở được trong Studio, nút "về" của Studio quay lại đúng hồ sơ clip dài.
+Produced `edits/261207212935-883f/out.mp4` and `edits/261207213442-1262/out.mp4` (1080×1920), both open in Studio, and Studio's "back" button returns to the right long-clip record.
 
-**Chế độ tự dựng** (`node cli.mjs long "test/VGA ngáo giá.mp4" --count 4 --auto 2`, clip 5,5 phút): preview 43 s, quét hình 7,7 s, chép lời 99,9 s (1 khối, chờ chung GPU với reel đang dựng), chọn đoạn 33,1 s (2 lượt AI, 14 537 vào / 2 858 ra) → 5 ứng viên → tự dựng 2 đoạn điểm cao nhất không dừng ở màn duyệt: c01 (1:13–1:53) 462,6 s (dựng chung GPU với reel khác), c04 (4:12–4:39) 298,7 s → `edits/261207214433-cdda/out.mp4`, `edits/261207215216-c5a1/out.mp4`.
+**Auto-build mode** (`node cli.mjs long "test/VGA ngáo giá.mp4" --count 4 --auto 2`, 5.5-minute clip): preview 43 s, visual scan 7.7 s, transcription 99.9 s (1 block, waiting for the GPU shared with the reel being built), segment selection 33.1 s (2 AI calls, 14,537 in / 2,858 out) → 5 candidates → auto-builds the 2 highest-scored without stopping at the review screen: c01 (1:13–1:53) 462.6 s (sharing the GPU with another reel), c04 (4:12–4:39) 298.7 s → `edits/261207214433-cdda/out.mp4`, `edits/261207215216-c5a1/out.mp4`.
 
-**Link YouTube**: video công khai ngắn (Blender "Caminandes 2", CC-BY, 146 s) tải 1080p AV1 29 MB trong 14 s; hồ sơ dừng đúng với lỗi "clip gần như không có lời nói (11 chữ)" vì phim hoạt hình không thoại. Hồ sơ thử đã xoá sau khi đo.
+**YouTube link**: public short video (Blender "Caminandes 2", CC-BY, 146 s), downloaded 1080p AV1 29 MB in 14 s; the record stopped exactly with the error "the clip has almost no speech (11 words)" because the animation has no dialogue. The test record was deleted after measuring.
 
-**Khác thiết kế ban đầu**: khoá API trong "Kiểm tra máy" bị từ chối (401) thì `llm-text` tự chuyển sang Claude Code CLI và ghi 1 dòng log (Edit vốn dùng CLI). Nút nhích ← → đi theo **chữ**; dời theo **câu** bằng nút "Đầu"/"Cuối" trong dải câu.
+**Different from the original design**: if the API key in "Check this machine" is rejected (401), `llm-text` switches to the Claude Code CLI and logs 1 line (Edit already used the CLI). The ← → buttons move by **word**; move by **sentence** with the "Start"/"End" buttons in the sentence strip.
 
-## 15. Sửa sau QA (7/12/2026)
+## 15. Post-QA fixes (2026-12-07)
 
-- **Mép reel**: bỏ đệm lần 2 trong `applyTreat`; `snapEdges` đặt mép ở giữa khoảng lặng ngoài câu đầu/cuối (`gapPad`, tối đa 0,4 s). Lúc cắt nguồn đo lại mép trên **tiếng thật** của file vừa cắt (`refineEdges`, khung 20 ms): whisper báo "5070T" bắt đầu 1,40 s nhưng giọng có từ 0,95 s, nên mép theo mốc chữ vẫn lẹm "Năm". Reel tự chép lời lại thì khớp chữ đầu/cuối theo **nội dung** lời clip dài (`alignRange`: "5070" ↔ "50 70", không giữ "Đó" của câu sau). Chế độ gọn: giữa đoạn vẫn cắt lặng như edit thường, 2 mép ngoài lấy đúng mép đã đo.
-- **Độ dài**: `maxSec` chặn độ dài thật từ đầu câu đầu tới cuối câu cuối (cả khoảng lặng), trần cứng 180 s; bỏ dung sai 1,25.
-- **Chọn đoạn**: câu mở bằng từ nối ("Và…", "Thì…", "So…") bị trừ 2 điểm hook/đứng riêng và prompt dặn tránh; xếp hạng trả `dupOf`, "Tự dựng N" bỏ đoạn cùng ý (dupOf, cùng chủ đề, tiêu đề trùng chữ ≥ 50%).
-- **REST**: JSON chỉ nhận đúng 1 nguồn path/url + tuỳ chọn (upload chỉ từ multipart); path phải là file video cục bộ có thật (từ chối URL, UNC); body > 32 KB → 413 không cắt kết nối; ghi `candidates.json` luôn đọc bản mới nhất, thao tác có await xếp hàng theo hồ sơ.
-- **Kết quả dựng**: done / partial (có reel lỗi) / failed (`status: error`); reel lỗi trước khi tạo edit thì xoá `edits/<id>/` mồ côi. Tải YouTube kiểm chỗ trống trước (2 × dung lượng ước + 1 GB).
-- **AI**: khoá API bị từ chối → dùng Claude Code 10 phút hoặc tới khi đổi khoá/nhà cung cấp; `candidates.json` ghi engine thật (`cli`), giao diện báo "Khoá API lỗi, đang dùng Claude Code". Chi phí cộng dồn qua các lần "Tìm thêm".
+- **Reel edges**: removed the second padding in `applyTreat`; `snapEdges` puts the edge in the middle of the silence outside the first/last sentence (`gapPad`, up to 0.4 s). When cutting the source it re-measures the edge on the **actual audio** of the just-cut file (`refineEdges`, 20 ms window): whisper said "5070T" starts at 1.40 s but the voice starts at 0.95 s, so the word-mark edge still clipped "Năm" ("five"). Since the reel re-transcribes itself, it matches the first/last word against the **content** of the long narration (`alignRange`: "5070" ↔ "50 70", not keeping "Đó" from the next sentence). Tidy mode: the middle still cuts silences like a normal edit, the 2 outer edges use the measured edges.
+- **Length**: `maxSec` limits the real length from the first sentence start to the last sentence end (including pauses), hard cap 180 s; the 1.25 tolerance is removed.
+- **Selection**: opening sentences starting with a conjunction ("Và…", "Thì…", "So…") lose 2 hook/standalone points and the prompt says to avoid them; ranking returns `dupOf`, and "Auto-build N" skips segments with the same idea (dupOf, same topic, titles sharing ≥ 50% of words).
+- **REST**: JSON accepts exactly 1 source path/url + options (uploads only via multipart); path must be an existing local video file (URLs and UNC rejected); body > 32 KB → 413 without cutting the connection; `candidates.json` writes always read the latest version, awaited operations queue per record.
+- **Build result**: done / partial (some reel failed) / failed (`status: error`); a reel that fails before the edit is created gets its orphan `edits/<id>/` deleted. YouTube downloads check free space first (2 × estimated size + 1 GB).
+- **AI**: rejected API key → use Claude Code for 10 minutes or until the key/provider changes; `candidates.json` records the real engine (`cli`), the UI says "API key error, using Claude Code". Cost accumulates across "Find more" runs.

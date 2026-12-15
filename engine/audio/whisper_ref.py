@@ -1,12 +1,12 @@
-"""Chép lời 1 file âm thanh ngắn bằng faster-whisper (dùng cho đoạn mẫu giọng nhân bản + tự nghe lại).
+"""Transcribes one short audio file with faster-whisper (used for the cloned-voice sample + self re-listen).
 
   python engine/audio/whisper_ref.py <file.wav> [model] [lang]
-In 1 dòng JSON: {"ok": true, "text": "...", "device": "cuda|cpu", "logprob": -0.2} hoặc {"ok": false, "error": "..."}.
-Thử GPU trước, lỗi (thiếu CUDA/cuDNN) thì chạy CPU int8. Có bật VAD để không "nghe" ra chữ từ đoạn nhạc.
+Prints one JSON line: {"ok": true, "text": "...", "device": "cuda|cpu", "logprob": -0.2} or {"ok": false, "error": "..."}.
+Tries the GPU first, on error (missing CUDA/cuDNN) runs CPU int8. VAD is on so it does not "hear" words in the music.
 
   python engine/audio/whisper_ref.py --vad <file>
-Chỉ dò chỗ có tiếng người nói (Silero VAD đi kèm faster-whisper, nhanh, phân biệt được tiếng nói với nhạc nền):
-{"ok": true, "speech": [[giây_đầu, giây_cuối], ...]}.
+Only finds where speech is (Silero VAD ships with faster-whisper, fast, tells speech from background music):
+{"ok": true, "speech": [[start_second, end_second], ...]}.
 """
 import json
 import sys

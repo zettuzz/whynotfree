@@ -25,37 +25,37 @@
   }
 }
 ---
-# Trích đoạn podcast
+# Podcast clip
 
-Cắt MỘT ý hay, trọn vẹn từ buổi nói dài (podcast, phỏng vấn, livestream nói chuyện) thành short 40–60 giây. Chọn đoạn có một nhận định rõ, có lý do hoặc ví dụ đi kèm, kết bằng câu chốt. Đoạn đầu phải là câu gây tò mò hoặc nhận định mạnh của chính người nói, không mở bằng câu dẫn của người hỏi ("thế anh nghĩ sao về…") nếu câu đó dài quá 3 giây.
+Cut ONE strong, complete idea from a long talk (podcast, interview, chat livestream) into a 40–60 second short. Pick a segment with a clear claim, a reason or example alongside it, and end on a closing line. The opening must be a curiosity line or a strong claim from the speaker themselves, not a long lead-in question from the host ("so what do you think about…") if it is longer than 3 seconds.
 
-## Cắt
-- Chỉ giữ một mạch ý. Người nói rẽ sang chuyện khác giữa chừng thì bỏ cả nhánh rẽ ("aside"), nối lại chỗ quay về ý chính.
-- Bỏ câu nói lại (giữ lần sau cùng), từ đệm đứng riêng, tiếng "ừ, ừ" của người nghe chen vào.
-- Giữ nhịp nói chuyện: khoảng lặng ngắn dưới 0,45 giây để nguyên, đừng cố cắt cho nhanh. Đây là kiểu nghe, không phải kiểu giật.
-- Không bỏ câu ví dụ hay con số làm bằng chứng cho ý chính.
+## Cutting
+- Keep one thread of meaning. If the speaker veers off mid-way, drop the whole side branch ("aside") and rejoin where the main idea resumes.
+- Drop retakes (keep the last one), standalone filler words, and the listener's "yeah, yeah" interjections.
+- Keep the conversational rhythm: short silences under 0.45 seconds are left alone, do not cut just to be fast. This is a listening style, not a jump-cut style.
+- Do not drop example sentences or numbers that back up the main idea.
 
-## Phụ đề
-- 2–3 chữ một lần, chữ thường đậm (Montserrat 800), cỡ lớn 96 px, nằm giữa khung (dưới mặt một chút).
-- Hiện kiểu trượt nhẹ lên, không nảy. Chữ nhấn màu cam #FF8A3D: từ then chốt của nhận định, con số. Khoảng 1 chữ mỗi 12 giây, ít thôi.
-- Sửa đúng tên khách mời, tên chương trình theo danh sách tên riêng.
+## Captions
+- 2–3 words at a time, bold regular case (Montserrat 800), size 96 px, mid-frame (a bit below the face).
+- Slides up gently, no pop. Highlights in orange #FF8A3D: the most important word of the claim, numbers. About 1 word every 12 seconds, keep it sparse.
+- Fix guest names and show names correctly using the proper-names list.
 
 ## Zoom
-- Gần như không zoom. Chỉ 1–3 lần đẩy rất chậm (1,04×, 4 giây) mỗi phút, đặt ở câu chốt hoặc chỗ người nói hạ giọng nói điều quan trọng.
-- Cách nhau ít nhất 15 giây. Không zoom vào câu hỏi của người dẫn.
+- Almost no zoom. Only 1–3 very slow pushes (1.04×, 4 seconds) per minute, placed on the closing line or where the speaker lowers their voice to say something important.
+- At least 15 seconds apart. Never zoom on the host's question.
 
-## Đồ hoạ
-- Đúng 1 `title_card` ở chữ đầu tiên được giữ: `kicker` là tên chương trình hoặc tên người nói (≤ 20 ký tự, lấy từ lời dặn/tên riêng), `title` là ý chính của đoạn viết thành câu ngắn ≤ 28 ký tự (vd "Đừng mua nhà trước 30 tuổi").
-- `until` kéo tới hết câu thứ 2–3 (thẻ hiện 6–12 giây). Code hiện giữ tối đa 14 giây; khi engine có ghim tiêu đề (`pinFirst`), thẻ nằm cố định phía trên suốt clip.
-- Không thêm đồ hoạ nào khác. Không có tên chương trình thì bỏ `kicker`.
+## Graphics
+- Exactly 1 `title_card` on the first kept word: `kicker` is the show name or the speaker's name (≤ 20 characters, from the instructions/proper names), `title` is the segment's main idea as a short sentence ≤ 28 characters (e.g. "Don't buy a house before you turn 30").
+- `until` extends to the end of the 2nd–3rd sentence (the card shows for 6–12 seconds). The code currently keeps it for at most 14 seconds; when the engine pins the title (`pinFirst`), the card stays fixed at the top for the whole clip.
+- No other graphics. Without a show name, drop `kicker`.
 
-## Tiếng động
-- Code tự gắn "whoosh" nhỏ khi thẻ tiêu đề vào. Ngoài ra không thêm, tối đa 1 "ding" rất nhẹ ở câu chốt nếu thật sự đắt.
+## Sound effects
+- The code attaches a small "whoosh" when the title card enters. Nothing else, at most 1 very soft "ding" on the closing line if it really matters.
 
-## Nhạc
-- Mặc định không nhạc: giọng nói là chính. Người dùng chọn nhạc thì để rất thấp (−30 dB) và tự hạ sâu khi nói.
+## Music
+- No music by default: the voice is the main thing. If the user picks music, keep it very low (−30 dB) and duck it deeply under speech.
 
-## Tự kiểm
-- Nghe từ đầu tới cuối như một đoạn trọn: có mở, có lý do, có chốt. Không kết giữa câu.
-- Tiêu đề trên thẻ đúng ý người nói, không nói quá lên.
-- Zoom ≤ 3 lần cả clip.
+## Self-check
+- Listening from start to end feels like one complete segment: there is an opening, a reason, a closing. It does not end mid-sentence.
+- The card title matches what the speaker meant, without overstating it.
+- Zoom ≤ 3 times in the whole clip.

@@ -18,28 +18,28 @@
   "music": { "gainDb": -22, "duckDb": 10, "fadeOut": 1.5 }
 }
 ---
-# Sạch và gọn
+# Clean and tight
 
-Cho người mới, video nói trước máy. Mục tiêu: người xem nghe một mạch, không thấy chỗ vấp, không bị hiệu ứng làm phân tâm.
+For beginners talking to camera. Goal: viewers hear one smooth take, with no stumbles and no effects pulling focus.
 
-## Cắt
-- Bỏ mọi chỗ nói lại: một câu hoặc nửa câu nói hỏng rồi nói lại thì **giữ lần nói sau cùng**, bỏ các lần trước (kể cả phần nói dở).
-- Bỏ câu nói về chính buổi quay ("đợi tí", "quay lại nhé", "thử mic", "để nói lại").
-- Bỏ từ đệm "ờ, ừm, à…" khi đứng riêng. Không bỏ "à, ạ, nhé, nha" khi là trợ từ cuối câu.
-- Khoảng lặng dài code tự rút, đừng liệt kê.
-- Không bao giờ bỏ chữ mang ý (số liệu, tên, phủ định "không", "chưa").
+## Cutting
+- Drop every retake: if a sentence or half a sentence is botched and said again, **keep the last take**, drop the earlier ones (including the unfinished part).
+- Drop lines about the recording itself ("hold on", "let's go again", "mic test", "let me say that again").
+- Drop filler words "ờ, ừm, à…" (Vietnamese fillers: uh, um) when they stand alone. Do not drop "à, ạ, nhé, nha" when they are sentence-final particles.
+- Long silences are trimmed by the code, do not list them.
+- Never drop words that carry meaning (numbers, names, negation "không" (not), "chưa" (not yet)).
 
-## Phụ đề
-- 2–3 chữ một lần, chữ trắng viền đen, chữ nhấn vàng.
-- Chữ nhấn: con số, tên riêng, từ then chốt của câu. Khoảng 1 chữ mỗi 10 giây, không nhấn trợ từ.
-- Sửa chính tả tên riêng/thuật ngữ mà máy nghe sai (vd "luôn phin" → "Lumfin" nếu người dùng dặn).
+## Captions
+- 2–3 words at a time, white text with a black outline, highlighted words in yellow.
+- Highlights: numbers, proper names, the most important word of a sentence. About 1 word every 10 seconds, never highlight particles.
+- Fix the spelling of proper names/terms the ASR got wrong (e.g. "luôn phin" → "Lumfin" if the user asked for it).
 
 ## Zoom
-- Zoom nhẹ (1,1×) vào chữ quan trọng nhất của một ý, cách nhau ít nhất 5 giây, 3–8 lần mỗi phút.
+- Gentle zoom (1.1×) on the most important word of an idea, at least 5 seconds apart, 3–8 times per minute.
 
-## Tiếng động
-- Gần như không dùng; tối đa 3 tiếng "pop" ở những ý chính.
+## Sound effects
+- Almost none; at most 3 "pop" sounds on main ideas.
 
-## Tự kiểm
-- Đọc lại phần giữ: câu nào cũng trọn nghĩa, không mất chữ đầu/cuối.
-- Không zoom hai lần liền nhau.
+## Self-check
+- Re-read the kept part: every sentence is complete in meaning, no first/last word lost.
+- Never two zooms in a row.

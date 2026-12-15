@@ -1,13 +1,13 @@
-﻿# Gỡ LumReels khỏi Windows.
+﻿# Uninstall LumReels from Windows.
 #   powershell -ExecutionPolicy Bypass -File install\windows\uninstall.ps1 [-Purge] [-Yes] [-DryRun]
-# Xoá: %LOCALAPPDATA%\LumReels (mã app, launcher, log) + shortcut Desktop/Start Menu; tắt server LumReels đang chạy từ đó.
-# GIỮ LẠI (trừ khi -Purge): ~/.lumreels (khoá AI đã nhập, giọng của tôi, gói mẫu, nháp)
-#   và video đã dựng: jobs/, edits/ trong thư mục app được chuyển sang ~/.lumreels/backup-<ngày giờ>/ trước khi xoá.
-# -Purge: xoá luôn ~/.lumreels và không giữ video đã dựng. Chỉ xoá khi đường dẫn đúng dạng thư mục LumReels
-#   (tên chứa "lumreels", không phải gốc ổ / thư mục người dùng / hệ thống); LUMREELS_HOME đặt chỗ khác thì từ chối, tự xoá tay.
-# Có bước lỗi → thoát mã 1.
-# Không gỡ Node, ffmpeg, Chrome, Git (máy có thể đang dùng cho việc khác): gỡ trong Settings > Apps nếu muốn.
-# File này phải lưu UTF-8 có BOM (Windows PowerShell 5.1 mới đọc đúng chữ có dấu).
+# Removes: %LOCALAPPDATA%\LumReels (app code, launcher, logs) + Desktop/Start Menu shortcuts; stops the LumReels server running from there.
+# KEEPS (unless -Purge): ~/.lumreels (entered AI keys, my voices, template packs, drafts)
+#   and built videos: jobs/, edits/ in the app folder are moved to ~/.lumreels/backup-<date time>/ before deleting.
+# -Purge: also deletes ~/.lumreels and keeps no built videos. Only deletes when the path looks like a LumReels folder
+#   (name contains "lumreels", not a drive root / user / system folder); if LUMREELS_HOME points elsewhere it refuses, delete by hand.
+# Any failed step → exit code 1.
+# Does not remove Node, ffmpeg, Chrome or Git (the machine may use them for other work): remove them in Settings > Apps if you want.
+# This file must be saved as UTF-8 with BOM (Windows PowerShell 5.1 only reads non-ASCII text correctly then).
 param([switch]$Purge, [switch]$Yes, [switch]$DryRun)
 
 $ErrorActionPreference = 'Stop'
@@ -28,35 +28,35 @@ function Say([string]$kind, [string]$msg) {
   }
 }
 
-# Thư mục dữ liệu được phép xoá bằng -Purge? Trả '' nếu được, hoặc lý do từ chối.
+# Is this data folder safe to delete with -Purge? Returns '' if yes, or the reason it refuses.
 function Test-PurgeTarget([string]$dir) {
-  try { $full = [System.IO.Path]::GetFullPath($dir).TrimEnd('\', '/') } catch { return 'đường dẫn không hợp lệ' }
-  if (-not $full -or $full.Length -le 3) { return 'là gốc ổ đĩa' }
+  try { $full = [System.IO.Path]::GetFullPath($dir).TrimEnd('\', '/') } catch { return 'invalid path' }
+  if (-not $full -or $full.Length -le 3) { return 'it is a drive root' }
   $protected = @($HOME, $env:USERPROFILE, $env:LOCALAPPDATA, $env:APPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:SystemRoot, $env:ProgramData, $env:PUBLIC,
     [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments')) | Where-Object { $_ } | ForEach-Object { [System.IO.Path]::GetFullPath($_).TrimEnd('\', '/') }
   foreach ($p in $protected) {
-    if ($full -ieq $p) { return "là thư mục hệ thống/người dùng ($p)" }
-    if ($p.StartsWith($full + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return "chứa thư mục hệ thống/người dùng ($p)" }
+    if ($full -ieq $p) { return "it is a system/user folder ($p)" }
+    if ($p.StartsWith($full + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return "it contains a system/user folder ($p)" }
   }
-  if ((Split-Path -Leaf $full) -notmatch 'lumreels') { return 'tên thư mục không có chữ "lumreels"' }
+  if ((Split-Path -Leaf $full) -notmatch 'lumreels') { return 'the folder name does not contain "lumreels"' }
   return ''
 }
 
 Write-Host ''
-Write-Host 'Gỡ LumReels' -ForegroundColor White
-if ($DryRun) { Write-Host '(chạy thử -DryRun: không xoá gì)' -ForegroundColor Cyan }
-Write-Host ("  Sẽ xoá: $BaseDir và shortcut LumReels")
+Write-Host 'Uninstall LumReels' -ForegroundColor White
+if ($DryRun) { Write-Host '(-DryRun: deletes nothing)' -ForegroundColor Cyan }
+Write-Host ("  Will delete: $BaseDir and the LumReels shortcuts")
 $purgeWhy = $(if ($Purge) { Test-PurgeTarget $UserData } else { '' })
-if ($Purge -and $purgeWhy) { Say 'fail' "-Purge: KHÔNG xoá $UserData vì $purgeWhy. Kiểm tra biến LUMREELS_HOME, tự xoá tay nếu chắc chắn. Dừng, chưa gỡ gì."; if ($PSCommandPath) { exit 1 } else { return } }
-elseif ($Purge) { Write-Host ("  -Purge: xoá luôn dữ liệu người dùng $UserData và video đã dựng") -ForegroundColor Yellow }
-else { Write-Host ("  Giữ lại: $UserData (khoá AI, giọng, gói mẫu) + video đã dựng") }
+if ($Purge -and $purgeWhy) { Say 'fail' "-Purge: NOT deleting $UserData because $purgeWhy. Check the LUMREELS_HOME variable, delete it by hand if you are sure. Stopping, nothing removed."; if ($PSCommandPath) { exit 1 } else { return } }
+elseif ($Purge) { Write-Host ("  -Purge: also deletes user data $UserData and built videos") -ForegroundColor Yellow }
+else { Write-Host ("  Keeping: $UserData (AI keys, voices, template packs) + built videos") }
 
 if (-not $Yes -and -not $DryRun) {
-  $a = Read-Host '  Gõ Y rồi Enter để gỡ'
-  if ($a -notmatch '^\s*[yY]') { Say 'info' 'Đã huỷ, không xoá gì.'; if ($PSCommandPath) { exit 0 } else { return } }
+  $a = Read-Host '  Type Y then Enter to uninstall'
+  if ($a -notmatch '^\s*[yY]') { Say 'info' 'Cancelled, nothing deleted.'; if ($PSCommandPath) { exit 0 } else { return } }
 }
 
-# 1. tắt server LumReels do launcher bật (PID ghi ở server.pid), chỉ khi đúng là node chạy server/server.mjs
+# 1. stop the LumReels server started by the launcher (PID in server.pid), only when it really is node running server/server.mjs
 $procs = @()
 $pidFile = Join-Path $BaseDir 'server.pid'
 if (Test-Path -LiteralPath $pidFile) {
@@ -66,50 +66,50 @@ if (Test-Path -LiteralPath $pidFile) {
   } catch { }
 }
 foreach ($p in $procs) {
-  if ($DryRun) { Say 'plan' "Sẽ tắt server LumReels (PID $($p.ProcessId))" }
-  else { try { Stop-Process -Id $p.ProcessId -Force; Start-Sleep -Milliseconds 500; Say 'ok' "Đã tắt server LumReels (PID $($p.ProcessId))" } catch { Say 'fail' "Không tắt được PID $($p.ProcessId): $($_.Exception.Message)" } }
+  if ($DryRun) { Say 'plan' "Will stop the LumReels server (PID $($p.ProcessId))" }
+  else { try { Stop-Process -Id $p.ProcessId -Force; Start-Sleep -Milliseconds 500; Say 'ok' "Stopped the LumReels server (PID $($p.ProcessId))" } catch { Say 'fail' "Could not stop PID $($p.ProcessId): $($_.Exception.Message)" } }
 }
 
-# 2. giữ video đã dựng
+# 2. keep built videos
 if (-not $Purge -and (Test-Path -LiteralPath $AppDir)) {
   $keep = @('jobs', 'edits') | ForEach-Object { Join-Path $AppDir $_ } | Where-Object { (Test-Path -LiteralPath $_) -and (Get-ChildItem -LiteralPath $_ -Force | Select-Object -First 1) }
   if ($keep) {
     $bk = Join-Path $UserData ('backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     foreach ($k in $keep) {
-      if ($DryRun) { Say 'plan' "Sẽ chuyển $k → $bk" }
+      if ($DryRun) { Say 'plan' "Will move $k → $bk" }
       else {
         try {
           New-Item -ItemType Directory -Force -Path $bk | Out-Null
           Move-Item -LiteralPath $k -Destination $bk
-          Say 'ok' "Đã giữ $(Split-Path -Leaf $k) ở $bk"
-        } catch { Say 'fail' ("Không chuyển được $k sang $bk (" + $_.Exception.Message + '). Dừng gỡ để không mất video.'); if ($PSCommandPath) { exit 1 } else { return } }
+          Say 'ok' "Kept $(Split-Path -Leaf $k) in $bk"
+        } catch { Say 'fail' ("Could not move $k to $bk (" + $_.Exception.Message + '). Stopping the uninstall so no video is lost.'); if ($PSCommandPath) { exit 1 } else { return } }
       }
     }
   }
 }
 
-# 3. shortcut + thư mục app
+# 3. shortcuts + app folder
 foreach ($l in $links) {
   if (Test-Path -LiteralPath $l) {
-    if ($DryRun) { Say 'plan' "Sẽ xoá $l" } else { try { Remove-Item -LiteralPath $l -Force; Say 'ok' "Đã xoá $l" } catch { Say 'fail' "Không xoá được $l" } }
+    if ($DryRun) { Say 'plan' "Will delete $l" } else { try { Remove-Item -LiteralPath $l -Force; Say 'ok' "Deleted $l" } catch { Say 'fail' "Could not delete $l" } }
   }
 }
 if (Test-Path -LiteralPath $BaseDir) {
-  if ($DryRun) { Say 'plan' "Sẽ xoá $BaseDir" }
+  if ($DryRun) { Say 'plan' "Will delete $BaseDir" }
   else {
-    try { Remove-Item -LiteralPath $BaseDir -Recurse -Force; Say 'ok' "Đã xoá $BaseDir" }
-    catch { Say 'fail' ("Chưa xoá hết $BaseDir (" + $_.Exception.Message + '). Tắt LumReels/trình duyệt đang mở file trong đó rồi chạy lại.') }
+    try { Remove-Item -LiteralPath $BaseDir -Recurse -Force; Say 'ok' "Deleted $BaseDir" }
+    catch { Say 'fail' ("Could not delete all of $BaseDir (" + $_.Exception.Message + '). Close LumReels/the browser that has files open there and run again.') }
   }
-} else { Say 'ok' 'Không còn thư mục app' }
+} else { Say 'ok' 'The app folder is already gone' }
 
-# 4. dữ liệu người dùng
+# 4. user data
 if ($Purge -and -not $purgeWhy -and (Test-Path -LiteralPath $UserData)) {
-  if ($DryRun) { Say 'plan' "Sẽ xoá $UserData" }
-  else { try { Remove-Item -LiteralPath $UserData -Recurse -Force; Say 'ok' "Đã xoá $UserData" } catch { Say 'fail' ("Chưa xoá hết $UserData (" + $_.Exception.Message + ')') } }
+  if ($DryRun) { Say 'plan' "Will delete $UserData" }
+  else { try { Remove-Item -LiteralPath $UserData -Recurse -Force; Say 'ok' "Deleted $UserData" } catch { Say 'fail' ("Could not delete all of $UserData (" + $_.Exception.Message + ')') } }
 }
 
 Write-Host ''
-Say 'info' 'Node, ffmpeg, Chrome, Git vẫn giữ nguyên. Gỡ trong Settings > Apps nếu không dùng nữa.'
+Say 'info' 'Node, ffmpeg, Chrome and Git are kept. Remove them in Settings > Apps if you no longer use them.'
 $code = $(if ($script:Failed) { 1 } else { 0 })
-if ($script:Failed) { Write-Host ("  Có $($script:Failed) bước lỗi (xem ✗ ở trên).") -ForegroundColor Red }
+if ($script:Failed) { Write-Host ("  $($script:Failed) steps failed (see ✗ above).") -ForegroundColor Red }
 if ($PSCommandPath) { exit $code }

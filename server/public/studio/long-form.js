@@ -1,7 +1,7 @@
-// Kiểm form "Cắt clip dài" (thuần, không DOM): long.js dùng để báo lỗi ngay dưới ô; edit/test/long-check.mjs test trực tiếp.
+// Validates the "Cut long clip" form (pure, no DOM): long.js uses it to show errors right under the field; edit/test/long-check.mjs tests it directly.
 export const YT_RE = /^https?:\/\/(?:(?:www\.|m\.|music\.)?youtube\.com|youtu\.be)\//i;
 
-/** "12:30", "1:02:03", "75.5" → giây; sai → NaN. */
+/** "12:30", "1:02:03", "75.5" → seconds; invalid → NaN. */
 export function parseT(s) {
   const m = /^\s*(?:(\d+):)?(\d{1,3}):(\d{1,2}(?:\.\d+)?)\s*$/.exec(s) || /^\s*(\d+(?:\.\d+)?)\s*$/.exec(s);
   if (!m) return NaN;
@@ -10,8 +10,8 @@ export function parseT(s) {
 }
 
 /**
- * Lỗi đầu tiên của form nhập: {field, key} (field = 'path'|'url'|'file'|'min'|'max'|'count', key = khoá chuỗi i18n) hoặc null.
- * Nguồn trước, rồi độ dài, rồi số reel — đúng thứ tự ô trên trang để focus nhảy tới ô trên cùng còn sai.
+ * First error of the input form: {field, key} (field = 'path'|'url'|'file'|'min'|'max'|'count', key = i18n string key) or null.
+ * Source first, then length, then reel count — the same order as the fields on the page, so focus jumps to the topmost wrong field.
  */
 export function checkLongForm({ src, path = '', url = '', file = null, min, max, count }) {
   if (src === 'path' && !String(path).trim()) return { field: 'path', key: 'lg.needPath' };
@@ -30,7 +30,7 @@ export function checkLongForm({ src, path = '', url = '', file = null, min, max,
   return null;
 }
 
-/** Ô thêm đoạn tay: {field:'from'|'to', key} hoặc null. */
+/** Manual add-section fields: {field:'from'|'to', key} or null. */
 export function checkAddRange(from, to) {
   const a = parseT(from); const b = parseT(to);
   if (!Number.isFinite(a)) return { field: 'from', key: 'lg.badTime' };
@@ -39,7 +39,7 @@ export function checkAddRange(from, to) {
   return null;
 }
 
-/** Lỗi máy chủ khi tạo hồ sơ thuộc ô nào (để đặt dưới ô đó). */
+/** Which field a server error belongs to (so it can be shown under that field). */
 export function serverErrField(msg, src) {
   const m = String(msg || '');
   if (/minSec/.test(m)) return 'min';

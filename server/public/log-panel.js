@@ -1,7 +1,7 @@
-// Bảng "Nhật ký": vì sao 1 job hỏng, không cần mở terminal. Dùng chung cho thẻ job (Dựng từ mẫu), thẻ edit, Studio
-// và mục "Nhật ký app" ở chân trang. API chỉ đọc (server/logs.mjs): GET /api/logs/(job|edit)/:id, /api/logs/server,
-// thêm ?download=1 để tải .txt. Server đã lọc bí mật; mọi chữ vào DOM bằng textContent.
-// Gọi: window.LumLog.open({ kind: 'job' | 'edit' | 'server', id, title? }) · LumLog.button(kind, id, failed) → <button>.
+// "Log" panel: why a job failed, without opening a terminal. Shared by job cards (From a template), edit cards and Studio
+// and the "App log" item in the footer. Read-only API (server/logs.mjs): GET /api/logs/(job|edit)/:id, /api/logs/server,
+// add ?download=1 to fetch a .txt. The server strips secrets; all text reaches the DOM through textContent.
+// Usage: window.LumLog.open({ kind: 'job' | 'edit' | 'server', id, title? }) · LumLog.button(kind, id, failed) → <button>.
 (() => {
   const I = window.I18N;
   const t = (k, v) => I.t(k, v);
@@ -118,7 +118,7 @@
     const b = dlg.querySelector('.logp-copy'); const txt = plainText();
     let ok = false;
     try { await navigator.clipboard.writeText(txt); ok = true; } catch {
-      // không có clipboard API (http, quyền): chọn chữ để người dùng Ctrl+C
+      // no clipboard API (http, permissions): select the text so the user can press Ctrl+C
       const pre = dlg.querySelector('.logp-raw'); const sel = getSelection(); const rg = document.createRange(); rg.selectNodeContents(pre); sel.removeAllRanges(); sel.addRange(rg);
     }
     b.textContent = t(ok ? 'log.copied' : 'log.copyManual');
@@ -133,12 +133,12 @@
     if (!dlg.open) dlg.showModal();
     load();
   }
-  /** Nút "Nhật ký" (failed → nổi màu cảnh báo, chữ "Xem lỗi"). */
+  /** The "Log" button (failed → highlighted in the warning colour, labelled "See error"). */
   function button(kind, id, failed, extraCls = '') {
     const b = h('button', `log-btn${failed ? ' bad' : ''}${extraCls ? ' ' + extraCls : ''}`, t(failed ? 'log.btnErr' : 'log.btn'), { type: 'button', 'data-log-kind': kind, 'data-log-id': id });
     return b;
   }
-  // mọi nút có data-log-kind (vẽ bằng HTML chuỗi ở app.js hoặc bằng button()) → mở bảng
+  // any button with data-log-kind (painted from HTML strings in app.js or via button()) → open the panel
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-log-kind]');
     if (!b) return;

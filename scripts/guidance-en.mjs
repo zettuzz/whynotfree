@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Bản tiếng Anh của guidance: templates/guidance/<id>.md → templates/guidance-en/<id>.md.
-// Không tự gọi AI. 3 bước, bước 2 chạy tay bằng công cụ dịch hàng loạt bất kỳ nhận JSONL {id, system, prompt} → {id, ok, output}:
-//   node scripts/guidance-en.mjs prep  [--ids 017,018] [--all] [--out tmp/gen-in.jsonl]   → file JSONL các mẫu chưa có bản Anh
-//   <công cụ batch> tmp/gen-in.jsonl tmp/gen-out.jsonl                                     → bản dịch
-//   node scripts/guidance-en.mjs apply tmp/gen-out.jsonl [--force]                          → kiểm từng bản, đạt mới ghi file
-//   node scripts/guidance-en.mjs check [--ids 016]                                          → kiểm các bản Anh đã có
-// Kiểm (check/apply): frontmatter giữ key + giá trị kỹ thuật, đủ 12 mục đúng tên + thứ tự, tên ô §3 giữ nguyên,
-// mã màu hex giữ đủ, không còn chữ có dấu tiếng Việt, độ dài 75–135% bản Việt.
+// English version of guidance: templates/guidance/<id>.md → templates/guidance-en/<id>.md.
+// Does not call the AI itself. 3 steps; step 2 is run by hand with any batch translation tool that takes JSONL {id, system, prompt} → {id, ok, output}:
+//   node scripts/guidance-en.mjs prep  [--ids 017,018] [--all] [--out tmp/gen-in.jsonl]   → JSONL file of templates without an English version
+//   <batch tool> tmp/gen-in.jsonl tmp/gen-out.jsonl                                       → the translations
+//   node scripts/guidance-en.mjs apply tmp/gen-out.jsonl [--force]                          → check each one, write only the ones that pass
+//   node scripts/guidance-en.mjs check [--ids 016]                                          → check the existing English versions
+// Checks (check/apply): frontmatter keeps its keys + technical values, exactly 12 sections with the right names + order, §3 slot names unchanged,
+// all hex colours kept, no Vietnamese characters left, length 75–135% of the Vietnamese version.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,24 +37,24 @@ function slotNames(md) {
 }
 const hexes = (md) => [...new Set((norm(md).match(/#[0-9a-f]{6}\b/gi) || []).map((h) => h.toUpperCase()))].sort();
 
-/** [] = đạt; còn lại là danh sách lỗi. */
+/** [] = passed; otherwise the list of errors. */
 export function checkPair(vi, en) {
   const err = [];
   const fv = frontmatter(vi); const fe = frontmatter(en);
   const kv = Object.keys(fv).sort().join(','); const ke = Object.keys(fe).sort().join(',');
-  if (kv !== ke) err.push(`frontmatter key khác: [${ke}] ≠ [${kv}]`);
+  if (kv !== ke) err.push(`frontmatter keys differ: [${ke}] ≠ [${kv}]`);
   for (const k of SAME_FM) if (fv[k] !== fe[k]) err.push(`frontmatter ${k}: "${fe[k]}" ≠ "${fv[k]}"`);
   const h = heads(en);
   const want = EN_HEADS.map((t, i) => `## ${i + 1}. ${t}`);
-  if (h.join('\n') !== want.join('\n')) err.push(`tiêu đề mục sai: ${JSON.stringify(h)}`);
+  if (h.join('\n') !== want.join('\n')) err.push(`wrong section headings: ${JSON.stringify(h)}`);
   const sv = slotNames(vi).join(','); const se = slotNames(en).join(',');
-  if (sv !== se) err.push(`tên ô §3 khác: [${se}] ≠ [${sv}]`);
+  if (sv !== se) err.push(`§3 slot names differ: [${se}] ≠ [${sv}]`);
   const missingHex = hexes(vi).filter((x) => !hexes(en).includes(x));
-  if (missingHex.length) err.push(`thiếu mã màu: ${missingHex.join(' ')}`);
+  if (missingHex.length) err.push(`missing colour codes: ${missingHex.join(' ')}`);
   const viLines = norm(en).split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => VI.test(l.replace(/`[^`]*`/g, '')));
-  if (viLines.length) err.push(`còn chữ tiếng Việt ở dòng ${viLines.slice(0, 5).map(([i]) => i).join(', ')}${viLines.length > 5 ? '…' : ''}`);
+  if (viLines.length) err.push(`Vietnamese characters left on line ${viLines.slice(0, 5).map(([i]) => i).join(', ')}${viLines.length > 5 ? '…' : ''}`);
   const r = norm(en).length / norm(vi).length;
-  if (r < 0.75 || r > 1.35) err.push(`độ dài lệch: ${(r * 100).toFixed(0)}% bản Việt`);
+  if (r < 0.75 || r > 1.35) err.push(`length off: ${(r * 100).toFixed(0)}% of the Vietnamese version`);
   return err;
 }
 
@@ -86,28 +86,28 @@ if (cmd === 'prep') {
   const todo = ids().filter((id) => process.argv.includes('--all') || !fs.existsSync(enFile(id)));
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, todo.map((id) => JSON.stringify({ id, system: SYSTEM, prompt: viOf(id) })).join('\n') + '\n');
-  console.log(`${todo.length} mẫu → ${out}`);
+  console.log(`${todo.length} templates → ${out}`);
 } else if (cmd === 'apply') {
   const file = process.argv[3];
-  if (!file) { console.error('thiếu file JSONL đầu ra'); process.exit(2); }
+  if (!file) { console.error('missing the output JSONL file'); process.exit(2); }
   fs.mkdirSync(GUIDANCE_EN_DIR, { recursive: true });
   let ok = 0; let bad = 0;
   for (const line of fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim())) {
     const r = JSON.parse(line);
     const id = String(r.id).padStart(3, '0');
-    if (!r.ok || !r.output) { console.log(`FAIL ${id}: công cụ dịch lỗi ${r.error || ''}`); bad++; continue; }
-    if (fs.existsSync(enFile(id)) && !process.argv.includes('--force')) { console.log(`SKIP ${id}: đã có bản Anh (--force để ghi đè)`); continue; }
+    if (!r.ok || !r.output) { console.log(`FAIL ${id}: translation tool error ${r.error || ''}`); bad++; continue; }
+    if (fs.existsSync(enFile(id)) && !process.argv.includes('--force')) { console.log(`SKIP ${id}: English version already exists (--force to overwrite)`); continue; }
     const en = strip(r.output);
     const err = checkPair(viOf(id), en);
     if (err.length) {
       const rej = path.join(path.dirname(file), `rejected-${id}.md`);
       fs.writeFileSync(rej, en);
-      console.log(`FAIL ${id}: ${err.join('; ')} (bản nháp: ${rej})`); bad++; continue;
+      console.log(`FAIL ${id}: ${err.join('; ')} (draft: ${rej})`); bad++; continue;
     }
     fs.writeFileSync(enFile(id), en);
     console.log(`PASS ${id}`); ok++;
   }
-  console.log(`ghi ${ok}, lỗi ${bad}`);
+  console.log(`wrote ${ok}, errors ${bad}`);
   process.exit(bad ? 1 : 0);
 } else if (cmd === 'check') {
   let bad = 0; let n = 0;
@@ -118,8 +118,8 @@ if (cmd === 'prep') {
     console.log(err.length ? `FAIL ${id}: ${err.join('; ')}` : `PASS ${id}`);
     if (err.length) bad++;
   }
-  console.log(`${n} bản Anh, ${bad} lỗi`);
+  console.log(`${n} English versions, ${bad} errors`);
   process.exit(bad ? 1 : 0);
 } else if (main) {
-  console.log('dùng: node scripts/guidance-en.mjs prep|apply <out.jsonl>|check  [--ids 016,017]');
+  console.log('usage: node scripts/guidance-en.mjs prep|apply <out.jsonl>|check  [--ids 016,017]');
 }

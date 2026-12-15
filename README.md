@@ -2,8 +2,6 @@
   <a href="https://reels.lumtek.net"><img src="docs/img/readme/banner-en.jpg" alt="LumReels: type your content, pick a style, AI codes the scene and renders a 9:16 video" width="100%"></a>
 </p>
 
-<p align="center"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a></p>
-
 <p align="center">
   <a href="https://reels.lumtek.net"><img alt="Browse the styles" src="https://img.shields.io/badge/browse_styles-reels.lumtek.net-ff4f6d?style=for-the-badge"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-a46bff?style=for-the-badge"></a>
@@ -13,7 +11,7 @@
 </p>
 
 <p align="center">
-  <b>LumReels</b> turns a piece of text into a 1080×1920 vertical video in one of 160+ visual styles, with new styles added every week.<br>
+  <b>WhynotFree</b> turns a piece of text into a 1080×1920 vertical video in one of 160+ visual styles, with new styles added every week.<br>
   No stock footage and no drag-and-drop templates. The AI reads a written description of the style and <b>codes a brand-new HTML/SVG/WebGL scene</b> for your content. Then it renders an MP4 with music, sound effects and an English or Vietnamese voice-over.
 </p>
 
@@ -89,7 +87,7 @@ Pick a style, type your content, choose length, music and voice, then hit **Crea
 
 **Which AI writes the scenes?** LumReels picks the first one available:
 
-1. `api`: an AI provider configured under System check (FreeLLMAPI by default, running on this computer).
+1. `api`: an AI provider configured under System check (Claude by default).
 2. `opencode`: [OpenCode](https://opencode.ai) installed and signed in to a model provider.
 3. `agent`: neither, so the job waits for an outside agent to submit the scene over MCP/REST, then renders it.
 
@@ -156,7 +154,7 @@ Each scene is an HTML page that declares `VideoScene.define({ duration, render(t
 
 ## Docs
 
-The detailed docs are in Vietnamese for now. Machine translation handles them well, and the code and CLI flags are self-explanatory.
+The detailed docs are in English. The code and CLI flags are self-explanatory, and every doc is plain Markdown you can read or search from the repo.
 
 | | |
 |---|---|

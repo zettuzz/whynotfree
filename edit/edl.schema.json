@@ -16,7 +16,7 @@
     "style": {
       "type": "string",
       "minLength": 1,
-      "description": "id thẻ kiểu edit (edit-styles/<id>.md)"
+      "description": "edit style card id (edit-styles/<id>.md)"
     },
     "source": {
       "type": "object",
@@ -39,7 +39,7 @@
         },
         "startTime": {
           "type": "number",
-          "description": "start_time của nguồn, đã trừ khi làm proxy"
+          "description": "start_time of the source, already subtracted when building the proxy"
         },
         "fps": {
           "type": "number",
@@ -51,13 +51,13 @@
         },
         "rotation": {
           "type": "number",
-          "description": "độ xoay trong metadata, đã áp vào proxy"
+          "description": "rotation in the metadata, already applied to the proxy"
         },
         "width": {
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991,
-          "description": "chiều ngang khi hiển thị (sau xoay)"
+          "description": "display width (after rotation)"
         },
         "height": {
           "type": "integer",
@@ -130,7 +130,7 @@
       "properties": {
         "ratio": {
           "default": "9:16",
-          "description": "tỉ lệ khung bản ra: 9:16 = 1080×1920, 16:9 = 1920×1080, 4:3 = 1440×1080, 3:4 = 1080×1440",
+          "description": "output frame ratio: 9:16 = 1080×1920, 16:9 = 1920×1080, 4:3 = 1440×1080, 3:4 = 1080×1440",
           "type": "string",
           "enum": [
             "9:16",
@@ -193,7 +193,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "đoạn nguồn được giữ, theo thứ tự, không chồng nhau"
+      "description": "kept source spans, in order, never overlapping"
     },
     "removed": {
       "type": "array",
@@ -233,7 +233,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "đoạn bị bỏ, để người xem lại và đặt lại"
+      "description": "dropped spans, for the viewer to review and put back"
     },
     "reframe": {
       "type": "object",
@@ -261,7 +261,7 @@
           "at": {
             "type": "number",
             "minimum": 0,
-            "description": "giây nguồn lúc zoom chạm"
+            "description": "source second where the zoom hits"
           },
           "dur": {
             "type": "number",
@@ -359,20 +359,20 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
-          "description": "chỉ số i của chữ nhấn"
+          "description": "word indices i that are highlighted"
         },
         "hiOff": {
           "default": false,
-          "description": "tắt mọi chữ nhấn (chỉnh tay)",
+          "description": "turn off all highlights (manual tweak)",
           "type": "boolean"
         },
         "off": {
           "default": false,
-          "description": "không vẽ phụ đề (reel nhập vào: chữ đã nằm trong cảnh); vẫn giữ chữ để bật lại",
+          "description": "draw no subtitles (imported reel: the text is already in the picture); the text is kept so it can be turned back on",
           "type": "boolean"
         },
         "lines": {
-          "description": "dòng phụ đề chỉnh tay, GIÂY BẢN RA (thay cho nhóm chữ tự động; o: giây bản ra của từng chữ cho karaoke)",
+          "description": "manual subtitle lines, OUTPUT SECONDS (instead of auto-grouped words; o: output seconds per word for karaoke)",
           "maxItems": 600,
           "type": "array",
           "items": {
@@ -477,7 +477,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 30,
-              "description": "0: không hạ nhạc khi nói"
+              "description": "0: no music ducking under speech"
             },
             "fadeOut": {
               "type": "number",
@@ -486,7 +486,7 @@
             },
             "start": {
               "default": 0,
-              "description": "giây của bài nhạc phát ở đầu bản ra",
+              "description": "second of the track played at the start of the output",
               "type": "number",
               "minimum": 0,
               "maximum": 600
@@ -507,7 +507,7 @@
     },
     "graphics": {
       "default": [],
-      "description": "đồ hoạ bảng biểu (kiểu thong-tin-do-hoa)",
+      "description": "data graphics (thong-tin-do-hoa style)",
       "type": "array",
       "items": {
         "type": "object",
@@ -539,7 +539,7 @@
           },
           "estimate": {
             "type": "boolean",
-            "description": "có số suy ra, không nói thẳng → đồ hoạ ghi \"ước tính\""
+            "description": "a number was inferred, not said outright → the graphic says \"estimate\""
           },
           "data": {
             "type": "object",
@@ -640,7 +640,7 @@
                 "type": "null"
               }
             ],
-            "description": "vị trí trên khung bản ra (px), đã né mặt"
+            "description": "position on the output frame (px), already placed away from faces"
           },
           "face": {
             "anyOf": [
@@ -656,11 +656,11 @@
                 "type": "null"
               }
             ],
-            "description": "hợp khung mặt bản ra lúc đồ hoạ hiện (+lề, đã tính push), để kiểm không đè"
+            "description": "union of output face boxes while the graphic shows (+margin, including push), used to check it does not cover them"
           },
           "squeeze": {
             "default": null,
-            "description": "thu cả khung hình quanh (giữa, anchorY) trong lúc đồ hoạ hiện — cận mặt, không đủ chỗ phía trên",
+            "description": "squeezes the whole frame around (centre, anchorY) while the graphic shows — too close to a face, no room above",
             "anyOf": [
               {
                 "type": "object",
@@ -703,7 +703,7 @@
     },
     "hook": {
       "default": null,
-      "description": "câu móc kéo lên đầu: bản ra = [hook] + keep[]; mọi mốc bản ra của keep dời thêm (end − start)",
+      "description": "hook line moved to the front: output = [hook] + keep[]; every output timestamp of keep shifts by (end − start)",
       "anyOf": [
         {
           "type": "object",
@@ -718,11 +718,11 @@
             },
             "repeat": {
               "type": "boolean",
-              "description": "true: câu móc vẫn phát lại ở chỗ cũ; false: đã trừ khỏi keep"
+              "description": "true: the hook line still plays at its old spot; false: already subtracted from keep"
             },
             "flash": {
               "type": "boolean",
-              "description": "chớp trắng 2 khung ở chỗ nối móc → clip"
+              "description": "white 2-frame flash at the hook → clip seam"
             },
             "sfx": {
               "anyOf": [
@@ -735,7 +735,7 @@
                     "at": {
                       "type": "number",
                       "minimum": 0,
-                      "description": "giây nguồn (trong khoảng móc)"
+                      "description": "source second (inside the hook range)"
                     },
                     "gainDb": {
                       "type": "number",
@@ -772,7 +772,7 @@
     },
     "hookText": {
       "default": null,
-      "description": "chữ móc to ở 0 → until giây bản ra (chữ nhấn trong *…*)",
+      "description": "big hook text from 0 → until output seconds (highlighted words inside *…*)",
       "anyOf": [
         {
           "type": "object",
@@ -801,7 +801,7 @@
     },
     "quote": {
       "default": null,
-      "description": "câu trích dẫn to giữa khung (giây nguồn); video tối + mờ trong lúc đó",
+      "description": "big quote in the middle of the frame (source seconds); the video darkens + blurs meanwhile",
       "anyOf": [
         {
           "type": "object",
@@ -846,7 +846,7 @@
     },
     "broll": {
       "default": [],
-      "description": "b-roll: cảnh phủ toàn khung trên hình người nói, GIỮ tiếng gốc; phụ đề + đồ hoạ vẫn nằm trên",
+      "description": "b-roll: the clip covers the full frame over the speaker, KEEPING the original audio; subtitles + graphics stay on top",
       "maxItems": 60,
       "type": "array",
       "items": {
@@ -855,17 +855,17 @@
           "start": {
             "type": "number",
             "minimum": 0,
-            "description": "giây nguồn lúc cảnh bắt đầu (chữ nó gắn vào)"
+            "description": "source second where the clip starts (the word it is attached to)"
           },
           "end": {
             "type": "number",
             "minimum": 0,
-            "description": "giây nguồn lúc cảnh hết (qua vết cắt thì tính theo bản ra)"
+            "description": "source second where the clip ends (across cuts it counts as output)"
           },
           "file": {
             "type": "string",
             "minLength": 1,
-            "description": "đường dẫn tuyệt đối: trong kho cảnh của tôi hoặc edits/<id>/broll/"
+            "description": "absolute path: in my clip library or edits/<id>/broll/"
           },
           "source": {
             "type": "string",
@@ -877,13 +877,13 @@
           },
           "word": {
             "default": "",
-            "description": "chữ/cụm lời nói cảnh minh hoạ",
+            "description": "word/phrase the clip illustrates",
             "type": "string",
             "maxLength": 80
           },
           "credit": {
             "default": null,
-            "description": "nguồn / tác giả / link / giấy phép (cảnh miễn phí)",
+            "description": "source / author / link / license (free clips)",
             "anyOf": [
               {
                 "type": "object",
@@ -975,14 +975,14 @@
         },
         "voiceGainDb": {
           "default": 0,
-          "description": "nâng/hạ giọng gốc so với nhạc (cả bản vẫn chuẩn về −14 LUFS)",
+          "description": "raise/lower the original voice against the music (the whole cut is still normalised to −14 LUFS)",
           "type": "number",
           "minimum": -12,
           "maximum": 12
         },
         "sfxOff": {
           "default": false,
-          "description": "tắt mọi tiếng động (giữ danh sách sfx)",
+          "description": "turn off all sound effects (the sfx list is kept)",
           "type": "boolean"
         }
       },
@@ -1016,5 +1016,5 @@
   "additionalProperties": false,
   "$id": "https://reels.lumtek.net/schema/edl-v1.json",
   "title": "LumReels Edit EDL v1",
-  "description": "Bản dựng từ 1 video nguồn. Mọi mốc thời gian là giây của nguồn (đã trừ start_time)."
+  "description": "A build from one source video. Every timestamp is source seconds (start_time already subtracted)."
 }

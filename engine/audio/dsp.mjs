@@ -1,5 +1,5 @@
-// DSP thuần JS dùng chung cho sfx + nhạc: dao động, nhiễu, lọc biquad, reverb, ghi/đọc WAV.
-// Mọi thứ tất định: ngẫu nhiên lấy từ rng(seed), không dùng Math.random.
+// Pure-JS DSP shared by sfx + music: oscillators, noise, biquad filters, reverb, WAV read/write.
+// Everything is deterministic: randomness comes from rng(seed), never Math.random.
 import fs from 'node:fs';
 
 export const SR = 48000;
@@ -10,7 +10,7 @@ export const dbToGain = (db) => Math.pow(10, db / 20);
 export const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
-/** mulberry32: rng(seed) → hàm r() trong [0,1). */
+/** mulberry32: rng(seed) → a function r() in [0,1). */
 export function rng(seed) {
   let a = (seed >>> 0) || 1;
   return () => {
@@ -26,17 +26,17 @@ export function hashStr(s) {
   return h >>> 0;
 }
 
-// ---------- dạng sóng (phase 0..1) ----------
+// ---------- waveforms (phase 0..1) ----------
 export const WAVES = {
   sine: (p) => Math.sin(TAU * p),
   tri: (p) => 1 - 4 * Math.abs(((p + 0.25) % 1) - 0.5),
   saw: (p) => 2 * (p % 1) - 1,
   square: (p) => ((p % 1) < 0.5 ? 1 : -1),
   pulse25: (p) => ((p % 1) < 0.25 ? 1 : -1),
-  soft: (p) => Math.tanh(2.5 * Math.sin(TAU * p)) / Math.tanh(2.5), // vuông mềm, ít chói
+  soft: (p) => Math.tanh(2.5 * Math.sin(TAU * p)) / Math.tanh(2.5), // soft square, less harsh
 };
 
-/** Dao động có tần số thay theo thời gian: f(t) Hz, amp(t). Trả Float32Array. */
+/** Oscillator whose frequency changes over time: f(t) Hz, amp(t). Returns a Float32Array. */
 export function osc(dur, f, { wave = 'sine', amp = () => 1, phase = 0 } = {}) {
   const n = ns(dur), out = new Float32Array(n), w = WAVES[wave] || wave;
   const fF = typeof f === 'function' ? f : () => f;
@@ -50,7 +50,7 @@ export function osc(dur, f, { wave = 'sine', amp = () => 1, phase = 0 } = {}) {
   return out;
 }
 
-/** FM 2 toán tử: sóng mang fc, sóng điều chế fc*ratio, chỉ số index(t). */
+/** 2-operator FM: carrier fc, modulator fc*ratio, index(t). */
 export function fm(dur, fc, ratio, index, amp = () => 1) {
   const n = ns(dur), out = new Float32Array(n);
   const fF = typeof fc === 'function' ? fc : () => fc;
@@ -70,16 +70,16 @@ export function noise(dur, r, amp = () => 1) {
   return out;
 }
 
-// ---------- đường bao ----------
-/** Tấn công tuyến tính `a` giây rồi tắt dần mũ với hằng số tau. */
+// ---------- envelopes ----------
+/** Linear attack of `a` seconds, then exponential decay with time constant tau. */
 export const envAD = (a, tau) => (t) => (t < a ? t / a : Math.exp(-(t - a) / tau));
-/** Hình chuông (sin^p) dài dur, đỉnh ở peak (0..1). */
+/** Bell shape (sin^p) lasting dur, peak at peak (0..1). */
 export const envBell = (dur, peak = 0.5, pw = 2) => (t) => {
   const x = t / dur; if (x <= 0 || x >= 1) return 0;
   const k = x < peak ? x / peak : (1 - x) / (1 - peak);
   return Math.pow(Math.sin((k * Math.PI) / 2), pw);
 };
-/** ADSR theo giây, gate = thời gian giữ phím. */
+/** ADSR in seconds, gate = how long the key is held. */
 export const envADSR = (a, d, s, r, gate) => (t) => {
   if (t < a) return t / a;
   if (t < a + d) return 1 - (1 - s) * ((t - a) / d);
@@ -87,7 +87,7 @@ export const envADSR = (a, d, s, r, gate) => (t) => {
   return s * Math.max(0, 1 - (t - gate) / r);
 };
 
-// ---------- lọc ----------
+// ---------- filters ----------
 export class Biquad {
   constructor(type, f, q = 0.707) { this.type = type; this.x1 = this.x2 = this.y1 = this.y2 = 0; this.set(f, q); }
   set(f, q = this.q) {
@@ -97,7 +97,7 @@ export class Biquad {
     let b0, b1, b2;
     if (this.type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; }
     else if (this.type === 'hp') { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
-    else { b0 = al; b1 = 0; b2 = -al; } // bp, đỉnh 0 dB
+    else { b0 = al; b1 = 0; b2 = -al; } // bp, 0 dB peak
     const a0 = 1 + al;
     this.b0 = b0 / a0; this.b1 = b1 / a0; this.b2 = b2 / a0; this.a1 = (-2 * c) / a0; this.a2 = (1 - al) / a0;
   }
@@ -107,7 +107,7 @@ export class Biquad {
     return y;
   }
 }
-/** Lọc cả buffer; f có thể là hàm của t (cập nhật mỗi 16 mẫu). */
+/** Filters a whole buffer; f may be a function of t (updated every 16 samples). */
 export function filt(buf, type, f, q = 0.707) {
   const fF = typeof f === 'function' ? f : null;
   const bq = new Biquad(type, fF ? fF(0) : f, q);
@@ -119,7 +119,7 @@ export function filt(buf, type, f, q = 0.707) {
   return out;
 }
 
-// ---------- tiện ích buffer ----------
+// ---------- buffer helpers ----------
 export function mixInto(dst, src, at = 0, gain = 1) {
   const s = Math.round(at * SR);
   for (let i = 0; i < src.length; i++) { const j = s + i; if (j >= 0 && j < dst.length) dst[j] += src[i] * gain; }
@@ -139,7 +139,7 @@ export function normalizePeak(bufs, db = -1) {
   const g = dbToGain(db) / p; for (const b of bufs) for (let i = 0; i < b.length; i++) b[i] *= g;
   return bufs;
 }
-/** Đưa RMS về `db`, đỉnh vượt `ceilDb` thì nén mềm bằng tanh. */
+/** Normalize RMS to `db`, softly compressing with tanh when the peak exceeds `ceilDb`. */
 export function normalizeRms(bufs, db = -16, ceilDb = -1) {
   const r = rms(...bufs); if (r < 1e-9) return bufs;
   const g = dbToGain(db) / r, c = dbToGain(ceilDb);
@@ -154,7 +154,7 @@ export function fade(bufs, fin = 0.005, fout = 0.01) {
   }
   return bufs;
 }
-/** Pan hằng công suất: p -1 (trái) .. 1 (phải), có thể là hàm của t. */
+/** Constant-power pan: p −1 (left) .. 1 (right), may be a function of t. */
 export function pan(mono, p = 0) {
   const pF = typeof p === 'function' ? p : () => p;
   const L = new Float32Array(mono.length), R = new Float32Array(mono.length);
@@ -165,7 +165,7 @@ export function pan(mono, p = 0) {
   return [L, R];
 }
 
-/** Reverb Schroeder (4 comb + 2 allpass), trả [L,R] đuôi ướt (không gồm tín hiệu khô). */
+/** Schroeder reverb (4 combs + 2 allpass), returns the wet [L,R] tail (without the dry signal). */
 export function reverb(mono, { room = 0.82, damp = 0.35, tail = 1.2 } = {}) {
   const n = mono.length + ns(tail), k = SR / 44100;
   const run = (off) => {
@@ -189,7 +189,7 @@ export function reverb(mono, { room = 0.82, damp = 0.35, tail = 1.2 } = {}) {
 }
 
 // ---------- WAV ----------
-/** Ghi WAV PCM 16-bit; chans = [L] hoặc [L,R]. */
+/** Writes 16-bit PCM WAV; chans = [L] or [L,R]. */
 export function writeWav(file, chans, sr = SR) {
   const nc = chans.length, n = Math.max(...chans.map((c) => c.length));
   const buf = Buffer.alloc(44 + n * nc * 2);
@@ -203,7 +203,7 @@ export function writeWav(file, chans, sr = SR) {
   }
   fs.writeFileSync(file, buf);
 }
-/** Đọc WAV PCM 16-bit → { sr, chans: Float32Array[] }. */
+/** Reads a 16-bit PCM WAV → { sr, chans: Float32Array[] }. */
 export function readWav(file) {
   const b = fs.readFileSync(file);
   let p = 12, fmt = null;
@@ -211,7 +211,7 @@ export function readWav(file) {
     const id = b.toString('ascii', p, p + 4), size = b.readUInt32LE(p + 4);
     if (id === 'fmt ') fmt = { nc: b.readUInt16LE(p + 10), sr: b.readUInt32LE(p + 12), bits: b.readUInt16LE(p + 22) };
     if (id === 'data') {
-      if (!fmt || fmt.bits !== 16) throw new Error('readWav: chỉ đọc PCM 16-bit: ' + file);
+      if (!fmt || fmt.bits !== 16) throw new Error('readWav: only reads 16-bit PCM: ' + file);
       const n = Math.floor(Math.min(size, b.length - p - 8) / (2 * fmt.nc));
       const chans = Array.from({ length: fmt.nc }, () => new Float32Array(n));
       for (let i = 0; i < n; i++) for (let c = 0; c < fmt.nc; c++) chans[c][i] = b.readInt16LE(p + 8 + (i * fmt.nc + c) * 2) / 32768;
@@ -219,5 +219,5 @@ export function readWav(file) {
     }
     p += 8 + size + (size & 1);
   }
-  throw new Error('readWav: không thấy data chunk: ' + file);
+  throw new Error('readWav: no data chunk found: ' + file);
 }
