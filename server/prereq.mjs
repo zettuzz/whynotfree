@@ -1,24 +1,30 @@
 // Check and install what is needed before building video, right inside the webapp:
 //   opencode  → npm i -g opencode-ai   (Windows)  |  curl -fsSL https://opencode.ai/install | bash (khác)
-//   voicesEn  → python -m pip install kokoro soundfile   (English voices running locally)
-//   voicesFil → python -m pip install piper-tts           (Filipino voice, CPU-only)
-//   voicesEdge→ python -m pip install edge-tts            (online fallback voice)
+//   voicesEn  → <app python> -m pip install kokoro soundfile   (English voices running locally)
+//   voicesFil → <app python> -m pip install piper-tts           (Filipino voice, CPU-only)
+//   voicesEdge→ <app python> -m pip install edge-tts            (online fallback voice)
 //   ffmpeg / chrome / git / node / ollama → winget on Windows, brew on macOS (the System check offers these)
+// Python installs always go to the interpreter the TTS actually runs on (engine/audio/python.mjs), never
+// the plain `python` on PATH: they can be different versions and installing into the wrong one broke voices.
 // Only runs FIXED commands (never user input), one install at a time, keeps the tail of the log for the page to show.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { findOpencode } from '../generator/opencode.mjs';
+import { resolvePython, pythonCommand } from '../engine/audio/python.mjs';
 
-const PY = process.env.WHYNOTFREE_PYTHON || 'python';
 const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
 const MAX_LINES = 160;
 
+/** Interpreter the app's TTS runs on, as [cmd, ...args] (resolved and cached by ./engine/audio/python.mjs). */
+const pyCmd = () => pythonCommand(resolvePython());
+
 /** Is this Python module available (same interpreter as the TTS run). */
 function hasPy(mod) {
   try {
-    const r = spawnSync(PY, ['-c', `import importlib.util,sys;sys.exit(0 if importlib.util.find_spec('${mod}') else 1)`], { windowsHide: true, timeout: 15_000 });
+    const c = pyCmd();
+    const r = spawnSync(c[0], [...c.slice(1), '-c', `import importlib.util,sys;sys.exit(0 if importlib.util.find_spec('${mod}') else 1)`], { windowsHide: true, timeout: 15_000 });
     return r.status === 0;
   } catch { return false; }
 }
@@ -34,7 +40,7 @@ function voicesEn() {
 /** Fixed install command per item (no user input). */
 function installCommand(id) {
   const winget = (pkg) => ({ cmd: 'winget', args: ['install', '--id', pkg, '-e', '--accept-source-agreements', '--accept-package-agreements'] });
-  const pip = (...pkgs) => ({ cmd: PY, args: ['-m', 'pip', 'install', '--disable-pip-version-check', ...pkgs] });
+  const pip = (...pkgs) => { const c = pyCmd(); return { cmd: c[0], args: [...c.slice(1), '-m', 'pip', 'install', '--disable-pip-version-check', ...pkgs] }; };
   if (id === 'opencode') {
     if (process.platform === 'win32') {
       // spawning .cmd needs a shell; prefer npm-cli.js run by node itself to avoid the shell
@@ -44,7 +50,7 @@ function installCommand(id) {
     }
     return { cmd: 'sh', args: ['-c', 'curl -fsSL https://opencode.ai/install | bash'] };
   }
-  if (id === 'voicesEn') return { cmd: PY, args: ['-m', 'pip', 'install', '--disable-pip-version-check', '--only-binary=:all:', 'kokoro', 'soundfile'] };
+  if (id === 'voicesEn') return pip('--only-binary=:all:', 'kokoro', 'soundfile');
   if (id === 'voicesFil') return pip('piper-tts');
   if (id === 'voicesEdge') return pip('edge-tts');
   if (id === 'ffmpeg') return WIN ? winget('Gyan.FFmpeg') : MAC ? { cmd: 'brew', args: ['install', 'ffmpeg'] } : null;
@@ -112,7 +118,7 @@ export function prereqStatus() {
   return {
     items: [
       { id: 'opencode', ok: !!bin, value: bin ? path.basename(bin) : null, fix: process.platform === 'win32' ? 'npm i -g opencode-ai' : 'curl -fsSL https://opencode.ai/install | bash' },
-      { id: 'voicesEn', ok: v.kokoro && v.soundfile, missing: [!v.kokoro && 'kokoro', !v.soundfile && 'soundfile'].filter(Boolean), fix: `${PY} -m pip install kokoro soundfile` },
+      { id: 'voicesEn', ok: v.kokoro && v.soundfile, missing: [!v.kokoro && 'kokoro', !v.soundfile && 'soundfile'].filter(Boolean), fix: `${pyCmd().join(' ')} -m pip install kokoro soundfile` },
     ],
     install: installStatus(),
   };

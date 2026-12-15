@@ -1,9 +1,10 @@
-// Which Python interpreter runs the TTS scripts (VieNeu / Kokoro / edge-tts).
+// Which Python interpreter runs the TTS scripts (Kokoro / Piper / VieNeu / edge-tts).
 //
 // A machine can have several interpreters and the default `python` is not always the one with the TTS modules
 // installed (2026-12-15: `python` = 3.15 had no edge-tts while `py -3.13` had a broken Kokoro and no edge-tts,
-// so every voiceover failed). So: probe the candidates once, pick one that can `import edge_tts`, and cache the
-// choice for the rest of the process. WHYNOTFREE_PYTHON always wins when it is set.
+// so every voiceover failed). So: probe the candidates once, pick the one that can actually speak
+// (local engines first, then edge-tts), and cache the choice for the rest of the process.
+// WHYNOTFREE_PYTHON always wins when it is set.
 import { spawnSync } from 'node:child_process';
 
 // Order matters: the plain `python` on PATH first, then the launcher pins used on this machine.
@@ -60,16 +61,20 @@ export function resolvePython({ refresh = false } = {}) {
     return cached;
   }
   const found = [];
-  let firstWithEdge = null;
+  let best = null;
   for (const c of CANDIDATES) {
     const p = probe(c.cmd, c.args);
     if (!p) continue;
     found.push(p);
-    // Prefer an interpreter that can actually speak; among those, VieNeu (best Vietnamese) beats Kokoro-only.
-    if (p.mods.edge_tts && (!firstWithEdge || (!firstWithEdge.mods.vieneu && p.mods.vieneu))) firstWithEdge = p;
+    // The interpreter that can actually speak wins: local engines first (Kokoro, VieNeu, Piper),
+    // then edge-tts as a tie-breaker, then the candidate order.
+    const score = (p.mods.kokoro && p.mods.soundfile ? 2 : 0) + (p.mods.vieneu ? 1 : 0) + (p.mods.piper ? 1 : 0) + (p.mods.edge_tts ? 0.5 : 0);
+    if (!best || score > best.score) best = { ...p, score };
   }
-  if (firstWithEdge) cached = { ...firstWithEdge, source: 'probe' };
-  else if (found.length) cached = { ...found[0], source: 'probe' };
+  if (best) {
+    const { score: _score, ...p } = best;
+    cached = { ...p, source: 'probe' };
+  } else if (found.length) cached = { ...found[0], source: 'probe' };
   else cached = { cmd: 'python', args: [], exe: 'python', version: '?', mods: {}, source: 'none' };
   return cached;
 }
